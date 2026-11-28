@@ -72,10 +72,15 @@ int main()
     bad.bridge_offset = 0;
     CHECK(!memory.configure_window(ENDPOINT_PC, bad));
 
-    // Warm bank selection changes do not clear shared RAM; power-on clear does.
+    // Switching away from a bank and back must preserve its contents.
     CHECK(memory.set_bank(ENDPOINT_PC, 0));
     CHECK(memory.read(ENDPOINT_PC, 0xD0123, &value, 1));
+    CHECK(value == 0);
+    CHECK(memory.set_bank(ENDPOINT_PC, 3));
+    CHECK(memory.read(ENDPOINT_PC, 0xD0123, &value, 1));
     CHECK(value == pc_value);
+
+    // Power-on clear resets the shared physical RAM contents.
     memory.power_on_clear();
     CHECK(memory.read_physical(0x30123, &value, 1));
     CHECK(value == 0);
