@@ -34,11 +34,18 @@ standalone Stage 1 machine implementation; it is not yet an in-process PC
 device inside Project131. The old `i486/i486.cpp` shell is not a substitute
 for the PCem machine.
 
-## Stage 2 — ZXBus
+## Stage 2 — ZXBus protocol and integration
 
-After the standalone PC completes BIOS POST, implement a controller endpoint
-on both sides. The link will provide explicit register and memory windows,
-command/status exchange, interrupts, reset/control and block transfers. The
-two CPUs and their internal device buses remain independent. The PCem process
-boundary will be replaced by explicit ZXBus transport; Trident and ATM RAM
-will not be mapped into the PC address space.
+The logical controller contract is documented in
+[`docs/atm-486-module/ZXBUS_PROTOCOL.md`](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
+It specifies command/status, sequence numbers, a bounded payload FIFO, reset,
+interrupt acknowledgement and diagnostic accessors. It deliberately does not
+invent physical ZXBus pin assignments, Z80 I/O ports or memory windows: those
+must be taken from the verified hardware specification.
+
+The next implementation step is a memory-backed transport simulator and
+register/FIFO state machine. Once its behaviour is tested, the ATM-side adapter
+can be connected using the real ZXBus decode. The 486-side endpoint will then
+connect to a PCem-owned machine instance. The two CPUs and their internal
+device buses remain independent; Trident and ATM RAM are never mapped into the
+PC address space.
