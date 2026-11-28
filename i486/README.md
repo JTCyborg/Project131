@@ -43,9 +43,12 @@ interrupt acknowledgement and diagnostic accessors. It deliberately does not
 invent physical ZXBus pin assignments, Z80 I/O ports or memory windows: those
 must be taken from the verified hardware specification.
 
-The next implementation step is a memory-backed transport simulator and
-register/FIFO state machine. Once its behaviour is tested, the ATM-side adapter
-can be connected using the real ZXBus decode. The 486-side endpoint will then
-connect to a PCem-owned machine instance. The two CPUs and their internal
-device buses remain independent; Trident and ATM RAM are never mapped into the
-PC address space.
+The first transport-independent mailbox state machine is now in
+\`i486/zxbus.h\` and \`i486/zxbus.cpp\`. It implements the logical register
+window, bounded request/response FIFO, sequence matching, one-shot command
+dispatch, completion and optional IRQ assertion. It is not yet connected to
+physical ZXBus signals or the PCem machine, and it has not yet been validated
+against the physical bus timing. The next step is to add a memory-backed
+protocol test harness, then connect the ATM-side adapter using verified ZXBus
+decode. The two CPUs and their internal device buses remain independent;
+Trident and ATM RAM are never mapped into the PC address space.
