@@ -25,6 +25,14 @@ if (-not $exe) {
     throw "PCem executable was not produced. See build output above."
 }
 
+# Re-stage dependencies even when the executable already exists. This also
+# repairs older build folders created before runtime DLL deployment existed.
+$deployScript = Join-Path $PSScriptRoot "deploy_486_pcem_runtime.ps1"
+if (-not (Test-Path $deployScript)) {
+    throw "Missing runtime deployment script: $deployScript"
+}
+& $deployScript -ExePath $exe
+
 $configPath = Join-Path $buildPath "pcem_486.cfg"
 if (-not (Test-Path $configPath)) {
     throw "Missing generated machine profile: $configPath. Run build_486_pcem.ps1."
