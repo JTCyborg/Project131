@@ -1,0 +1,74 @@
+#include "../i486/zxbus.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+using i486::zxbus::Mailbox;
+
+int main()
+{
+    Mailbox mailbox;
+    unsigned char opcode = 0;
+    unsigned char sequence = 0;
+    unsigned char payload[8];
+    unsigned int length = 0;
+
+    assert(mailbox.read_register(i486::zxbus::REG_STATUS) == 0);
+    mailbox.write_register(i486::zxbus::REG_CONTROL,
+                           i486::zxbus::CONTROL_RELEASE_RESET);
+    assert(mailbox.read_register(i486::zxbus::REG_STATUS) &
+           i486::zxbus::STATUS_READY);
+
+    // Submit a three-byte request and verify one-shot dispatch.
+    mailbox.write_register(i486::zxbus::REG_IRQ_MASK, 1);
+    mailbox.write_register(i486::zxbus::REG_SEQUENCE, 0x2A);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_LO, 3);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_HI, 0);
+    mailbox.write_register(i486::zxbus::REG_DATA, 0x10);
+    mailbox.write_register(i486::zxbus::REG_DATA, 0x20);
+    mailbox.write_register(i486::zxbus::REG_DATA, 0x30);
+    mailbox.write_register(i486::zxbus::REG_COMMAND, 0x10);
+
+    assert(mailbox.command_pending());
+    assert(mailbox.take_command(opcode, sequence, payload,
+                                sizeof(payload), length));
+    assert(opcode == 0x10 && sequence == 0x2A && length == 3);
+    assert(payload[0] == 0x10 && payload[1] == 0x20 && payload[2] == 0x30);
+    assert(!mailbox.take_command(opcode, sequence, payload,
+                                 sizeof(payload), length));
+
+    // Complete with a two-byte response and verify the interrupt/status path.
+    const unsigned char response[2] = { 0xA5, 0x5A };
+    assert(mailbox.complete(0x2A, 0, response, sizeof(response)));
+    assert(!mailbox.command_pending());
+    assert(mailbox.irq_asserted());
+    assert(mailbox.read_register(i486::zxbus::REG_STATUS) &
+           i486::zxbus::STATUS_RESPONSE_READY);
+    assert(mailbox.read_register(i486::zxbus::REG_LENGTH_LO) == 2);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0xA5);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0x5A);
+
+    mailbox.write_register(i486::zxbus::REG_CONTROL,
+                           i486::zxbus::CONTROL_ACKNOWLEDGE);
+    assert(!mailbox.irq_asserted());
+    assert(!(mailbox.read_register(i486::zxbus::REG_STATUS) &
+             i486::zxbus::STATUS_RESPONSE_READY));
+
+    // Empty-payload PING must be dispatchable and completable.
+    mailbox.write_register(i486::zxbus::REG_SEQUENCE, 0x2B);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_LO, 0);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_HI, 0);
+    mailbox.write_register(i486::zxbus::REG_COMMAND, 0x01);
+    assert(mailbox.take_command(opcode, sequence, 0, 0, length));
+    assert(opcode == 0x01 && sequence == 0x2B && length == 0);
+    assert(mailbox.complete(0x2B, 0, 0, 0));
+
+    mailbox.write_register(i486::zxbus::REG_CONTROL,
+                           i486::zxbus::CONTROL_ACKNOWLEDGE);
+    mailbox.write_register(i486::zxbus::REG_CONTROL,
+                           i486::zxbus::CONTROL_RESET);
+    assert(mailbox.read_register(i486::zxbus::REG_STATUS) == 0);
+
+    puts("ZXBus mailbox tests: PASS");
+    return 0;
+}
