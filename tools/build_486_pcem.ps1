@@ -124,6 +124,16 @@ if (-not (Test-Path (Join-Path $source "CMakeLists.txt"))) {
     throw "PCem source is missing at $source. Check submodule initialization."
 }
 
+# Apply the Project131 ISA bridge adapter only to the exact pinned PCem source.
+$isaPatchScript = Join-Path $PSScriptRoot "apply_486_pcem_zxbus_patch.ps1"
+if (-not (Test-Path $isaPatchScript)) {
+    throw "Missing Project131 PCem ISA adapter patcher: $isaPatchScript"
+}
+& $isaPatchScript -PcemSource $source
+if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+    throw "Project131 PCem ISA adapter patch failed."
+}
+
 # PCem's CD-ROM IOCTL backend uses a narrow char[] path. The wxWidgets
 # Windows frontend enables UNICODE globally, which aliases CreateFile to
 # CreateFileW and causes a char*/LPCWSTR compile failure. Keep this one
