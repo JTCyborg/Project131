@@ -7,10 +7,10 @@ Spectrum.
 
 ## Stage 1 — standalone PC
 
-The full upstream PCem source is pinned as the `third_party/pcem-full`
+The full upstream PCem source is pinned as the third_party/pcem-full
 submodule. It provides the 486 CPU, PC/AT machine framework, SiS 496/497
 motherboard, ISA/PCI, memory, interrupt/timer, storage and VGA implementations.
-The earlier `third_party/pcem/` directory is a small verbatim CPU-source
+The earlier third_party/pcem/ directory is a small verbatim CPU-source
 snapshot for provenance, not a complete PCem build.
 
 Build and launch the independent 486 PC:
@@ -20,41 +20,47 @@ Build and launch the independent 486 PC:
 .\tools\run_486_pcem.ps1
 ```
 
-The fixed machine profile is `i486/pcem_486.cfg`: Award SiS 496/497,
+The fixed machine profile is i486/pcem_486.cfg: Award SiS 496/497,
 Intel i486DX2/66, 16 MiB RAM, S3 ViRGE primary VGA and 3DFX Voodoo Graphics
 as a separate 3D accelerator. ROM requirements and locations are documented
-in `docs/atm-486-module/PCEM_MACHINE_PROFILE.md`. PCem does not include
+in docs/atm-486-module/PCEM_MACHINE_PROFILE.md. PCem does not include
 copyrighted ROM images. Supply the motherboard and S3 video ROMs; the
-Spectrum Trident `BIOS.BIN` is not a PC BIOS.
+Spectrum Trident BIOS.BIN is not a PC BIOS.
 
 The PCem build requires CMake, SDL2, OpenAL and OpenGL development packages.
 On Windows use MinGW-w64 GCC/G++ and Ninja; the build script checks for them.
 The launcher currently runs PCem as a separate process. This provides the
 standalone Stage 1 machine implementation; it is not yet an in-process PC
-device inside Project131. The old `i486/i486.cpp` shell is not a substitute
+device inside Project131. The old i486/i486.cpp shell is not a substitute
 for the PCem machine.
 
-## Stage 2 — ZXBus protocol and integration
+## Stage 2 — ZXBus bridge and integration
 
-The logical controller contract is documented in
-[`docs/atm-486-module/ZXBUS_PROTOCOL.md`](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
+The bridge owns 1 MiB of physical RAM. Spectrum and 486 each have a separate
+address window translated to offsets in that same RAM. The address windows
+are independent; neither CPU's address map is copied into the other's space.
+The logical memory map, translation rules, buffer ownership and symmetric
+session/role negotiation are documented in
+[BRIDGE_MEMORY_MAP.md](../docs/atm-486-module/BRIDGE_MEMORY_MAP.md).
+
+The logical command contract is documented in
+[ZXBUS_PROTOCOL.md](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
 The process boundary to the standalone PCem instance is specified in
-[`docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md`](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md).
-It specifies command/status, sequence numbers, a bounded payload FIFO, reset,
-interrupt acknowledgement and diagnostic accessors. It deliberately does not
-invent physical ZXBus pin assignments, Z80 I/O ports or memory windows: those
-must be taken from the verified hardware specification.
+[PCEM_ZXBUS_ENDPOINT.md](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md).
 
-The transport-independent mailbox state machine is in
-`i486/zxbus.h` and `i486/zxbus.cpp`. The safe identification command processor
-is in `i486/zxbus_commands.h` and `i486/zxbus_commands.cpp`; it implements
-PING and GET_INFO only, using machine information supplied by its caller. It
-does not call into PCem or expose guest memory/I/O. The host-side test runner
-`tools/test_zxbus_protocol.bat` compiles both modules and checks FIFO behaviour,
-sequence matching, IRQ acknowledgement, command response encoding and error
-cases. Run it from the repository root. These tests do not validate physical
-ZXBus timing or pin assignments. Neither the mailbox nor the command processor
-is connected to physical ZXBus signals or a PCem machine yet. The next step is
-to implement the PCem-owned endpoint and the ATM-side adapter against verified
-ZXBus decode. The two CPUs and their internal device buses remain independent;
-Trident and ATM RAM are never mapped into the PC address space.
+The mailbox state machine is in i486/zxbus.h and i486/zxbus.cpp. The safe
+identification command processor is in i486/zxbus_commands.h and
+i486/zxbus_commands.cpp; it implements PING and GET_INFO only, using machine
+information supplied by its caller. It does not call into PCem or expose
+guest memory/I/O. The host-side test runner tools/test_zxbus_protocol.bat
+compiles both modules and checks FIFO behaviour, sequence matching, IRQ
+acknowledgement, command response encoding and error cases. Run it from the
+repository root.
+
+These tests do not validate physical ZXBus timing or pin assignments. Neither
+the mailbox nor the command processor is connected to physical ZXBus signals
+or a PCem machine yet. The next implementation milestone is a portable 1 MiB
+dual-window memory model and symmetric HELLO/role negotiation, followed by
+the PCem ISA device and Spectrum-side adapter using verified ZXBus decoding.
+The two CPUs and their internal device buses remain independent; Trident and
+ATM RAM are never mapped into the PC address space.
