@@ -71,6 +71,14 @@ Run all mailbox, memory and session tests with
 
 The logical command contract is documented in
 [ZXBUS_PROTOCOL.md](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
+A first PCem ISA adapter is now provided in
+`tools/pcem-patches/project131_zxbus.c` and applied by the version-checked
+`tools/apply_486_pcem_zxbus_patch.ps1` during the PCem build. It attaches to
+the SiS 496/497 machine with configurable I/O and 64 KiB memory aperture
+bases. Runtime build and DOS detection still need user verification; its 1 MiB
+backing store is currently local to PCem and is not yet shared with Spectrum.
+See [PCEM_ISA_RUNTIME_ADAPTER.md](../docs/atm-486-module/PCEM_ISA_RUNTIME_ADAPTER.md).
+
 The pinned PCem plugin API does not expose ISA I/O or memory mapping to
 external plugins. The selected integration route is a Project131-owned,
 version-checked source adapter compiled into the PCem executable; see
