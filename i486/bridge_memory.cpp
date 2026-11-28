@@ -42,7 +42,8 @@ bool BridgeMemory::configure_window(Endpoint endpoint,
     if (!valid_endpoint(endpoint) || config.aperture_size == 0 ||
         config.bridge_offset >= BRIDGE_RAM_SIZE ||
         config.aperture_size > BRIDGE_RAM_SIZE - config.bridge_offset ||
-        config.local_base > UINT32_MAX - config.aperture_size)
+        (uint64_t)config.local_base + config.aperture_size >
+            (uint64_t)UINT32_MAX + 1U)
         return false;
 
     std::lock_guard<std::mutex> guard(mutex_);
