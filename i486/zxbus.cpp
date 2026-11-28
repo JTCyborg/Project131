@@ -82,6 +82,7 @@ void Mailbox::write_register(unsigned char reg, unsigned char value)
             status_ &= (unsigned char)~(STATUS_IRQ | STATUS_RESPONSE_READY |
                                          STATUS_ERROR);
             response_cursor_ = 0;
+            request_cursor_ = 0;
             length_ = 0;
         }
         return;
