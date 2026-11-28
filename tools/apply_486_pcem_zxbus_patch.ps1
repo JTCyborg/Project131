@@ -102,13 +102,11 @@ $xrcText = $xrcText.Replace($xrcAnchor, $xrcRow)
 $uiInsert = $uiAnchor + @'
 
         Ctrl<wxWindow>("IDC_CONFIGUREP131ZXBUS")->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
-                extern device_t project131_zxbus_device;
                 DeviceConfigDialog::Open(this, &project131_zxbus_device);
         });
 '@
 $uiText = $uiText.Replace($uiAnchor, $uiInsert)
-$uiText = $uiText.Replace('#include "vid_voodoo.h"', '#include "vid_voodoo.h"`r`nextern device_t project131_zxbus_device;')
-$uiText = $uiText.Replace('                extern device_t project131_zxbus_device;`r`n', '')
+$uiText = $uiText.Replace('#include "vid_voodoo.h"', "#include `"vid_voodoo.h`"`r`nextern device_t project131_zxbus_device;")
 
 $cmakeText = $cmakeText.Replace($cmakeAnchor, $cmakeAnchor + "`r`n        devices/project131_zxbus.c")
 $modelText = $modelText.Replace($modelAnchor, $modelAnchor + "`r`n        device_add(&project131_zxbus_device);")
