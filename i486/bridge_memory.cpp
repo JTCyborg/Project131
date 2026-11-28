@@ -7,8 +7,9 @@ namespace i486
 namespace bridge
 {
 BridgeMemory::BridgeMemory()
+    : ram_(new uint8_t[BRIDGE_RAM_SIZE])
 {
-    memset(ram_, 0, sizeof(ram_));
+    memset(ram_, 0, BRIDGE_RAM_SIZE);
     for (unsigned int i = 0; i != 2; ++i)
     {
         windows_[i].config.local_base = 0;
@@ -16,6 +17,11 @@ BridgeMemory::BridgeMemory()
         windows_[i].config.bridge_offset = 0;
         windows_[i].bank = 0;
     }
+}
+
+BridgeMemory::~BridgeMemory()
+{
+    delete[] ram_;
 }
 
 bool BridgeMemory::valid_endpoint(Endpoint endpoint)
@@ -166,7 +172,7 @@ bool BridgeMemory::write_physical(uint32_t offset, const void *source,
 void BridgeMemory::power_on_clear()
 {
     std::lock_guard<std::mutex> guard(mutex_);
-    memset(ram_, 0, sizeof(ram_));
+    memset(ram_, 0, BRIDGE_RAM_SIZE);
     windows_[ENDPOINT_SPECTRUM].bank = 0;
     windows_[ENDPOINT_PC].bank = 0;
 }
