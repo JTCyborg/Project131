@@ -218,6 +218,18 @@ if (-not $exe) {
     throw "Build finished but the PCem executable was not found under $buildPath/src."
 }
 
+# Stage the complete non-system PE dependency closure beside pcem.exe.
+# This makes the executable portable outside the MSYS2 shell and avoids
+# requiring the user to add the UCRT64 bin directory to the global PATH.
+$deployScript = Join-Path $PSScriptRoot "deploy_486_pcem_runtime.ps1"
+if (-not (Test-Path $deployScript)) {
+    throw "Missing runtime deployment script: $deployScript"
+}
+& $deployScript -ExePath $exe -ToolchainBin $compilerBin
+if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+    throw "PCem runtime dependency deployment failed."
+}
+
 $configSource = Join-Path $repoRoot "i486/pcem_486.cfg"
 if (-not (Test-Path $configSource)) {
     throw "Missing PCem 486 machine profile: $configSource"
