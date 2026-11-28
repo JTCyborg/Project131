@@ -48,6 +48,14 @@ The DOS driver API, INIT/IOCTL interface, banked memory aperture, session
 startup and planned utilities are specified in
 [ DOS_BRIDGE_DRIVER.md ](../docs/atm-486-module/DOS_BRIDGE_DRIVER.md).
 
+The portable 1 MiB bridge RAM model is implemented in `i486/bridge_memory.h`
+and `i486/bridge_memory.cpp`. It provides independent Spectrum and PC
+address windows over the same physical RAM, configurable aperture mapping,
+and per-endpoint bank selection. `tools/test_bridge_memory.cpp` verifies
+window aliasing, independent local addresses, bank switching and boundary
+rejection. Run both memory and mailbox tests with
+`tools/test_zxbus_protocol.bat`.
+
 The logical command contract is documented in
 [ZXBUS_PROTOCOL.md](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
 The process boundary to the standalone PCem instance is specified in
@@ -62,10 +70,11 @@ compiles both modules and checks FIFO behaviour, sequence matching, IRQ
 acknowledgement, command response encoding and error cases. Run it from the
 repository root.
 
-These tests do not validate physical ZXBus timing or pin assignments. Neither
+The current bridge RAM model is not yet a PCem ISA device and does not
+perform physical ZXBus cycles. These tests do not validate physical ZXBus
+timing or pin assignments. Neither
 the mailbox nor the command processor is connected to physical ZXBus signals
-or a PCem machine yet. The next implementation milestone is a portable 1 MiB
-dual-window memory model and symmetric HELLO/role negotiation, followed by
-the PCem ISA device and DOS driver, then the Spectrum-side adapter using
+or a PCem machine yet. The next implementation milestone is symmetric HELLO/role negotiation,
+followed by the PCem ISA device and DOS driver, then the Spectrum-side adapter using
 verified ZXBus decoding. The two CPUs and their internal device buses remain
 independent; Trident and ATM RAM are never mapped into the PC address space.
