@@ -51,13 +51,19 @@ command while BUSY or RESPONSE_READY is set.
 | 0x10 MEM_READ | ATM → 486 | address (u32), count (u16) | count bytes |
 | 0x11 MEM_WRITE | ATM → 486 | address (u32), count (u16), data | empty |
 | 0x12 IO_READ | ATM → 486 | port (u16), width (u8: 1/2/4) | value (u32 LE) |
-| 0x13 IO_WRITE | ATM → 486 | port (u16), width (u8: 1/2/4), value (u32 LE) | empty |
+| 0x13 IO_WRITE | ATM → 486 | port (u16), width (u8: 1/2/4), value (u32 LE) | empty |\n| 0x20 BLOCK_READ | ATM → 486 | module-local address (u32), count (u16) | count bytes |\n| 0x21 BLOCK_WRITE | ATM → 486 | module-local address (u32), count (u16), data | empty |
 
 Memory and I/O commands are diagnostic/control accessors, not a way to make
 the ATM CPU execute x86 code. They must be disabled unless the module has
 explicitly enabled the corresponding debug capability. MEM_READ/WRITE must
 validate the entire range against the 486 module's own physical address map;
-I/O accesses must go only to the 486 PC device bus.
+I/O accesses must go only to the 486 PC device bus. BLOCK_READ/WRITE are the
+normal bulk-transfer primitive: each transaction transfers one contiguous
+chunk of at most 250 data bytes (the remaining six request bytes carry the
+address and count). Larger transfers are split into sequenced chunks. They
+must use a dedicated module-owned shared buffer or controller copy path and
+must never expose ATM RAM as x86 RAM. A future hardware DMA engine may move
+these chunks without changing the command semantics.
 
 ## Error results
 
