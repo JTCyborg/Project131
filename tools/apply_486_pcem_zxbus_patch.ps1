@@ -107,6 +107,8 @@ $uiInsert = $uiAnchor + @'
         });
 '@
 $uiText = $uiText.Replace($uiAnchor, $uiInsert)
+$uiText = $uiText.Replace('#include "vid_voodoo.h"', '#include "vid_voodoo.h"`r`nextern device_t project131_zxbus_device;')
+$uiText = $uiText.Replace('                extern device_t project131_zxbus_device;`r`n', '')
 
 $cmakeText = $cmakeText.Replace($cmakeAnchor, $cmakeAnchor + "`r`n        devices/project131_zxbus.c")
 $modelText = $modelText.Replace($modelAnchor, $modelAnchor + "`r`n        device_add(&project131_zxbus_device);")
