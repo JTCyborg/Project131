@@ -29,5 +29,17 @@ echo [ZXBus] Running mailbox protocol tests...
 "%ROOT%\build\zxbus_protocol_test.exe"
 if errorlevel 1 exit /b 1
 
-echo [OK] ZXBus mailbox protocol tests passed.
+echo [Bridge] Building dual-window memory tests...
+"%CXX%" -std=c++11 -Wall -Wextra -Werror ^
+    -I"%ROOT%\i486" ^
+    "%ROOT%\tools\test_bridge_memory.cpp" ^
+    "%ROOT%\i486\bridge_memory.cpp" ^
+    -o "%ROOT%\build\bridge_memory_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [Bridge] Running dual-window memory tests...
+"%ROOT%\build\bridge_memory_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [OK] ZXBus mailbox and bridge memory tests passed.
 exit /b 0
