@@ -48,6 +48,14 @@ The DOS driver API, INIT/IOCTL interface, banked memory aperture, session
 startup and planned utilities are specified in
 [ DOS_BRIDGE_DRIVER.md ](../docs/atm-486-module/DOS_BRIDGE_DRIVER.md).
 
+The portable PC-side ISA register/aperture model is implemented in
+`i486/isa_bridge_device.h` and `i486/isa_bridge_device.cpp`. Its logical
+registers, bank selector and shared-memory behavior are documented in
+[ISA_BRIDGE_DEVICE.md](../docs/atm-486-module/ISA_BRIDGE_DEVICE.md). This is
+not yet a live PCem ISA card: the pinned PCem plugin SDK does not expose
+public ISA I/O or memory handler registration, so a PCem bus adapter remains
+a separate integration task.
+
 The portable 1 MiB bridge RAM model is implemented in `i486/bridge_memory.h`
 and `i486/bridge_memory.cpp`. The symmetric session state machine is in
 `i486/bridge_session.h` and `i486/bridge_session.cpp`; it handles HELLO from
