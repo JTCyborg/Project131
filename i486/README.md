@@ -71,6 +71,13 @@ Run all mailbox, memory and session tests with
 
 The logical command contract is documented in
 [ZXBUS_PROTOCOL.md](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
+The pinned PCem plugin API does not expose ISA I/O or memory mapping to
+external plugins. The selected integration route is a Project131-owned,
+version-checked source adapter compiled into the PCem executable; see
+[PCEM_ISA_INTEGRATION.md](../docs/atm-486-module/PCEM_ISA_INTEGRATION.md).
+This keeps the upstream submodule revision pinned and avoids claiming that a
+public plugin can register ISA handlers.
+
 The process boundary to the standalone PCem instance is specified in
 [PCEM_ZXBUS_ENDPOINT.md](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md).
 
