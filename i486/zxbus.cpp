@@ -155,7 +155,7 @@ bool Mailbox::take_command(unsigned char &opcode, unsigned char &sequence,
                            unsigned char *payload, unsigned int capacity,
                            unsigned int &length)
 {
-    if (!(status_ & STATUS_BUSY) || command_taken_ || !payload || capacity < length_)
+    if (!(status_ & STATUS_BUSY) || command_taken_ || (length_ && !payload) || capacity < length_)
         return false;
 
     opcode = command_;
