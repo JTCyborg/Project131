@@ -100,7 +100,13 @@ static void p131_mem_write_l(uint32_t addr, uint32_t value, void *priv) {
 }
 
 static void *project131_zxbus_init(void) {
-    project131_zxbus_t *dev = (project131_zxbus_t *)calloc(1, sizeof(*dev));
+    project131_zxbus_t *dev;
+    if (!device_get_config_int("enabled")) {
+        pclog("Project131 ZXBus: disabled in configuration\n");
+        return NULL;
+    }
+
+    dev = (project131_zxbus_t *)calloc(1, sizeof(*dev));
     if (!dev) return NULL;
 
     dev->io_base = (uint16_t)device_get_config_int("io_base");
@@ -141,6 +147,7 @@ static void project131_zxbus_close(void *priv) {
 }
 
 static device_config_t project131_zxbus_config[] = {
+    {.name = "enabled", .description = "Enable Project131 ZXBus bridge", .type = CONFIG_BINARY, .default_int = 1},
     {.name = "io_base", .description = "ISA I/O base (hex)", .type = CONFIG_INT, .default_int = 0x300},
     {.name = "memory_base", .description = "ISA memory aperture base (hex)", .type = CONFIG_INT, .default_int = 0xD0000},
     {.type = -1}
