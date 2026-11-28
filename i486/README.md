@@ -79,7 +79,8 @@ The current bridge RAM model is not yet a PCem ISA device and does not
 perform physical ZXBus cycles. These tests do not validate physical ZXBus
 timing or pin assignments. Neither
 the mailbox nor the command processor is connected to physical ZXBus signals
-or a PCem machine yet. The next implementation milestone is symmetric HELLO/role negotiation,
-followed by the PCem ISA device and DOS driver, then the Spectrum-side adapter using
-verified ZXBus decoding. The two CPUs and their internal device buses remain
+or a PCem machine yet. The next implementation milestone is the PCem ISA device with a banked PC
+aperture and register interface, followed by the 16-bit DOS character driver.
+The Spectrum-side adapter will be connected after its ZXBus decoding is
+verified against the actual hardware specification. The two CPUs and their internal device buses remain
 independent; Trident and ATM RAM are never mapped into the PC address space.
