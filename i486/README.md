@@ -96,6 +96,8 @@ compiles both modules and checks FIFO behaviour, sequence matching, IRQ
 acknowledgement, command response encoding and error cases. Run it from the
 repository root.
 
+A DOS-side hardware diagnostic is provided as `tools/dos/brgtest.asm`; build it with `tools/dos/build_brgtest.bat` (NASM required). It checks the ID/version, READY status, bank selector and every byte in all sixteen 64 KiB banks. See [DOS_BRIDGE_DIAGNOSTIC.md](../docs/atm-486-module/DOS_BRIDGE_DIAGNOSTIC.md). This utility tests only PCem-local bridge RAM; it is not the resident `BRIDGE.SYS` driver and does not test the physical Spectrum link.
+
 The PCem ISA adapter is an initial hardware-facing shell: it provides a
 banked aperture and ID registers, but it does not yet connect the portable
 mailbox/session implementation, the PCem process IPC endpoint, or physical
