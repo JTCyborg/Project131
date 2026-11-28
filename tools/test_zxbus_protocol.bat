@@ -21,6 +21,7 @@ echo [ZXBus] Building mailbox protocol tests...
     -I"%ROOT%\i486" ^
     "%ROOT%\tools\test_zxbus_protocol.cpp" ^
     "%ROOT%\i486\zxbus.cpp" ^
+    "%ROOT%\i486\zxbus_commands.cpp" ^
     -o "%ROOT%\build\zxbus_protocol_test.exe"
 if errorlevel 1 exit /b 1
 
