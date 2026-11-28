@@ -1,4 +1,4 @@
-#include "std.h"
+#include <string.h>
 #include "zxbus.h"
 
 namespace i486
