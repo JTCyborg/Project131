@@ -1,0 +1,32 @@
+@echo off
+setlocal
+set "ROOT=%~dp0.."
+set "CXX=%CXX%"
+
+if not defined CXX (
+    where g++ >nul 2>nul
+    if not errorlevel 1 set "CXX=g++"
+)
+if not defined CXX if exist "C:\msys64\ucrt64\bin\g++.exe" set "CXX=C:\msys64\ucrt64\bin\g++.exe"
+
+if not defined CXX (
+    echo [ERROR] g++ was not found. Install MinGW-w64 or set CXX to g++.exe.
+    exit /b 1
+)
+
+if not exist "%ROOT%\build" mkdir "%ROOT%\build"
+
+echo [ZXBus] Building mailbox protocol tests...
+"%CXX%" -std=c++11 -Wall -Wextra -Werror ^
+    -I"%ROOT%\i486" ^
+    "%ROOT%\tools\test_zxbus_protocol.cpp" ^
+    "%ROOT%\i486\zxbus.cpp" ^
+    -o "%ROOT%\build\zxbus_protocol_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [ZXBus] Running mailbox protocol tests...
+"%ROOT%\build\zxbus_protocol_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [OK] ZXBus mailbox protocol tests passed.
+exit /b 0
