@@ -43,15 +43,16 @@ interrupt acknowledgement and diagnostic accessors. It deliberately does not
 invent physical ZXBus pin assignments, Z80 I/O ports or memory windows: those
 must be taken from the verified hardware specification.
 
-The first transport-independent mailbox state machine is in
-\`i486/zxbus.h\` and \`i486/zxbus.cpp\`. It implements the logical register
-window, bounded request/response FIFO, sequence matching, one-shot command
-dispatch, completion and optional IRQ assertion. A focused host-side test is
-provided by \`tools/test_zxbus_protocol.bat\`; run it from the repository root
-to compile and exercise request dispatch, response FIFO, empty commands,
-sequence matching and IRQ acknowledgement. This software test does not
-validate physical ZXBus timing or pin assignments. The mailbox is not yet
-connected to physical ZXBus signals or the PCem machine. The next step is to
-connect the ATM-side adapter using verified ZXBus decode. The two CPUs and
-their internal device buses remain independent; Trident and ATM RAM are never
-mapped into the PC address space.
+The transport-independent mailbox state machine is in
+`i486/zxbus.h` and `i486/zxbus.cpp`. The safe identification command processor
+is in `i486/zxbus_commands.h` and `i486/zxbus_commands.cpp`; it implements
+PING and GET_INFO only, using machine information supplied by its caller. It
+does not call into PCem or expose guest memory/I/O. The host-side test runner
+`tools/test_zxbus_protocol.bat` compiles both modules and checks FIFO behaviour,
+sequence matching, IRQ acknowledgement, command response encoding and error
+cases. Run it from the repository root. These tests do not validate physical
+ZXBus timing or pin assignments. Neither the mailbox nor the command processor
+is connected to physical ZXBus signals or a PCem machine yet. The next step is
+to implement the PCem-owned endpoint and the ATM-side adapter against verified
+ZXBus decode. The two CPUs and their internal device buses remain independent;
+Trident and ATM RAM are never mapped into the PC address space.
