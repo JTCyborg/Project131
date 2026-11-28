@@ -18,6 +18,7 @@ void Mailbox::clear_transaction()
     length_ = 0;
     request_cursor_ = 0;
     response_cursor_ = 0;
+    command_taken_ = false;
     memset(request_, 0, sizeof(request_));
     memset(response_, 0, sizeof(response_));
 }
@@ -102,6 +103,7 @@ void Mailbox::write_register(unsigned char reg, unsigned char value)
             return;
         }
         command_ = value;
+        command_taken_ = false;
         response_cursor_ = 0;
         status_ |= STATUS_BUSY;
         return;
@@ -152,7 +154,7 @@ bool Mailbox::take_command(unsigned char &opcode, unsigned char &sequence,
                            unsigned char *payload, unsigned int capacity,
                            unsigned int &length)
 {
-    if (!(status_ & STATUS_BUSY) || !payload || capacity < length_)
+    if (!(status_ & STATUS_BUSY) || command_taken_ || !payload || capacity < length_)
         return false;
 
     opcode = command_;
@@ -160,13 +162,14 @@ bool Mailbox::take_command(unsigned char &opcode, unsigned char &sequence,
     length = length_;
     if (length_)
         memcpy(payload, request_, length_);
+    command_taken_ = true;
     return true;
 }
 
 bool Mailbox::complete(unsigned char sequence, unsigned char result,
                        const unsigned char *payload, unsigned int length)
 {
-    if (!(status_ & STATUS_BUSY) || sequence != sequence_ ||
+    if (!(status_ & STATUS_BUSY) || !command_taken_ || sequence != sequence_ ||
         length > MAX_PAYLOAD || (length && !payload))
         return false;
 
