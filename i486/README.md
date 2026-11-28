@@ -49,11 +49,16 @@ startup and planned utilities are specified in
 [ DOS_BRIDGE_DRIVER.md ](../docs/atm-486-module/DOS_BRIDGE_DRIVER.md).
 
 The portable 1 MiB bridge RAM model is implemented in `i486/bridge_memory.h`
-and `i486/bridge_memory.cpp`. It provides independent Spectrum and PC
+and `i486/bridge_memory.cpp`. The symmetric session state machine is in
+`i486/bridge_session.h` and `i486/bridge_session.cpp`; it handles HELLO from
+either side, HOST/TARGET and PEER/PEER role agreement, conflict detection,
+mutual confirmation and stale-session generation changes. It provides independent Spectrum and PC
 address windows over the same physical RAM, configurable aperture mapping,
 and per-endpoint bank selection. `tools/test_bridge_memory.cpp` verifies
 window aliasing, independent local addresses, bank switching and boundary
-rejection. Run both memory and mailbox tests with
+rejection. `tools/test_bridge_session.cpp` verifies both startup orders,
+peer mode, role conflict, mutual confirmation and disconnect invalidation.
+Run all mailbox, memory and session tests with
 `tools/test_zxbus_protocol.bat`.
 
 The logical command contract is documented in
