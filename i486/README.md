@@ -43,12 +43,15 @@ interrupt acknowledgement and diagnostic accessors. It deliberately does not
 invent physical ZXBus pin assignments, Z80 I/O ports or memory windows: those
 must be taken from the verified hardware specification.
 
-The first transport-independent mailbox state machine is now in
+The first transport-independent mailbox state machine is in
 \`i486/zxbus.h\` and \`i486/zxbus.cpp\`. It implements the logical register
 window, bounded request/response FIFO, sequence matching, one-shot command
-dispatch, completion and optional IRQ assertion. It is not yet connected to
-physical ZXBus signals or the PCem machine, and it has not yet been validated
-against the physical bus timing. The next step is to add a memory-backed
-protocol test harness, then connect the ATM-side adapter using verified ZXBus
-decode. The two CPUs and their internal device buses remain independent;
-Trident and ATM RAM are never mapped into the PC address space.
+dispatch, completion and optional IRQ assertion. A focused host-side test is
+provided by \`tools/test_zxbus_protocol.bat\`; run it from the repository root
+to compile and exercise request dispatch, response FIFO, empty commands,
+sequence matching and IRQ acknowledgement. This software test does not
+validate physical ZXBus timing or pin assignments. The mailbox is not yet
+connected to physical ZXBus signals or the PCem machine. The next step is to
+connect the ATM-side adapter using verified ZXBus decode. The two CPUs and
+their internal device buses remain independent; Trident and ATM RAM are never
+mapped into the PC address space.
