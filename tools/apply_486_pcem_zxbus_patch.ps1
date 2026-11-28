@@ -24,6 +24,11 @@ $modelText = [System.IO.File]::ReadAllText($modelSource)
 $xrcText = [System.IO.File]::ReadAllText($configXrc)
 $uiText = [System.IO.File]::ReadAllText($configUi)
 
+# Upgrade an already-patched older wrench control in-place; do not leave stale UI in the PCem submodule.
+$xrcText = $xrcText.Replace('<object class="wxBitmapButton" name="IDC_CONFIGUREP131ZXBUS">', '<object class="wxButton" name="IDC_CONFIGUREP131ZXBUS">')
+$xrcText = $xrcText.Replace('<bitmap>icons/16x16/setting_tools.png</bitmap>', '<label>Configure...</label>')
+$uiText = $uiText.Replace('Ctrl<wxWindow>("IDC_CONFIGUREP131ZXBUS")', 'Ctrl<wxButton>("IDC_CONFIGUREP131ZXBUS")')
+
 $adapterCmakeApplied = $cmakeText.Contains("devices/project131_zxbus.c")
 $adapterModelApplied = $modelText.Contains("device_add(&project131_zxbus_device);")
 $adapterSourceExists = Test-Path $deviceSource
