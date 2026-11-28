@@ -25,7 +25,7 @@ start:
     cmp al, 1
     jne bad_version
 
-    mov dx, IO_BASE + 2
+    mov dx, IO_BASE
     mov al, 2                  ; CONTROL_RELEASE
     out dx, al
     mov dx, IO_BASE + 1
