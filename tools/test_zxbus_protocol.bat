@@ -41,5 +41,17 @@ echo [Bridge] Running dual-window memory tests...
 "%ROOT%\build\bridge_memory_test.exe"
 if errorlevel 1 exit /b 1
 
-echo [OK] ZXBus mailbox and bridge memory tests passed.
+echo [Bridge] Building symmetric session tests...
+"%CXX%" -std=c++11 -Wall -Wextra -Werror ^
+    -I"%ROOT%\i486" ^
+    "%ROOT%\tools\test_bridge_session.cpp" ^
+    "%ROOT%\i486\bridge_session.cpp" ^
+    -o "%ROOT%\build\bridge_session_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [Bridge] Running symmetric session tests...
+"%ROOT%\build\bridge_session_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [OK] ZXBus mailbox, bridge memory and session tests passed.
 exit /b 0
