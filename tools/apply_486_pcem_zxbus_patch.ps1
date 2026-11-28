@@ -101,23 +101,24 @@ $xrcRow = $xrcAnchor + @'
 												</object>
 											</object>
 '@
-$xrcText = $xrcText.Replace($xrcAnchor, $xrcRow)
+if (-not $uiXrcApplied) { $xrcText = $xrcText.Replace($xrcAnchor, $xrcRow) }
 $uiInsert = $uiAnchor + @'
 
         Ctrl<wxWindow>("IDC_CONFIGUREP131ZXBUS")->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
                 DeviceConfigDialog::Open(this, &project131_zxbus_device);
         });
 '@
-$uiText = $uiText.Replace($uiAnchor, $uiInsert)
-$uiText = $uiText.Replace('#include "vid_voodoo.h"', "#include `"vid_voodoo.h`"`r`nextern device_t project131_zxbus_device;")
+if (-not $uiCodeApplied) {
+    $uiText = $uiText.Replace($uiAnchor, $uiInsert)
+    $uiText = $uiText.Replace('#include "vid_voodoo.h"', "#include `"vid_voodoo.h`"`r`nextern device_t project131_zxbus_device;")
+}
 
 if (-not $adapterCmakeApplied) {
     $cmakeText = $cmakeText.Replace($cmakeAnchor, $cmakeAnchor + "`r`n        devices/project131_zxbus.c")
 }
 if (-not $adapterModelApplied) {
     $modelText = $modelText.Replace($modelAnchor, $modelAnchor + "`r`n        device_add(&project131_zxbus_device);")
-    $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>`r`n`r
-extern device_t project131_zxbus_device;")
+    $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>`r`n`r`nextern device_t project131_zxbus_device;")
 }
 
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
