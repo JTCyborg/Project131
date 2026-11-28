@@ -9,7 +9,7 @@ int main() {
     using namespace i486::bridge;
     BridgeMemory memory;
     WindowConfig spectrum;
-    spectrum.local_base = 0x4000;
+    spectrum.local_base = 0;
     spectrum.aperture_size = BRIDGE_RAM_SIZE;
     spectrum.bridge_offset = 0;
     CHECK(memory.configure_window(ENDPOINT_SPECTRUM, spectrum));
@@ -32,7 +32,7 @@ int main() {
     const uint8_t pc_value = 0xA5;
     uint8_t observed = 0;
     CHECK(isa.write_memory(0xD0123, &pc_value, 1));
-    CHECK(memory.read(ENDPOINT_SPECTRUM, 0x4123, &observed, 1));
+    CHECK(memory.read(ENDPOINT_SPECTRUM, 0x0123, &observed, 1));
     CHECK(observed == pc_value);
 
     // Bank 3 is a distinct 64 KiB slice of the same physical bridge RAM.
