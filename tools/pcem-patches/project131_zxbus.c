@@ -67,7 +67,7 @@ static uint8_t p131_mem_read_b(uint32_t addr, void *priv) {
     project131_zxbus_t *dev = (project131_zxbus_t *)priv;
     uint32_t offset = addr - dev->mem_base;
     uint32_t physical = ((uint32_t)dev->bank * P131_APERTURE_SIZE) + offset;
-    return physical < P131_RAM_SIZE ? dev->ram[physical] : 0xff;
+    return offset < P131_APERTURE_SIZE && physical < P131_RAM_SIZE ? dev->ram[physical] : 0xff;
 }
 
 static uint16_t p131_mem_read_w(uint32_t addr, void *priv) {
@@ -86,7 +86,7 @@ static void p131_mem_write_b(uint32_t addr, uint8_t value, void *priv) {
     project131_zxbus_t *dev = (project131_zxbus_t *)priv;
     uint32_t offset = addr - dev->mem_base;
     uint32_t physical = ((uint32_t)dev->bank * P131_APERTURE_SIZE) + offset;
-    if (physical < P131_RAM_SIZE) dev->ram[physical] = value;
+    if (offset < P131_APERTURE_SIZE && physical < P131_RAM_SIZE) dev->ram[physical] = value;
 }
 
 static void p131_mem_write_w(uint32_t addr, uint16_t value, void *priv) {
