@@ -107,7 +107,10 @@ static void *project131_zxbus_init(void) {
     }
 
     dev = (project131_zxbus_t *)calloc(1, sizeof(*dev));
-    if (!dev) return NULL;
+    if (!dev) {
+        pclog("Project131 ZXBus: cannot allocate device state\\n");
+        return NULL;
+    }
 
     dev->io_base = (uint16_t)device_get_config_int("io_base");
     dev->mem_base = (uint32_t)device_get_config_int("memory_base");
@@ -120,9 +123,12 @@ static void *project131_zxbus_init(void) {
 
     dev->ram = (uint8_t *)calloc(P131_RAM_SIZE, 1);
     if (!dev->ram) {
+        pclog("Project131 ZXBus: cannot allocate 1 MiB bridge RAM; device disabled\\n");
         free(dev);
         return NULL;
     }
+    pclog("Project131 ZXBus: configuration enabled, IO=%04X MEM=%08X\\n",
+          dev->io_base, dev->mem_base);
 
     dev->regs[1] = P131_STATUS_READY;
     io_sethandler(dev->io_base, P131_REG_COUNT, p131_io_read, NULL, NULL,
@@ -139,6 +145,7 @@ static void *project131_zxbus_init(void) {
 static void project131_zxbus_close(void *priv) {
     project131_zxbus_t *dev = (project131_zxbus_t *)priv;
     if (!dev) return;
+    pclog("Project131 ZXBus: removing I/O and memory handlers; freeing local bridge RAM\\n");
     io_removehandler(dev->io_base, P131_REG_COUNT, p131_io_read, NULL, NULL,
                      p131_io_write, NULL, NULL, dev);
     mem_mapping_remove(&dev->mapping);
