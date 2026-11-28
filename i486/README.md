@@ -51,10 +51,7 @@ startup and planned utilities are specified in
 The portable PC-side ISA register/aperture model is implemented in
 `i486/isa_bridge_device.h` and `i486/isa_bridge_device.cpp`. Its logical
 registers, bank selector and shared-memory behavior are documented in
-[ISA_BRIDGE_DEVICE.md](../docs/atm-486-module/ISA_BRIDGE_DEVICE.md). This is
-not yet a live PCem ISA card: the pinned PCem plugin SDK does not expose
-public ISA I/O or memory handler registration, so a PCem bus adapter remains
-a separate integration task.
+[ISA_BRIDGE_DEVICE.md](../docs/atm-486-module/ISA_BRIDGE_DEVICE.md).
 
 The portable 1 MiB bridge RAM model is implemented in `i486/bridge_memory.h`
 and `i486/bridge_memory.cpp`. The symmetric session state machine is in
@@ -71,13 +68,14 @@ Run all mailbox, memory and session tests with
 
 The logical command contract is documented in
 [ZXBUS_PROTOCOL.md](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
-A first PCem ISA adapter is now provided in
+A first PCem ISA adapter is provided in
 `tools/pcem-patches/project131_zxbus.c` and applied by the version-checked
 `tools/apply_486_pcem_zxbus_patch.ps1` during the PCem build. It attaches to
-the SiS 496/497 machine with configurable I/O and 64 KiB memory aperture
-bases. Runtime build and DOS detection still need user verification; its 1 MiB
-backing store is currently local to PCem and is not yet shared with Spectrum.
-See [PCEM_ISA_RUNTIME_ADAPTER.md](../docs/atm-486-module/PCEM_ISA_RUNTIME_ADAPTER.md).
+the SiS 496/497 machine. The PCem Configuration Manager exposes it under
+**Port Devices → Project131 ZXBus bridge**; its settings dialog provides an
+enable/disable switch, I/O base and 64 KiB memory-aperture base. The adapter's
+1 MiB backing store is still local to PCem and is not yet shared with Spectrum.
+See [PCEM_ZXBUS_CONFIGURATION_UI.md](../docs/atm-486-module/PCEM_ZXBUS_CONFIGURATION_UI.md).
 
 The pinned PCem plugin API does not expose ISA I/O or memory mapping to
 external plugins. The selected integration route is a Project131-owned,
@@ -98,12 +96,12 @@ compiles both modules and checks FIFO behaviour, sequence matching, IRQ
 acknowledgement, command response encoding and error cases. Run it from the
 repository root.
 
-The current bridge RAM model is not yet a PCem ISA device and does not
-perform physical ZXBus cycles. These tests do not validate physical ZXBus
-timing or pin assignments. Neither
-the mailbox nor the command processor is connected to physical ZXBus signals
-or a PCem machine yet. The next implementation milestone is the PCem ISA device with a banked PC
-aperture and register interface, followed by the 16-bit DOS character driver.
+The PCem ISA adapter is an initial hardware-facing shell: it provides a
+banked aperture and ID registers, but it does not yet connect the portable
+mailbox/session implementation, the PCem process IPC endpoint, or physical
+ZXBus cycles. The 1 MiB allocation is currently private to the PCem process.
+The next milestones are a DOS-side detection/test utility, then the shared
+memory/IPC path and the Spectrum-side hardware adapter.
 The Spectrum-side adapter will be connected after its ZXBus decoding is
 verified against the actual hardware specification. The two CPUs and their internal device buses remain
 independent; Trident and ATM RAM are never mapped into the PC address space.
