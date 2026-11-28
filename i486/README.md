@@ -43,6 +43,11 @@ The logical memory map, translation rules, buffer ownership and symmetric
 session/role negotiation are documented in
 [BRIDGE_MEMORY_MAP.md](../docs/atm-486-module/BRIDGE_MEMORY_MAP.md).
 
+The PC side will use its own 16-bit MS-DOS character device driver, BRIDGE.SYS.
+The DOS driver API, INIT/IOCTL interface, banked memory aperture, session
+startup and planned utilities are specified in
+[ DOS_BRIDGE_DRIVER.md ](../docs/atm-486-module/DOS_BRIDGE_DRIVER.md).
+
 The logical command contract is documented in
 [ZXBUS_PROTOCOL.md](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
 The process boundary to the standalone PCem instance is specified in
@@ -61,6 +66,6 @@ These tests do not validate physical ZXBus timing or pin assignments. Neither
 the mailbox nor the command processor is connected to physical ZXBus signals
 or a PCem machine yet. The next implementation milestone is a portable 1 MiB
 dual-window memory model and symmetric HELLO/role negotiation, followed by
-the PCem ISA device and Spectrum-side adapter using verified ZXBus decoding.
-The two CPUs and their internal device buses remain independent; Trident and
-ATM RAM are never mapped into the PC address space.
+the PCem ISA device and DOS driver, then the Spectrum-side adapter using
+verified ZXBus decoding. The two CPUs and their internal device buses remain
+independent; Trident and ATM RAM are never mapped into the PC address space.
