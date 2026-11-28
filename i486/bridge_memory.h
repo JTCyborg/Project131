@@ -30,6 +30,10 @@ namespace bridge
     {
     public:
         BridgeMemory();
+        ~BridgeMemory();
+
+        BridgeMemory(const BridgeMemory &) = delete;
+        BridgeMemory &operator=(const BridgeMemory &) = delete;
 
         bool configure_window(Endpoint endpoint, const WindowConfig &config);
         WindowConfig window_config(Endpoint endpoint) const;
@@ -58,7 +62,7 @@ namespace bridge
         };
 
         mutable std::mutex mutex_;
-        uint8_t ram_[BRIDGE_RAM_SIZE];
+        uint8_t *ram_;
         WindowState windows_[2];
 
         static bool valid_endpoint(Endpoint endpoint);
