@@ -38,6 +38,8 @@ for the PCem machine.
 
 The logical controller contract is documented in
 [`docs/atm-486-module/ZXBUS_PROTOCOL.md`](../docs/atm-486-module/ZXBUS_PROTOCOL.md).
+The process boundary to the standalone PCem instance is specified in
+[`docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md`](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md).
 It specifies command/status, sequence numbers, a bounded payload FIFO, reset,
 interrupt acknowledgement and diagnostic accessors. It deliberately does not
 invent physical ZXBus pin assignments, Z80 I/O ports or memory windows: those
