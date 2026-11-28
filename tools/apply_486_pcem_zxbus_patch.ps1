@@ -35,11 +35,6 @@ $adapterSourceExists = Test-Path $deviceSource
 $uiXrcApplied = $xrcText.Contains("IDC_CONFIGUREP131ZXBUS")
 $uiCodeApplied = $uiText.Contains("IDC_CONFIGUREP131ZXBUS")
 
-if ($adapterCmakeApplied -and $adapterModelApplied -and $adapterSourceExists -and $uiXrcApplied -and $uiCodeApplied -and $xrcText.Contains("Project131 ZXBus bridge:") -and $xrcText.Contains("<label>Configure...</label>") -and $uiText.Contains("Ctrl<wxButton>(\"IDC_CONFIGUREP131ZXBUS\")")) {
-    Write-Host "[486/PCem] Project131 ZXBus adapter and Configuration UI already applied"
-    exit 0
-}
-
 if (($adapterCmakeApplied -or $adapterModelApplied) -and
     -not ($adapterCmakeApplied -and $adapterModelApplied -and $adapterSourceExists)) {
     throw "Partial Project131 ISA adapter patch detected; inspect the submodule before rebuilding."
