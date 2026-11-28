@@ -45,8 +45,8 @@ command while BUSY or RESPONSE_READY is set.
 
 | Opcode | Direction | Request payload | Response payload |
 |---|---|---|---|
-| 0x01 PING | ATM → 486 | empty | protocol major, minor, capability flags (u32 LE) |
-| 0x02 GET_INFO | ATM → 486 | empty | CPU family/model, RAM size (u32), machine ID |
+| 0x01 PING | ATM → 486 | empty | major (u8), minor (u8), capability flags (u32 LE); 6 bytes |
+| 0x02 GET_INFO | ATM → 486 | empty | CPU family (u8), CPU model (u8), RAM bytes (u32 LE), machine ID (u16 LE); 8 bytes |
 | 0x03 RESET | ATM → 486 | reset kind | empty |
 | 0x10 MEM_READ | ATM → 486 | address (u32), count (u16) | count bytes |
 | 0x11 MEM_WRITE | ATM → 486 | address (u32), count (u16), data | empty |
@@ -64,6 +64,22 @@ address and count). Larger transfers are split into sequenced chunks. They
 must use a dedicated module-owned shared buffer or controller copy path and
 must never expose ATM RAM as x86 RAM. A future hardware DMA engine may move
 these chunks without changing the command semantics.
+
+### Identification command encoding
+
+The current command processor implements only PING and GET_INFO. Both require
+an empty request payload. PING returns protocol version 1.0 and a 32-bit
+capability mask; bit 0 means PING is implemented and bit 1 means GET_INFO is
+implemented. GET_INFO is encoded as exactly eight bytes:
+CPU family, CPU model, RAM size in bytes (u32 little-endian), then machine ID
+(u16 little-endian). The values are supplied by the machine integration layer;
+the processor does not infer hardware details or access PCem state itself.
+Unknown opcodes complete with BAD_OPCODE. A non-empty PING/GET_INFO request
+completes with BAD_LENGTH.
+
+No reset, memory, I/O or block-transfer command is enabled by this initial
+processor. Those commands remain reserved until a real PCem-owned machine
+instance and validated access paths are connected.
 
 ## Error results
 
