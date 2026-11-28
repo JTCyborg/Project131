@@ -24,20 +24,23 @@ $modelText = [System.IO.File]::ReadAllText($modelSource)
 $xrcText = [System.IO.File]::ReadAllText($configXrc)
 $uiText = [System.IO.File]::ReadAllText($configUi)
 
-if ($cmakeText.Contains("devices/project131_zxbus.c") -and
-    $modelText.Contains("device_add(&project131_zxbus_device);") -and
-    $xrcText.Contains("IDC_CONFIGUREP131ZXBUS") -and
-    $uiText.Contains("IDC_CONFIGUREP131ZXBUS") -and
-    (Test-Path $deviceSource)) {
+$adapterCmakeApplied = $cmakeText.Contains("devices/project131_zxbus.c")
+$adapterModelApplied = $modelText.Contains("device_add(&project131_zxbus_device);")
+$adapterSourceExists = Test-Path $deviceSource
+$uiXrcApplied = $xrcText.Contains("IDC_CONFIGUREP131ZXBUS")
+$uiCodeApplied = $uiText.Contains("IDC_CONFIGUREP131ZXBUS")
+
+if ($adapterCmakeApplied -and $adapterModelApplied -and $adapterSourceExists -and $uiXrcApplied -and $uiCodeApplied) {
     Write-Host "[486/PCem] Project131 ZXBus adapter and Configuration UI already applied"
     exit 0
 }
 
-if ($cmakeText.Contains("devices/project131_zxbus.c") -or
-    $modelText.Contains("device_add(&project131_zxbus_device);") -or
-    $xrcText.Contains("IDC_CONFIGUREP131ZXBUS") -or
-    $uiText.Contains("IDC_CONFIGUREP131ZXBUS")) {
-    throw "Partial Project131 PCem patch detected; inspect the submodule before rebuilding."
+if (($adapterCmakeApplied -or $adapterModelApplied) -and
+    -not ($adapterCmakeApplied -and $adapterModelApplied -and $adapterSourceExists)) {
+    throw "Partial Project131 ISA adapter patch detected; inspect the submodule before rebuilding."
+}
+if ($uiXrcApplied -xor $uiCodeApplied) {
+    throw "Partial Project131 Configuration UI patch detected; inspect the submodule before rebuilding."
 }
 
 $cmakeAnchor = "        devices/ps2_nvr.c"
@@ -58,10 +61,10 @@ $uiAnchor = @'
                 DeviceConfigDialog::Open(this, (device_t *)lpt_get_device(SelectedIndex(cb_lpt1)));
         });
 '@
-if (([regex]::Matches($cmakeText, [regex]::Escape($cmakeAnchor))).Count -ne 1) { throw "PCem devices.cmake anchor changed; refusing to patch." }
-if (([regex]::Matches($modelText, [regex]::Escape($modelAnchor))).Count -ne 1) { throw "PCem model.c SiS 496 anchor changed; refusing to patch." }
-if (-not $xrcText.Contains($xrcAnchor)) { throw "PCem Port Devices XRC anchor changed; refusing to patch." }
-if (-not $uiText.Contains($uiAnchor)) { throw "PCem Port Devices event anchor changed; refusing to patch." }
+if (-not $adapterCmakeApplied -and ([regex]::Matches($cmakeText, [regex]::Escape($cmakeAnchor))).Count -ne 1) { throw "PCem devices.cmake anchor changed; refusing to patch." }
+if (-not $adapterModelApplied -and ([regex]::Matches($modelText, [regex]::Escape($modelAnchor))).Count -ne 1) { throw "PCem model.c SiS 496 anchor changed; refusing to patch." }
+if (-not $uiXrcApplied -and -not $xrcText.Contains($xrcAnchor)) { throw "PCem Port Devices XRC anchor changed; refusing to patch." }
+if (-not $uiCodeApplied -and -not $uiText.Contains($uiAnchor)) { throw "PCem Port Devices event anchor changed; refusing to patch." }
 
 $adapterSource = Join-Path $PSScriptRoot "pcem-patches/project131_zxbus.c"
 if (-not (Test-Path $adapterSource)) { throw "Missing Project131 PCem adapter source." }
@@ -108,9 +111,14 @@ $uiInsert = $uiAnchor + @'
 $uiText = $uiText.Replace($uiAnchor, $uiInsert)
 $uiText = $uiText.Replace('#include "vid_voodoo.h"', "#include `"vid_voodoo.h`"`r`nextern device_t project131_zxbus_device;")
 
-$cmakeText = $cmakeText.Replace($cmakeAnchor, $cmakeAnchor + "`r`n        devices/project131_zxbus.c")
-$modelText = $modelText.Replace($modelAnchor, $modelAnchor + "`r`n        device_add(&project131_zxbus_device);")
-$modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>`r`n`r`nextern device_t project131_zxbus_device;")
+if (-not $adapterCmakeApplied) {
+    $cmakeText = $cmakeText.Replace($cmakeAnchor, $cmakeAnchor + "`r`n        devices/project131_zxbus.c")
+}
+if (-not $adapterModelApplied) {
+    $modelText = $modelText.Replace($modelAnchor, $modelAnchor + "`r`n        device_add(&project131_zxbus_device);")
+    $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>`r`n`r
+extern device_t project131_zxbus_device;")
+}
 
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($modelSource, $modelText, [System.Text.UTF8Encoding]::new($false))
