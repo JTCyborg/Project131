@@ -66,14 +66,18 @@ Reset or disconnect invalidates the session generation and outstanding descripto
 
 ## Implementation status
 
-The portable implementation is in `i486/bridge_memory.h` and
-`i486/bridge_memory.cpp`. It allocates one 1 MiB physical RAM block and
+The portable memory implementation is in `i486/bridge_memory.h` and
+`i486/bridge_memory.cpp`. The symmetric session state machine is in
+`i486/bridge_session.h` and `i486/bridge_session.cpp`; it supports independent
+HELLO arrival, HOST/TARGET pairing, PEER/PEER mode, role conflict detection,
+mutual confirmation and generation changes on disconnect. It allocates one 1 MiB physical RAM block and
 provides independent Spectrum and PC windows, configurable local bases,
 aperture sizes and bridge offsets, plus per-endpoint bank selection. All
-window and physical accesses are range-checked and serialized. The host test
-`tools/test_bridge_memory.cpp` covers aliasing, independent address bases,
+window and physical accesses are range-checked and serialized. The host tests `tools/test_bridge_memory.cpp` and
+`tools/test_bridge_session.cpp` cover aliasing, independent address bases,
 banked access through a 64 KiB example aperture, invalid banks, aperture
-crossings and the 1 MiB boundary. The combined runner is
+crossings, the 1 MiB boundary, both HELLO arrival orders, peer mode, role
+conflicts, mutual confirmation and stale generations. The combined runner is
 `tools/test_zxbus_protocol.bat`.
 
 This is a portable software model, not yet a PCem ISA device or a physical
