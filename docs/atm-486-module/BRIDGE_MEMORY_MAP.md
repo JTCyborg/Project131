@@ -1,6 +1,6 @@
 # Dual-window bridge memory architecture
 
-Status: logical architecture approved; physical ZXBus and ISA/PCI decode pending.
+Status: logical architecture approved; portable dual-window RAM model implemented. Physical ZXBus and ISA/PCI decode remain pending.
 
 ## Decision
 
@@ -64,11 +64,27 @@ For symmetric peer operation, both endpoints may submit commands. Sequence numbe
 
 Reset or disconnect invalidates the session generation and outstanding descriptors. It must not silently reinterpret stale descriptors as belonging to a new session. A warm endpoint reset does not clear the 1 MiB RAM; a power-on reset may clear it according to the bridge reset policy.
 
+## Implementation status
+
+The portable implementation is in `i486/bridge_memory.h` and
+`i486/bridge_memory.cpp`. It allocates one 1 MiB physical RAM block and
+provides independent Spectrum and PC windows, configurable local bases,
+aperture sizes and bridge offsets, plus per-endpoint bank selection. All
+window and physical accesses are range-checked and serialized. The host test
+`tools/test_bridge_memory.cpp` covers aliasing, independent address bases,
+banked access through a 64 KiB example aperture, invalid banks, aperture
+crossings and the 1 MiB boundary. The combined runner is
+`tools/test_zxbus_protocol.bat`.
+
+This is a portable software model, not yet a PCem ISA device or a physical
+ZXBus adapter. The 64 KiB aperture is a test configuration only; actual
+hardware aperture and resource decode remain configurable and undecided.
+
 ## Implementation boundary
 
-Implement in this order:
+Continue in this order:
 
-1. Portable bridge RAM model with two translated windows and boundary tests.
+1. Control block, HELLO exchange, role negotiation and session generation.
 2. Control block, HELLO exchange, role negotiation and session generation.
 3. Descriptor/mailbox protocol and deterministic arbiter.
 4. ZXBus adapter using only verified Spectrum bus decoding.
