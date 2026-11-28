@@ -66,6 +66,7 @@ namespace zxbus
         unsigned int length_;
         unsigned int request_cursor_;
         unsigned int response_cursor_;
+        bool command_taken_;
         unsigned char request_[MAX_PAYLOAD];
         unsigned char response_[MAX_PAYLOAD];
 
