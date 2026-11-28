@@ -30,7 +30,7 @@ $adapterSourceExists = Test-Path $deviceSource
 $uiXrcApplied = $xrcText.Contains("IDC_CONFIGUREP131ZXBUS")
 $uiCodeApplied = $uiText.Contains("IDC_CONFIGUREP131ZXBUS")
 
-if ($adapterCmakeApplied -and $adapterModelApplied -and $adapterSourceExists -and $uiXrcApplied -and $uiCodeApplied) {
+if ($adapterCmakeApplied -and $adapterModelApplied -and $adapterSourceExists -and $uiXrcApplied -and $uiCodeApplied -and $xrcText.Contains("Project131 ZXBus bridge:") -and $xrcText.Contains("<label>Configure...</label>") -and $uiText.Contains("Ctrl<wxButton>(\"IDC_CONFIGUREP131ZXBUS\")")) {
     Write-Host "[486/PCem] Project131 ZXBus adapter and Configuration UI already applied"
     exit 0
 }
@@ -39,7 +39,7 @@ if (($adapterCmakeApplied -or $adapterModelApplied) -and
     -not ($adapterCmakeApplied -and $adapterModelApplied -and $adapterSourceExists)) {
     throw "Partial Project131 ISA adapter patch detected; inspect the submodule before rebuilding."
 }
-if ($uiXrcApplied -xor $uiCodeApplied) {
+if (($uiXrcApplied -or $uiCodeApplied) -and -not ($uiXrcApplied -and $uiCodeApplied -and $xrcText.Contains("Project131 ZXBus bridge:") -and $uiText.Contains("DeviceConfigDialog::Open(this, &project131_zxbus_device)"))) {
     throw "Partial Project131 Configuration UI patch detected; inspect the submodule before rebuilding."
 }
 
@@ -94,17 +94,16 @@ $xrcRow = $xrcAnchor + @'
 												<option>0</option>
 												<flag>wxALL</flag>
 												<border>5</border>
-												<object class="wxBitmapButton" name="IDC_CONFIGUREP131ZXBUS">
+												<object class="wxButton" name="IDC_CONFIGUREP131ZXBUS">
+													<label>Configure...</label>
 													<tooltip>Configure Project131 ZXBus bridge</tooltip>
-													<bitmap>icons/16x16/setting_tools.png</bitmap>
-													<default>0</default>
 												</object>
 											</object>
 '@
 if (-not $uiXrcApplied) { $xrcText = $xrcText.Replace($xrcAnchor, $xrcRow) }
 $uiInsert = $uiAnchor + @'
 
-        Ctrl<wxWindow>("IDC_CONFIGUREP131ZXBUS")->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        Ctrl<wxButton>("IDC_CONFIGUREP131ZXBUS")->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
                 DeviceConfigDialog::Open(this, &project131_zxbus_device);
         });
 '@
@@ -125,4 +124,6 @@ if (-not $adapterModelApplied) {
 [System.IO.File]::WriteAllText($modelSource, $modelText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($configXrc, $xrcText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($configUi, $uiText, [System.Text.UTF8Encoding]::new($false))
-Write-Host "[486/PCem] Applied Project131 ZXBus ISA adapter and Port Devices configuration UI"
+if (-not $xrcText.Contains("IDC_CONFIGUREP131ZXBUS") -or -not $xrcText.Contains("Project131 ZXBus bridge:") -or -not $uiText.Contains("DeviceConfigDialog::Open(this, &project131_zxbus_device)")) { throw "Project131 Configuration UI post-check failed; refusing to continue." }
+[xml]$validatedXrc = $xrcText
+Write-Host "[486/PCem] Applied Project131 ZXBus ISA adapter and visible Port Devices configuration button"
