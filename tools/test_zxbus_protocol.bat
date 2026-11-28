@@ -53,5 +53,19 @@ echo [Bridge] Running symmetric session tests...
 "%ROOT%\build\bridge_session_test.exe"
 if errorlevel 1 exit /b 1
 
-echo [OK] ZXBus mailbox, bridge memory and session tests passed.
+echo [ISA] Building PC ISA bridge device model tests...
+"%CXX%" -std=c++11 -Wall -Wextra -Werror ^
+    -I"%ROOT%\i486" ^
+    "%ROOT%\tools\test_isa_bridge_device.cpp" ^
+    "%ROOT%\i486\isa_bridge_device.cpp" ^
+    "%ROOT%\i486\bridge_memory.cpp" ^
+    "%ROOT%\i486\zxbus.cpp" ^
+    -o "%ROOT%\build\isa_bridge_device_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [ISA] Running PC ISA bridge device model tests...
+"%ROOT%\build\isa_bridge_device_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [OK] ZXBus mailbox, bridge memory, session and ISA device tests passed.
 exit /b 0
