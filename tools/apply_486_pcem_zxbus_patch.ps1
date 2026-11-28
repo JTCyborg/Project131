@@ -26,7 +26,7 @@ $uiText = [System.IO.File]::ReadAllText($configUi)
 
 # Upgrade an already-patched older wrench control in-place; do not leave stale UI in the PCem submodule.
 $xrcText = $xrcText.Replace('<object class="wxBitmapButton" name="IDC_CONFIGUREP131ZXBUS">', '<object class="wxButton" name="IDC_CONFIGUREP131ZXBUS">')
-$xrcText = $xrcText.Replace('<bitmap>icons/16x16/setting_tools.png</bitmap>', '<label>Configure...</label>')
+$xrcText = [regex]::Replace($xrcText, '(?s)<object class="wxButton" name="IDC_CONFIGUREP131ZXBUS">.*?</object>', '<object class="wxButton" name="IDC_CONFIGUREP131ZXBUS"><label>Configure...</label><tooltip>Configure Project131 ZXBus bridge</tooltip></object>')
 $uiText = $uiText.Replace('Ctrl<wxWindow>("IDC_CONFIGUREP131ZXBUS")', 'Ctrl<wxButton>("IDC_CONFIGUREP131ZXBUS")')
 
 $adapterCmakeApplied = $cmakeText.Contains("devices/project131_zxbus.c")
