@@ -36,6 +36,28 @@ $copied = @{}
 $queue.Enqueue($exe)
 $queued[$exe] = $true
 
+# MSYS2 may provide SDL2.dll as the sdl2-compat wrapper. That wrapper loads
+# SDL3.dll dynamically with LoadLibrary, so PE import-table traversal alone
+# cannot discover it. Detect the wrapper and stage SDL3 explicitly.
+$sdl2Source = Join-Path $ToolchainBin "SDL2.dll"
+if (Test-Path $sdl2Source -PathType Leaf) {
+    $sdl2Bytes = [System.IO.File]::ReadAllBytes($sdl2Source)
+    $sdl2Text = [System.Text.Encoding]::ASCII.GetString($sdl2Bytes)
+    if ($sdl2Text.Contains("SDL3.dll")) {
+        $sdl3Source = Join-Path $ToolchainBin "SDL3.dll"
+        if (-not (Test-Path $sdl3Source -PathType Leaf)) {
+            throw "SDL2.dll is the sdl2-compat wrapper and requires SDL3.dll, but SDL3.dll was not found in '$ToolchainBin'. Install the matching MSYS2 SDL3 runtime package (mingw-w64-ucrt-x86_64-SDL3), then rebuild."
+        }
+
+        $sdl3Destination = Join-Path $exeDirectory "SDL3.dll"
+        Copy-Item -LiteralPath $sdl3Source -Destination $sdl3Destination -Force
+        $copied["SDL3.dll"] = $sdl3Destination
+        $queue.Enqueue($sdl3Destination)
+        $queued[$sdl3Destination] = $true
+        Write-Host "[486/PCem] SDL2 compatibility wrapper detected; bundled SDL3.dll"
+    }
+}
+
 Write-Host "[486/PCem] Collecting runtime DLL dependencies..."
 
 while ($queue.Count -gt 0) {
