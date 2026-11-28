@@ -1,4 +1,5 @@
 #include "../i486/zxbus.h"
+#include "../i486/zxbus_commands.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -102,6 +103,69 @@ int main()
     mailbox.write_register(i486::zxbus::REG_CONTROL,
                            i486::zxbus::CONTROL_RESET);
     assert(mailbox.read_register(i486::zxbus::REG_STATUS) == 0);
+
+    // Identification command processor: protocol version/capabilities.
+    release(mailbox);
+    i486::zxbus::MachineInfo machine_info;
+    machine_info.cpu_family = 4;
+    machine_info.cpu_model = 8;
+    machine_info.ram_bytes = 16U * 1024U * 1024U;
+    machine_info.machine_id = 0x0496;
+    i486::zxbus::CommandProcessor processor(machine_info);
+
+    mailbox.write_register(i486::zxbus::REG_SEQUENCE, 0x40);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_LO, 0);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_HI, 0);
+    mailbox.write_register(i486::zxbus::REG_COMMAND, i486::zxbus::CMD_PING);
+    assert(processor.process_one(mailbox));
+    assert(!mailbox.command_pending());
+    assert(mailbox.read_register(i486::zxbus::REG_RESULT) ==
+           i486::zxbus::RESULT_OK);
+    assert(mailbox.read_register(i486::zxbus::REG_LENGTH_LO) == 6);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 1);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 3);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0);
+    acknowledge(mailbox);
+
+    // GET_INFO returns the supplied machine identity in a fixed LE layout.
+    mailbox.write_register(i486::zxbus::REG_SEQUENCE, 0x41);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_LO, 0);
+    mailbox.write_register(i486::zxbus::REG_COMMAND, i486::zxbus::CMD_GET_INFO);
+    assert(processor.process_one(mailbox));
+    assert(mailbox.read_register(i486::zxbus::REG_RESULT) ==
+           i486::zxbus::RESULT_OK);
+    assert(mailbox.read_register(i486::zxbus::REG_LENGTH_LO) == 8);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 4);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 8);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 1);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0x96);
+    assert(mailbox.read_register(i486::zxbus::REG_DATA) == 0x04);
+    acknowledge(mailbox);
+
+    // Unknown opcodes complete with BAD_OPCODE; malformed PING completes BAD_LENGTH.
+    mailbox.write_register(i486::zxbus::REG_SEQUENCE, 0x42);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_LO, 0);
+    mailbox.write_register(i486::zxbus::REG_COMMAND, 0xFE);
+    assert(processor.process_one(mailbox));
+    assert(mailbox.read_register(i486::zxbus::REG_RESULT) ==
+           i486::zxbus::RESULT_BAD_OPCODE);
+    acknowledge(mailbox);
+
+    mailbox.write_register(i486::zxbus::REG_SEQUENCE, 0x43);
+    mailbox.write_register(i486::zxbus::REG_LENGTH_LO, 1);
+    mailbox.write_register(i486::zxbus::REG_DATA, 0xAA);
+    mailbox.write_register(i486::zxbus::REG_COMMAND, i486::zxbus::CMD_PING);
+    assert(processor.process_one(mailbox));
+    assert(mailbox.read_register(i486::zxbus::REG_RESULT) ==
+           i486::zxbus::RESULT_BAD_LENGTH);
+    assert(mailbox.read_register(i486::zxbus::REG_LENGTH_LO) == 0);
+    acknowledge(mailbox);
 
     puts("ZXBus mailbox tests: PASS");
     return 0;
