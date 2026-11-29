@@ -227,5 +227,5 @@ foreach ($runtimeSource in $runtimeCmakeSources) {
     if (-not $cmakeText.Contains($runtimeSource)) { throw "Project131 runtime CMake post-check failed for $runtimeSource." }
 }
 [xml]$validatedXrc = $xrcText
-if (-not $cmakeText.Contains("devices/project131_ipc.cpp") -or -not $emuText.Contains("p131_ipc_service();") -or -not $emuText.Contains("p131_ipc_start(p131_get_machine_info)") -or -not $emuText.Contains("p131_ipc_stop();")) { throw "Project131 IPC integration post-check failed." }
+if (-not $cmakeText.Contains("devices/project131_ipc.cpp") -or -not $emuText.Contains("p131_ipc_service();") -or -not $emuText.Contains("p131_ipc_start(p131_get_machine_info, p131_bridge_command)") -or -not $emuText.Contains("p131_ipc_stop();")) { throw "Project131 IPC integration post-check failed." }
 Write-Host "[486/PCem] Applied Project131 ISA adapter, portable bridge runtime, IPC endpoint and configuration UI"
