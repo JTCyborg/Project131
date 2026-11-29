@@ -88,6 +88,9 @@ Copy-Item -Force $runtimeHeader (Join-Path $source "src/devices/project131_bridg
 Copy-Item -Force $runtimeImplementation (Join-Path $source "src/devices/project131_bridge_runtime.cpp")
 foreach ($item in $portableSources) {
     Copy-Item -Force $item.Source (Join-Path $runtimeDir $item.Name)
+    if ($item.Name -like "*.h") {
+        Copy-Item -Force $item.Source (Join-Path $source ("src/devices/" + $item.Name))
+    }
 }
 
 $xrcRow = $xrcAnchor + @'
