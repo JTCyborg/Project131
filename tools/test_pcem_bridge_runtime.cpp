@@ -75,10 +75,11 @@ int main() {
         0x50, 0x53, 1, 0, 0x0F, 0, 0, 0, 3
     }; // ID=SP, protocol 1.0, capabilities 0x0F, ROLE_PEER
     uint8_t session_status[256] = {};
+    const uint8_t empty_request[1] = {0};
     uint16_t session_status_length = 0;
     CHECK(p131_bridge_runtime_ipc_command(0x30, spectrum_hello,
           sizeof(spectrum_hello), session_status, &session_status_length) == 0);
-    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+    CHECK(p131_bridge_runtime_ipc_command(0x32, empty_request, 0,
           session_status, &session_status_length) == 0);
     CHECK(session_status_length == 12 && session_status[0] == 2);
     const uint32_t generation = (uint32_t)session_status[1] |
@@ -114,7 +115,7 @@ int main() {
     CHECK(session_status[0] == 3); // SESSION_READY only after both confirmations
 
     // Explicit Spectrum disconnect invalidates the negotiated generation.
-    CHECK(p131_bridge_runtime_ipc_command(0x33, 0, 0,
+    CHECK(p131_bridge_runtime_ipc_command(0x33, empty_request, 0,
           session_status, &session_status_length) == 0);
     CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
           session_status, &session_status_length) == 0);
