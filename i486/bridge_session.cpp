@@ -53,6 +53,8 @@ void SessionNegotiator::recompute()
     }
 
     capabilities_ = hello_[0].capabilities & hello_[1].capabilities;
+    assigned_[0] = ROLE_PEER;
+    assigned_[1] = ROLE_PEER;
     if (hello_[0].protocol_major != 1 || hello_[1].protocol_major != 1 ||
         hello_[0].protocol_major != hello_[1].protocol_major) {
         state_ = SESSION_ROLE_CONFLICT; return;
