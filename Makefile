@@ -89,6 +89,9 @@ SRCS=emul.cpp std.cpp i486/i486.cpp i486/pc_platform.cpp atm.cpp cheat.cpp confi
         wldr_dsk.cpp wldr_ipf.cpp z80.cpp z80asm.cpp zc.cpp savevid.cpp
 
 OBJS=$(SRCS:.cpp=.obj)
+# MSVC emits objects in the current directory when compiling sources with paths.
+OBJS=$(OBJS:i486/i486.obj=i486.obj)
+OBJS=$(OBJS:i486/pc_platform.obj=pc_platform.obj)
 
 all: $(OUT_DIR)/emul.exe
 
