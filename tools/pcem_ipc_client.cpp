@@ -52,13 +52,6 @@ static bool transact(HANDLE pipe, uint8_t opcode, uint8_t sequence,
     return true;
 }
 
-static void put_u32(uint8_t *p, uint32_t v) {
-    p[0] = static_cast<uint8_t>(v);
-    p[1] = static_cast<uint8_t>(v >> 8);
-    p[2] = static_cast<uint8_t>(v >> 16);
-    p[3] = static_cast<uint8_t>(v >> 24);
-}
-
 int main() {
     HANDLE pipe = INVALID_HANDLE_VALUE;
     for (int attempt = 0; attempt < 30; ++attempt) {
@@ -128,22 +121,22 @@ int main() {
            static_cast<unsigned long>(ram_bytes / (1024U * 1024U)),
            machine_id);
 
-    // Diagnostic scratch in transfer pool B. Run only with no Spectrum peer connected.
-    const uint32_t scratch_offset = 0x000fd000U;
-    const uint8_t pattern[16] = {
-        0x50, 0x31, 0x33, 0x31, 0x5a, 0x58, 0x42, 0x55,
-        0x53, 0xa5, 0x5a, 0x00, 0xff, 0x11, 0x22, 0x33
-    };
-    uint8_t write_request[6 + sizeof(pattern)];
-    put_u32(write_request, scratch_offset);
-    write_request[4] = static_cast<uint8_t>(sizeof(pattern));
-    write_request[5] = 0;
-    memcpy(write_request + 6, pattern, sizeof(pattern));
-    if (!transact(pipe, 0x21, 0x43, write_request, sizeof(write_request),
-                  response, &length, &result) ||
-        result != 0 || length != 2 || response[0] != sizeof(pattern) || response[1] != 0) {
-        printf("[ERROR] BLOCK_WRITE failed: result=%02X length=%u\n", result, length);
+    // Query the live session without touching shared RAM. Bulk transfers
+    // are intentionally unavailable until both endpoints confirm a session.
+    if (!transact(pipe, 0x32, 0x43, NULL, 0, response, &length, &result) ||
+        result != 0 || length != 12) {
+        printf("[ERROR] SESSION_STATUS failed: result=%02X length=%u\n", result, length);
         CloseHandle(pipe);
+        return 1;
+    }
+    const uint32_t generation = static_cast<uint32_t>(response[1]) |
+        (static_cast<uint32_t>(response[2]) << 8) |
+        (static_cast<uint32_t>(response[3]) << 16) |
+        (static_cast<uint32_t>(response[4]) << 24);
+    printf("[OK] SESSION_STATUS: state=%u generation=%lu flags=%02X\n",
+           response[0], static_cast<unsigned long>(generation), response[11]);
+
+    CloseHandle(pipe);
         return 1;
     }
     puts("[OK] BLOCK_WRITE: 16 bytes written to bridge RAM.");
@@ -176,6 +169,6 @@ int main() {
     puts("[OK] BLOCK_READ: out-of-range request rejected.");
 
     CloseHandle(pipe);
-    puts("[PASS] PCem named-pipe PING, GET_INFO and bridge RAM transfers completed.");
+    puts("[PASS] PCem named-pipe PING, GET_INFO and session-status completed.");
     return 0;
 }
