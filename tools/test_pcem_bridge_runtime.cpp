@@ -123,6 +123,10 @@ int main() {
 
     p131_bridge_runtime_write_io(runtime, 0, 0x01);
     CHECK((p131_bridge_runtime_read_io(runtime, 1) & 0x01) == 0);
+    p131_bridge_runtime_service(); // mailbox reset disconnects the PC endpoint
+    CHECK(p131_bridge_runtime_ipc_command(0x32, empty_request, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 0); // both endpoints detached
     p131_bridge_runtime_destroy(runtime);
     block_response_length = 0;
     CHECK(p131_bridge_runtime_ipc_command(0x20, block_read, sizeof(block_read),
