@@ -102,7 +102,7 @@ start:
     mov dx, IO_BASE + REG_DATA
     in al, dx
     mov [session_state], al
-    mov cx, 10
+    mov cx, 11
 .skip_status:
     in al, dx
     loop .skip_status
