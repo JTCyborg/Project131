@@ -21,11 +21,16 @@ static int publish_hello(SessionNegotiator &s, Endpoint ep, const uint8_t *q, ui
     Hello h;
     h.endpoint_id=get16(q); h.protocol_major=q[2]; h.protocol_minor=q[3];
     h.capabilities=get32(q+4); h.requested_role=(RequestedRole)q[8];
-    return s.publish_hello(ep,h) ? 0x00 : 0x05;
+    return s.publish_hello(ep,h) ? 0x00 : 0x02;
 }
 static int confirm(SessionNegotiator &s, Endpoint ep, const uint8_t *q, uint16_t n) {
     if (!q || n != 5) return 0x02;
-    return s.confirm_role(ep,get32(q),(RequestedRole)q[4]) ? 0x00 : 0x06;
+    const uint32_t generation=get32(q);
+    const SessionSnapshot x=s.snapshot();
+    if(generation!=x.generation) return 0x0A;
+    if(x.state==SESSION_ROLE_CONFLICT) return 0x09;
+    if(x.state!=SESSION_NEGOTIATING) return 0x06;
+    return s.confirm_role(ep,generation,(RequestedRole)q[4]) ? 0x00 : 0x09;
 }
 static uint16_t write_status(const SessionNegotiator &s, uint8_t *out) {
     const SessionSnapshot x=s.snapshot();
@@ -44,8 +49,9 @@ struct Project131BridgeRuntime {
     BridgeMemory memory;
     IsaBridgeDevice isa;
     SessionNegotiator session;
+    uint32_t observed_mailbox_reset;
     explicit Project131BridgeRuntime(uint32_t base)
-        : memory(), isa(memory,base,ISA_BRIDGE_DEFAULT_APERTURE_SIZE,0), session() {
+        : memory(), isa(memory,base,ISA_BRIDGE_DEFAULT_APERTURE_SIZE,0), session(), observed_mailbox_reset(0) {
         Hello pc;
         pc.endpoint_id=ENDPOINT_ID_PC; pc.protocol_major=1; pc.protocol_minor=0;
         pc.capabilities=0x0f; pc.requested_role=ROLE_PEER;
@@ -95,6 +101,12 @@ void p131_bridge_runtime_write_memory32(void *o,uint32_t a,uint32_t v) {
 }
 void p131_bridge_runtime_service(void) {
     if(!g_active_runtime) return;
+    const uint32_t reset_generation=g_active_runtime->isa.mailbox_reset_generation();
+    if(reset_generation!=g_active_runtime->observed_mailbox_reset) {
+        g_active_runtime->observed_mailbox_reset=reset_generation;
+        g_active_runtime->session.disconnect(ENDPOINT_PC);
+        return;
+    }
     uint8_t op=0,seq=0,payload[256],response[256]; uint32_t n=0; uint16_t rn=0;
     if(!g_active_runtime->isa.take_command(op,seq,payload,sizeof(payload),n)) return;
     uint8_t result=0;
