@@ -145,7 +145,7 @@ int main(int argc, char **argv) {
 
     if (transfer_test) {
         if (response[0] != 3) {
-            printf("[ERROR] BLOCK transfer requires SESSION_READY (state=%u).\\n", response[0]);
+            printf("[ERROR] BLOCK transfer requires SESSION_READY (state=%u).\n", response[0]);
             CloseHandle(pipe);
             return 1;
         }
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
         const uint8_t read_pc[6] = {0x00,0x50,0x00,0x00,0x10,0x00};
         if (!transact(pipe, 0x20, 0x70, read_pc, sizeof(read_pc),
                       response, &length, &result) || result != 0 || length != 16) {
-            printf("[ERROR] BLOCK_READ of PC pattern failed: result=%02X length=%u\\n",
+            printf("[ERROR] BLOCK_READ of PC pattern failed: result=%02X length=%u\n",
                    result, length);
             CloseHandle(pipe);
             return 1;
@@ -161,7 +161,7 @@ int main(int argc, char **argv) {
         for (unsigned int i = 0; i < 16; ++i) {
             const uint8_t expected = static_cast<uint8_t>(0x31U + i * 13U);
             if (response[i] != expected) {
-                printf("[ERROR] PC pattern mismatch at byte %u: got=%02X expected=%02X\\n",
+                printf("[ERROR] PC pattern mismatch at byte %u: got=%02X expected=%02X\n",
                        i, response[i], expected);
                 CloseHandle(pipe);
                 return 1;
@@ -176,7 +176,7 @@ int main(int argc, char **argv) {
         if (!transact(pipe, 0x21, 0x71, write_spectrum, sizeof(write_spectrum),
                       response, &length, &result) || result != 0 ||
             length != 2 || response[0] != 16 || response[1] != 0) {
-            printf("[ERROR] BLOCK_WRITE to Spectrum test range failed: result=%02X length=%u\\n",
+            printf("[ERROR] BLOCK_WRITE to Spectrum test range failed: result=%02X length=%u\n",
                    result, length);
             CloseHandle(pipe);
             return 1;
