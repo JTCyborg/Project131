@@ -1,7 +1,9 @@
 # PCem ↔ Project131 ZXBus endpoint
 
-Status: PING/GET_INFO verified by the user; bounded physical bridge-RAM
-BLOCK_READ/BLOCK_WRITE implementation added, pending runtime build and smoke test.
+Status: PCem PING/GET_INFO and bounded bridge-RAM IPC were smoke-tested by the
+user. Symmetric HELLO/ROLE_CONFIRM/SESSION_STATUS handling and bidirectional
+BLOCK_READ/BLOCK_WRITE dispatch are implemented in the portable runtime; the
+expanded host-side integration test still needs to be run.
 
 ## Process boundary
 
@@ -76,9 +78,16 @@ next request.
   is the transferred length as `u16 LE`.
 - Both commands address physical offsets in the one 1 MiB bridge RAM, not the
   PC ISA aperture. The complete range is checked before any access; a request
-  crossing the 1 MiB boundary returns `RANGE` (result 0x03). Missing device
-  returns `NO_DEVICE` (0x04). Unknown opcodes return `BAD_OPCODE` (0x01);
+  crossing the 1 MiB boundary returns `BAD_ADDRESS` (result 0x04). Missing
+  device also returns `NO_DEVICE` (0x04). Unknown opcodes return `BAD_OPCODE` (0x01);
   malformed payloads return `BAD_LENGTH` (0x02).
+- BLOCK_READ/BLOCK_WRITE are accepted only in `SESSION_READY`, and only when
+  both endpoints advertise both transfer capabilities (bits 2 and 3). The
+  Spectrum-side logical endpoint issues them over the named pipe; the PC guest
+  issues the same opcodes through its ISA mailbox. Both paths use the same
+  physical 1 MiB store, so either side can write a range and the other can read
+  it. A reset/disconnect blocks transfers until HELLO and both role confirmations
+  complete again.
 - The pipe worker only copies request bytes into the bounded queue. Physical
   bridge RAM is accessed by the PCem emulation thread through the runtime
   callback, so ISA aperture and IPC operations are serialized with guest
@@ -111,10 +120,25 @@ configured guest CPU and RAM, and:
 
 `[PASS] PCem named-pipe PING, GET_INFO and bridge RAM transfers completed.`
 
-## Current boundary
+## Symmetric runtime verification and remaining boundary
 
-The PCem process now exposes bounded block transfers to its bridge-owned
-1 MiB RAM. The memory is local to the PCem process; it is not yet a physically
-shared-memory mapping with a separate Spectrum process, and no real ZXBus
-cycles are connected. The next step is to verify the block-transfer smoke test,
-then add a Spectrum-side process endpoint using the same frame contract.
+The portable runtime treats the PC endpoint as absent until guest software
+publishes HELLO through the ISA mailbox. The Spectrum-side IPC command path can
+publish its own HELLO, query the same session snapshot, confirm its assigned
+role, and disconnect independently. SESSION_READY is reached only after both
+endpoints confirm the same generation. The PC mailbox and Spectrum IPC path
+both dispatch BLOCK_READ/BLOCK_WRITE through the same bridge RAM, and transfers
+are rejected while the session is not ready.
+
+`tools/test_pcem_bridge_runtime.cpp` now covers PC-first HELLO, Spectrum HELLO,
+mutual confirmation, transfer in both directions, stale-generation rejection,
+Spectrum disconnect/reconnect, PC mailbox reset/reconnect, and final detach.
+Run `tools/test_zxbus_protocol.bat` to compile and execute this expanded host
+integration test together with the portable memory/session/mailbox tests.
+
+This remains a software-level endpoint test. The 1 MiB memory is local to the
+PCem process; no separate Spectrum process or real Z80/ZXBus cycles are
+connected. Transfer-pool descriptors with explicit FREE/READY/IN_PROGRESS/DONE
+ownership, per-buffer sequence tracking, and fair arbitration are not yet
+implemented. The physical Spectrum adapter must wait for verified ZXBus
+address decoding and electrical timing.
