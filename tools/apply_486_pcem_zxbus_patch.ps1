@@ -217,6 +217,9 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
 
 '@
     $emuText = $emuText.Replace('int mainthread(void *param) {', $infoCode + 'int mainthread(void *param) {')
+    $emuText = $emuText.Replace('        while (running) {', '        while (running) {' + "`r`n                p131_ipc_service();")
+    $emuText = $emuText.Replace('        resetpchard();' + "`r`n        midi_init();", '        resetpchard();' + "`r`n        midi_init();" + "`r`n        if (!p131_ipc_start(p131_get_machine_info, p131_bridge_command))" + "`r`n                pclog(`"Project131 IPC: failed to start endpoint`\\n`");" + "`r`n        else" + "`r`n                pclog(`"Project131 IPC: named-pipe endpoint started`\\n`");")
+    $emuText = $emuText.Replace('        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        SDL_DestroyCond(mainCond);", '        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        p131_ipc_stop();" + "`r`n`r`n        SDL_DestroyCond(mainCond);")
 }
 elseif (-not $ipcBridgeComplete) {
     $emuText = $emuText.Replace('#include "../devices/project131_ipc.h"', '#include "../devices/project131_ipc.h"' + "`r`n#include `"../devices/project131_bridge_runtime.h`"")
@@ -232,9 +235,6 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
     $emuText = $emuText.Replace('int mainthread(void *param) {', $bridgeCallback + 'int mainthread(void *param) {')
     $emuText = $emuText.Replace('p131_ipc_start(p131_get_machine_info)', 'p131_ipc_start(p131_get_machine_info, p131_bridge_command)')
 }
-    $emuText = $emuText.Replace('        while (running) {', '        while (running) {' + "`r`n                p131_ipc_service();")
-    $emuText = $emuText.Replace('        resetpchard();' + "`r`n        midi_init();", '        resetpchard();' + "`r`n        midi_init();" + "`r`n        if (!p131_ipc_start(p131_get_machine_info, p131_bridge_command))" + "`r`n                pclog(`"Project131 IPC: failed to start endpoint`\\n`");" + "`r`n        else" + "`r`n                pclog(`"Project131 IPC: named-pipe endpoint started`\\n`");")
-    $emuText = $emuText.Replace('        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        SDL_DestroyCond(mainCond);", '        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        p131_ipc_stop();" + "`r`n`r`n        SDL_DestroyCond(mainCond);")
 }
 
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
