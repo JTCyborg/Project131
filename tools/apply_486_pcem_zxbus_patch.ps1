@@ -96,7 +96,9 @@ $portableSources = @(
     @{ Source = (Join-Path $repoRoot "i486/zxbus.h"); Name = "zxbus.h" },
     @{ Source = (Join-Path $repoRoot "i486/zxbus.cpp"); Name = "zxbus.cpp" },
     @{ Source = (Join-Path $repoRoot "i486/isa_bridge_device.h"); Name = "isa_bridge_device.h" },
-    @{ Source = (Join-Path $repoRoot "i486/isa_bridge_device.cpp"); Name = "isa_bridge_device.cpp" }
+    @{ Source = (Join-Path $repoRoot "i486/isa_bridge_device.cpp"); Name = "isa_bridge_device.cpp" },
+    @{ Source = (Join-Path $repoRoot "i486/bridge_session.h"); Name = "bridge_session.h" },
+    @{ Source = (Join-Path $repoRoot "i486/bridge_session.cpp"); Name = "bridge_session.cpp" }
 )
 foreach ($path in @($adapterSource, $runtimeHeader, $runtimeImplementation, $ipcHeader, $ipcImplementation) + @($portableSources | ForEach-Object { $_.Source })) {
     if (-not (Test-Path $path)) { throw "Missing Project131 runtime source: $path" }
@@ -163,6 +165,7 @@ $runtimeCmakeSources = @(
     "devices/project131/bridge_memory.cpp",
     "devices/project131/zxbus.cpp",
     "devices/project131/isa_bridge_device.cpp",
+    "devices/project131/bridge_session.cpp",
     "devices/project131_bridge_runtime.cpp",
     "devices/project131_ipc.cpp"
 )
@@ -217,7 +220,7 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
 
 '@
     $emuText = $emuText.Replace('int mainthread(void *param) {', $infoCode + 'int mainthread(void *param) {')
-    $emuText = $emuText.Replace('        while (running) {', '        while (running) {' + "`r`n                p131_ipc_service();")
+    $emuText = $emuText.Replace('        while (running) {', '        while (running) {' + "`r`n                p131_ipc_service();`r`n                p131_bridge_runtime_service();")
     $emuText = $emuText.Replace('        resetpchard();' + "`r`n        midi_init();", '        resetpchard();' + "`r`n        midi_init();" + "`r`n        if (!p131_ipc_start(p131_get_machine_info, p131_bridge_command))" + "`r`n                pclog(`"Project131 IPC: failed to start endpoint`\\n`");" + "`r`n        else" + "`r`n                pclog(`"Project131 IPC: named-pipe endpoint started`\\n`");")
     $emuText = $emuText.Replace('        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        SDL_DestroyCond(mainCond);", '        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        p131_ipc_stop();" + "`r`n`r`n        SDL_DestroyCond(mainCond);")
 }
@@ -252,5 +255,5 @@ foreach ($runtimeSource in $runtimeCmakeSources) {
     if (-not $cmakeText.Contains($runtimeSource)) { throw "Project131 runtime CMake post-check failed for $runtimeSource." }
 }
 [xml]$validatedXrc = $xrcText
-if (-not $cmakeText.Contains("devices/project131_ipc.cpp") -or -not $emuText.Contains("p131_ipc_service();") -or -not $emuText.Contains("p131_ipc_start(p131_get_machine_info, p131_bridge_command)") -or -not $emuText.Contains("p131_ipc_stop();")) { throw "Project131 IPC integration post-check failed." }
+if (-not $cmakeText.Contains("devices/project131_ipc.cpp") -or -not $emuText.Contains("p131_ipc_service();") -or -not $emuText.Contains("p131_bridge_runtime_service();") -or -not $emuText.Contains("p131_ipc_start(p131_get_machine_info, p131_bridge_command)") -or -not $emuText.Contains("p131_ipc_stop();")) { throw "Project131 IPC integration post-check failed." }
 Write-Host "[486/PCem] Applied Project131 ISA adapter, portable bridge runtime, IPC endpoint and configuration UI"
