@@ -151,8 +151,7 @@ foreach ($runtimeSource in $runtimeCmakeSources) {
 }
 if (-not $adapterModelApplied) {
     $modelText = $modelText.Replace($modelAnchor, $modelAnchor + "`r`n        device_add(&project131_zxbus_device);")
-    $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>`r`n`r
-extern device_t project131_zxbus_device;")
+    $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>" + "`r`n`r`n" + "extern device_t project131_zxbus_device;")
 }
 
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
