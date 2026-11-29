@@ -1,7 +1,7 @@
 ; Project131 ATM710 ZXBus bidirectional transfer test
 ; Assemble: sjasmplus --raw=tools/z80/ZXBUS_XFER.bin tools/z80/ZXBUS_XFER.asm
-; Load in TR-DOS: LOAD "ZXBUS_XF" CODE
-; Run: RANDOMIZE USR 32768
+; Normal launch: BOOT.B in ZXBUS_XFER.SCL loads ZXBUS_XF.C at 8000h and runs it.
+; Manual fallback from TR-DOS: LOAD "ZXBUS_XF" CODE 32768 : RANDOMIZE USR 32768
         DEVICE ZXSPECTRUM48
         ORG 32768
 START:
