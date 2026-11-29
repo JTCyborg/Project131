@@ -58,7 +58,7 @@ The bridge RAM remains available through each endpoint's independent translated 
 
 Memory and I/O commands are diagnostic/control accessors, not a way to make the Spectrum CPU execute x86 code. They must be disabled unless the session has explicitly enabled the corresponding capability. MEM_READ/WRITE must validate the entire range against the 486 module's own physical address map; I/O accesses must go only to the 486 PC device bus.
 
-BLOCK_READ/WRITE are the normal bulk-transfer primitives. Each transaction transfers one contiguous chunk of at most 250 data bytes (the remaining six request bytes carry the offset and count). Larger transfers are split into sequenced chunks. They address bridge-owned RAM, not Spectrum RAM or 486 RAM. Buffer ownership and descriptor state must be validated before every transfer.
+BLOCK_READ/WRITE are the normal bulk-transfer primitives. Each transaction transfers one contiguous chunk of at most 250 data bytes (the remaining six request bytes carry the offset and count). Larger transfers are split into sequenced chunks. They address bridge-owned RAM, not Spectrum RAM or 486 RAM. The current runtime accepts them only after SESSION_READY and only when both endpoints advertise both transfer capabilities. The raw block path is implemented; descriptor ownership (FREE/READY/IN_PROGRESS/DONE), per-buffer sequence tracking and fair arbitration remain the next protocol layer and must be completed before concurrent production transfers are enabled.
 
 ## Identification command encoding
 
