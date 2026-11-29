@@ -1,7 +1,7 @@
 # PCem ↔ Project131 ZXBus endpoint
 
-Status: first named-pipe transport implementation added; runtime build and
-client verification pending.
+Status: PING/GET_INFO verified by the user; bounded physical bridge-RAM
+BLOCK_READ/BLOCK_WRITE implementation added, pending runtime build and smoke test.
 
 ## Process boundary
 
@@ -61,22 +61,40 @@ next request.
 ## Implemented commands
 
 - `PING (0x01)`: request payload must be empty. Response payload is six bytes:
-  protocol major (1), minor (0), and a 32-bit capability mask. Bits 0 and 1
-  advertise PING and GET_INFO.
+  protocol major (1), minor (0), and a 32-bit capability mask. Bits 0..3
+  advertise PING, GET_INFO, BLOCK_READ, and BLOCK_WRITE.
 - `GET_INFO (0x02)`: request payload must be empty. Response payload matches
   the portable `MachineInfo` layout (8 bytes): CPU family/type, low byte of
   PCem CPUID model, configured RAM size in bytes (u32), and active PCem ROM-set
   machine identifier (u16). These fields are read from live PCem globals on
   the emulation thread; RAM size is sourced from PCem's `mem_size` value in
   KiB, not a hard-coded profile.
-- Unknown opcodes return `BAD_OPCODE`; non-empty PING/GET_INFO requests return
-  `BAD_LENGTH`.
+- `BLOCK_READ (0x20)`: request is `offset:u32 LE, length:u16 LE`; length
+  must be 1..250. The response payload is exactly the requested bytes.
+- `BLOCK_WRITE (0x21)`: request is `offset:u32 LE, length:u16 LE, data[length]`;
+  length must be 1..250 and match the remaining request payload. The response
+  is the transferred length as `u16 LE`.
+- Both commands address physical offsets in the one 1 MiB bridge RAM, not the
+  PC ISA aperture. The complete range is checked before any access; a request
+  crossing the 1 MiB boundary returns `RANGE` (result 0x03). Missing device
+  returns `NO_DEVICE` (0x04). Unknown opcodes return `BAD_OPCODE` (0x01);
+  malformed payloads return `BAD_LENGTH` (0x02).
+- The pipe worker only copies request bytes into the bounded queue. Physical
+  bridge RAM is accessed by the PCem emulation thread through the runtime
+  callback, so ISA aperture and IPC operations are serialized with guest
+  execution. The RAM itself is protected by the portable `BridgeMemory`
+  mutex.
 
 ## Build and smoke test
 
 The version-checked Project131 patcher stages `project131_ipc.cpp/.h` into
 the pinned PCem source and hooks start/stop/service into the SDL emulation
-lifecycle. The helper client is built with:
+lifecycle. The helper client tests PING, GET_INFO, a 16-byte BLOCK_WRITE/BLOCK_READ round trip
+at diagnostic offset `0x0FD000` in transfer pool B, and rejection of an
+out-of-range read. The diagnostic write must only be run while no Spectrum peer
+is connected and no other owner is using that scratch range.
+
+The helper client is built with:
 
 ```powershell
 tools\build_pcem_ipc_client.bat
@@ -91,11 +109,12 @@ With the PCem emulation running, execute:
 Expected output includes a successful PING, a GET_INFO record matching the
 configured guest CPU and RAM, and:
 
-`[PASS] PCem named-pipe IPC PING and GET_INFO completed.`
+`[PASS] PCem named-pipe PING, GET_INFO and bridge RAM transfers completed.`
 
 ## Current boundary
 
-This milestone proves only the PCem-process IPC endpoint and live machine
-identification. It does not yet expose guest memory or I/O through IPC, share
-the 1 MiB bridge store with a Spectrum process, or connect real ZXBus cycles.
-Those are later steps after the PING/GET_INFO client test passes.
+The PCem process now exposes bounded block transfers to its bridge-owned
+1 MiB RAM. The memory is local to the PCem process; it is not yet a physically
+shared-memory mapping with a separate Spectrum process, and no real ZXBus
+cycles are connected. The next step is to verify the block-transfer smoke test,
+then add a Spectrum-side process endpoint using the same frame contract.
