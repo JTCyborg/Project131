@@ -24,8 +24,7 @@ bool SessionNegotiator::valid_endpoint(Endpoint endpoint)
 
 uint16_t SessionNegotiator::expected_id(Endpoint endpoint)
 {
-    return endpoint == ENDPOINT_SPECTRUM
-        ? ENDPOINT_ID_SPECTRUM : ENDPOINT_ID_PC;
+    return endpoint == ENDPOINT_SPECTRUM ? ENDPOINT_ID_SPECTRUM : ENDPOINT_ID_PC;
 }
 
 bool SessionNegotiator::same_hello(const Hello &a, const Hello &b)
@@ -40,81 +39,50 @@ bool SessionNegotiator::same_hello(const Hello &a, const Hello &b)
 void SessionNegotiator::advance_generation()
 {
     ++generation_;
-    if (generation_ == 0)
-        generation_ = 1;
+    if (generation_ == 0) generation_ = 1;
     confirmed_[0] = confirmed_[1] = false;
 }
 
 void SessionNegotiator::recompute()
 {
-    if (!present_[0] && !present_[1])
-    {
-        state_ = SESSION_DETACHED;
-        capabilities_ = 0;
-        return;
+    if (!present_[0] && !present_[1]) {
+        state_ = SESSION_DETACHED; capabilities_ = 0; return;
     }
-
-    if (!present_[0] || !present_[1])
-    {
-        state_ = SESSION_WAIT_PEER;
-        capabilities_ = 0;
-        return;
+    if (!present_[0] || !present_[1]) {
+        state_ = SESSION_WAIT_PEER; capabilities_ = 0; return;
     }
 
     capabilities_ = hello_[0].capabilities & hello_[1].capabilities;
-
-    if (hello_[0].protocol_major != 1 ||
-        hello_[1].protocol_major != 1 ||
-        hello_[0].protocol_major != hello_[1].protocol_major)
-    {
-        state_ = SESSION_ROLE_CONFLICT;
-        return;
+    if (hello_[0].protocol_major != 1 || hello_[1].protocol_major != 1 ||
+        hello_[0].protocol_major != hello_[1].protocol_major) {
+        state_ = SESSION_ROLE_CONFLICT; return;
     }
 
-    const RequestedRole spectrum_request = hello_[0].requested_role;
-    const RequestedRole pc_request = hello_[1].requested_role;
-
-    if (spectrum_request == ROLE_PEER && pc_request == ROLE_PEER)
-    {
-        assigned_[0] = ROLE_PEER;
-        assigned_[1] = ROLE_PEER;
+    const RequestedRole sr = hello_[0].requested_role;
+    const RequestedRole pr = hello_[1].requested_role;
+    if (sr == ROLE_PEER && pr == ROLE_PEER) {
+        assigned_[0] = ROLE_PEER; assigned_[1] = ROLE_PEER;
+    } else if (sr == ROLE_HOST && pr == ROLE_TARGET) {
+        assigned_[0] = ROLE_HOST; assigned_[1] = ROLE_TARGET;
+    } else if (sr == ROLE_TARGET && pr == ROLE_HOST) {
+        assigned_[0] = ROLE_TARGET; assigned_[1] = ROLE_HOST;
+    } else {
+        state_ = SESSION_ROLE_CONFLICT; return;
     }
-    else if (spectrum_request == ROLE_HOST && pc_request == ROLE_TARGET)
-    {
-        assigned_[0] = ROLE_HOST;
-        assigned_[1] = ROLE_TARGET;
-    }
-    else if (spectrum_request == ROLE_TARGET && pc_request == ROLE_HOST)
-    {
-        assigned_[0] = ROLE_TARGET;
-        assigned_[1] = ROLE_HOST;
-    }
-    else
-    {
-        state_ = SESSION_ROLE_CONFLICT;
-        return;
-    }
-
     state_ = SESSION_NEGOTIATING;
 }
 
 bool SessionNegotiator::publish_hello(Endpoint endpoint, const Hello &hello)
 {
-    if (!valid_endpoint(endpoint) ||
-        hello.endpoint_id != expected_id(endpoint) ||
-        hello.protocol_major != 1 ||
-        (hello.requested_role != ROLE_HOST &&
-         hello.requested_role != ROLE_TARGET &&
+    if (!valid_endpoint(endpoint) || hello.endpoint_id != expected_id(endpoint) ||
+        (hello.requested_role != ROLE_HOST && hello.requested_role != ROLE_TARGET &&
          hello.requested_role != ROLE_PEER))
         return false;
 
-    const unsigned int index = (unsigned int)endpoint;
-    if (present_[index] && same_hello(hello_[index], hello))
-        return true;
+    const unsigned int index = static_cast<unsigned int>(endpoint);
+    if (present_[index] && same_hello(hello_[index], hello)) return true;
 
-    if (present_[index] || present_[1U - index])
-        advance_generation();
-
+    if (present_[index] || present_[1U - index]) advance_generation();
     hello_[index] = hello;
     present_[index] = true;
     confirmed_[index] = false;
@@ -126,28 +94,19 @@ bool SessionNegotiator::confirm_role(Endpoint endpoint, uint32_t generation,
                                      RequestedRole assigned_role)
 {
     if (!valid_endpoint(endpoint) || generation != generation_ ||
-        state_ != SESSION_NEGOTIATING)
-        return false;
-
-    const unsigned int index = (unsigned int)endpoint;
-    if (!present_[index] || assigned_[index] != assigned_role)
-        return false;
-
+        state_ != SESSION_NEGOTIATING) return false;
+    const unsigned int index = static_cast<unsigned int>(endpoint);
+    if (!present_[index] || assigned_[index] != assigned_role) return false;
     confirmed_[index] = true;
-    if (confirmed_[0] && confirmed_[1])
-        state_ = SESSION_READY;
+    if (confirmed_[0] && confirmed_[1]) state_ = SESSION_READY;
     return true;
 }
 
 void SessionNegotiator::disconnect(Endpoint endpoint)
 {
-    if (!valid_endpoint(endpoint))
-        return;
-
-    const unsigned int index = (unsigned int)endpoint;
-    if (!present_[index])
-        return;
-
+    if (!valid_endpoint(endpoint)) return;
+    const unsigned int index = static_cast<unsigned int>(endpoint);
+    if (!present_[index]) return;
     present_[index] = false;
     confirmed_[index] = false;
     advance_generation();
@@ -156,17 +115,13 @@ void SessionNegotiator::disconnect(Endpoint endpoint)
 
 SessionSnapshot SessionNegotiator::snapshot() const
 {
-    SessionSnapshot result;
-    result.state = state_;
-    result.generation = generation_;
-    result.spectrum_role = assigned_[0];
-    result.pc_role = assigned_[1];
-    result.negotiated_capabilities = capabilities_;
-    result.spectrum_present = present_[0];
-    result.pc_present = present_[1];
-    result.spectrum_confirmed = confirmed_[0];
-    result.pc_confirmed = confirmed_[1];
-    return result;
+    SessionSnapshot r;
+    r.state = state_; r.generation = generation_;
+    r.spectrum_role = assigned_[0]; r.pc_role = assigned_[1];
+    r.negotiated_capabilities = capabilities_;
+    r.spectrum_present = present_[0]; r.pc_present = present_[1];
+    r.spectrum_confirmed = confirmed_[0]; r.pc_confirmed = confirmed_[1];
+    return r;
 }
 }
 }
