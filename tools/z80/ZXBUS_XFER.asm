@@ -73,7 +73,7 @@ WRITE_DATA:
         jr nz,WRITE_ERROR
         ld a,4
         out (64),a
-        ld a,2
+        ld a,4                 ; green = both transfers passed
         out (254),a
         ld hl,MSG_READ
         call PRINT
@@ -81,7 +81,8 @@ WRITE_DATA:
         call PRINT
         ld hl,MSG_DONE
         call PRINT
-        ret
+SUCCESS_HALT:
+        jr SUCCESS_HALT
 READ_ERROR:
         ld a,2
         out (64),a
@@ -89,7 +90,8 @@ READ_ERROR:
         out (254),a
         ld hl,MSG_READ_FAIL
         call PRINT
-        ret
+READ_FAIL_HALT:
+        jr READ_FAIL_HALT
 WRITE_ERROR:
         ld a,4
         out (64),a
@@ -97,7 +99,8 @@ WRITE_ERROR:
         out (254),a
         ld hl,MSG_WRITE_FAIL
         call PRINT
-        ret
+WRITE_FAIL_HALT:
+        jr WRITE_FAIL_HALT
 WAIT_RESPONSE:
         ld de,0xFFFF
 WAIT_LOOP:
