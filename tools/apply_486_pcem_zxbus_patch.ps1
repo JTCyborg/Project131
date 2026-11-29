@@ -69,15 +69,20 @@ if (-not $adapterModelApplied -and ([regex]::Matches($modelText, [regex]::Escape
 if (-not $uiXrcApplied -and -not $xrcText.Contains($xrcAnchor)) { throw "PCem Port Devices XRC anchor changed; refusing to patch." }
 if (-not $uiCodeApplied -and -not $uiText.Contains($uiAnchor)) { throw "PCem Port Devices event anchor changed; refusing to patch." }
 
-$ipcInclude = $emuText.Contains('#include "../devices/project131_ipc.h"') -and $emuText.Contains('#include "../devices/project131_bridge_runtime.h"')
+$ipcHeaderPresent = $emuText.Contains('#include "../devices/project131_ipc.h"')
+$ipcRuntimeHeaderPresent = $emuText.Contains('#include "../devices/project131_bridge_runtime.h"')
 $ipcInfo = $emuText.Contains("static int p131_get_machine_info(")
 $ipcService = $emuText.Contains("p131_ipc_service();")
+$ipcStartLegacy = $emuText.Contains("p131_ipc_start(p131_get_machine_info)")
 $ipcStart = $emuText.Contains("p131_ipc_start(p131_get_machine_info, p131_bridge_command)")
 $ipcStop = $emuText.Contains("p131_ipc_stop();")
-$ipcFlags = @($ipcInclude, $ipcInfo, $ipcService, $ipcStart, $ipcStop)
-if (($ipcFlags | Where-Object { $_ }).Count -ne 0 -and ($ipcFlags | Where-Object { -not $_ }).Count -ne 0) {
+$ipcLegacyFlags = @($ipcHeaderPresent, $ipcInfo, $ipcService, ($ipcStartLegacy -or $ipcStart), $ipcStop)
+if (($ipcLegacyFlags | Where-Object { $_ }).Count -ne 0 -and ($ipcLegacyFlags | Where-Object { -not $_ }).Count -ne 0) {
     throw "Partial Project131 IPC hook detected in sdl2-emu.c; refusing to patch."
 }
+$ipcLegacyComplete = ($ipcLegacyFlags | Where-Object { -not $_ }).Count -eq 0
+$ipcBridgeCallbackPresent = $emuText.Contains("static int p131_bridge_command(")
+$ipcBridgeComplete = $ipcLegacyComplete -and $ipcRuntimeHeaderPresent -and $ipcBridgeCallbackPresent -and $ipcStart
 
 $adapterSource = Join-Path $PSScriptRoot "pcem-patches/project131_zxbus.c"
 $runtimeHeader = Join-Path $PSScriptRoot "pcem-patches/project131_bridge_runtime.h"
@@ -174,7 +179,7 @@ if (-not $adapterModelApplied) {
     $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>" + "`r`n`r`n" + "extern device_t project131_zxbus_device;")
 }
 
-if (-not $ipcInclude) {
+if (-not $ipcLegacyComplete) {
     $emuText = $emuText.Replace('#include "sdl2-host.h"', '#include "sdl2-host.h"' + "`r`n#include `"../devices/project131_ipc.h`"`r`n#include `"../devices/project131_bridge_runtime.h`"")
     $infoCode = @'
 extern int mem_size;
@@ -212,6 +217,21 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
 
 '@
     $emuText = $emuText.Replace('int mainthread(void *param) {', $infoCode + 'int mainthread(void *param) {')
+}
+elseif (-not $ipcBridgeComplete) {
+    $emuText = $emuText.Replace('#include "../devices/project131_ipc.h"', '#include "../devices/project131_ipc.h"' + "`r`n#include `"../devices/project131_bridge_runtime.h`"")
+    $bridgeCallback = @'
+static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
+                                 uint16_t request_length, uint8_t *response,
+                                 uint16_t *response_length) {
+        return p131_bridge_runtime_ipc_command(opcode, request, request_length,
+                                                response, response_length);
+}
+
+'@
+    $emuText = $emuText.Replace('int mainthread(void *param) {', $bridgeCallback + 'int mainthread(void *param) {')
+    $emuText = $emuText.Replace('p131_ipc_start(p131_get_machine_info)', 'p131_ipc_start(p131_get_machine_info, p131_bridge_command)')
+}
     $emuText = $emuText.Replace('        while (running) {', '        while (running) {' + "`r`n                p131_ipc_service();")
     $emuText = $emuText.Replace('        resetpchard();' + "`r`n        midi_init();", '        resetpchard();' + "`r`n        midi_init();" + "`r`n        if (!p131_ipc_start(p131_get_machine_info, p131_bridge_command))" + "`r`n                pclog(`"Project131 IPC: failed to start endpoint`\\n`");" + "`r`n        else" + "`r`n                pclog(`"Project131 IPC: named-pipe endpoint started`\\n`");")
     $emuText = $emuText.Replace('        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        SDL_DestroyCond(mainCond);", '        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        p131_ipc_stop();" + "`r`n`r`n        SDL_DestroyCond(mainCond);")
