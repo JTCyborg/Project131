@@ -32,8 +32,9 @@ public:
 
     bool read(unsigned port, unsigned char &value) {
         if (!handles(port)) return false;
-        ensure_session();
         const unsigned reg = port & 0x0FU;
+        if (reg == i486::zxbus::REG_STATUS && (!hello_sent_ || !session_ready_))
+            ensure_session();
         if (reg == REG_BANK) value = bank_;
         else if (reg == REG_ID0) value = 'Z';
         else if (reg == REG_ID1) value = 'X';
@@ -54,9 +55,6 @@ public:
         }
         if (reg > i486::zxbus::REG_IRQ_MASK) return true;
 
-        if (!(reg == i486::zxbus::REG_CONTROL && (value & i486::zxbus::CONTROL_RESET)))
-            ensure_session();
-
         if (reg == i486::zxbus::REG_CONTROL &&
             (value & i486::zxbus::CONTROL_RESET)) {
             send_disconnect();
@@ -68,6 +66,8 @@ public:
         }
 
         mailbox_.write_register((unsigned char)reg, value);
+        if (reg == i486::zxbus::REG_CONTROL && (value & i486::zxbus::CONTROL_RELEASE_RESET))
+            ensure_session();
         if (reg == i486::zxbus::REG_COMMAND && mailbox_.command_pending())
             process_command();
         return true;
@@ -92,15 +92,12 @@ private:
 
     bool open_pipe() {
         if (pipe_ != INVALID_HANDLE_VALUE) return true;
-        for (unsigned int attempt = 0; attempt < 3; ++attempt) {
-            pipe_ = CreateFileA(PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0,
-                                NULL, OPEN_EXISTING, 0, NULL);
-            if (pipe_ != INVALID_HANDLE_VALUE) return true;
-            const DWORD error = GetLastError();
-            if (error != ERROR_PIPE_BUSY && error != ERROR_FILE_NOT_FOUND)
-                return false;
-            WaitNamedPipeA(PIPE_NAME, 100);
-        }
+        pipe_ = CreateFileA(PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0,
+                            NULL, OPEN_EXISTING, 0, NULL);
+        if (pipe_ != INVALID_HANDLE_VALUE) return true;
+        const DWORD error = GetLastError();
+        if (error == ERROR_PIPE_BUSY)
+            WaitNamedPipeA(PIPE_NAME, 0);
         return false;
     }
 
