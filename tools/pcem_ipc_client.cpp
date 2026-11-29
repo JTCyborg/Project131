@@ -60,7 +60,7 @@ int main() {
             break;
         const DWORD error = GetLastError();
         if (error != ERROR_PIPE_BUSY && error != ERROR_FILE_NOT_FOUND) {
-            printf("[ERROR] Cannot open PCem IPC pipe (error %lu).\\n",
+            printf("[ERROR] Cannot open PCem IPC pipe (error %lu).\n",
                    static_cast<unsigned long>(error));
             return 1;
         }
@@ -81,7 +81,7 @@ int main() {
         return 1;
     }
     if (result != 0 || length != 6 || response[0] != 1) {
-        printf("[ERROR] PING rejected: result=%02X length=%u\\n", result, length);
+        printf("[ERROR] PING rejected: result=%02X length=%u\n", result, length);
         CloseHandle(pipe);
         return 1;
     }
@@ -90,12 +90,12 @@ int main() {
         (static_cast<uint32_t>(response[4]) << 16) |
         (static_cast<uint32_t>(response[5]) << 24);
     if ((capabilities & 0x0fU) != 0x0fU) {
-        printf("[ERROR] PING did not advertise all bridge commands (capabilities=%08lX).\\n",
+        printf("[ERROR] PING did not advertise all bridge commands (capabilities=%08lX).\n",
                static_cast<unsigned long>(capabilities));
         CloseHandle(pipe);
         return 1;
     }
-    printf("[OK] PING: protocol %u.%u capabilities=%08lX\\n",
+    printf("[OK] PING: protocol %u.%u capabilities=%08lX\n",
            response[0], response[1], static_cast<unsigned long>(capabilities));
 
     if (!transact(pipe, 0x02, 0x42, NULL, 0, response, &length, &result)) {
@@ -104,7 +104,7 @@ int main() {
         return 1;
     }
     if (result != 0 || length != 8) {
-        printf("[ERROR] GET_INFO rejected: result=%02X length=%u\\n", result, length);
+        printf("[ERROR] GET_INFO rejected: result=%02X length=%u\n", result, length);
         CloseHandle(pipe);
         return 1;
     }
@@ -114,7 +114,7 @@ int main() {
         (static_cast<uint32_t>(response[4]) << 16) |
         (static_cast<uint32_t>(response[5]) << 24);
     const uint16_t machine_id = static_cast<uint16_t>(response[6] | (response[7] << 8));
-    printf("[OK] GET_INFO: cpu_type=%u cpu_model=%02X RAM=%lu bytes (%lu MiB) machine_id=%04X\\n",
+    printf("[OK] GET_INFO: cpu_type=%u cpu_model=%02X RAM=%lu bytes (%lu MiB) machine_id=%04X\n",
            response[0], response[1],
            static_cast<unsigned long>(ram_bytes),
            static_cast<unsigned long>(ram_bytes / (1024U * 1024U)),
@@ -123,7 +123,7 @@ int main() {
     // Query session state without modifying the shared bridge RAM.
     if (!transact(pipe, 0x32, 0x43, NULL, 0, response, &length, &result) ||
         result != 0 || length != 12) {
-        printf("[ERROR] SESSION_STATUS failed: result=%02X length=%u\\n", result, length);
+        printf("[ERROR] SESSION_STATUS failed: result=%02X length=%u\n", result, length);
         CloseHandle(pipe);
         return 1;
     }
@@ -131,7 +131,7 @@ int main() {
         (static_cast<uint32_t>(response[2]) << 8) |
         (static_cast<uint32_t>(response[3]) << 16) |
         (static_cast<uint32_t>(response[4]) << 24);
-    printf("[OK] SESSION_STATUS: state=%u generation=%lu flags=%02X\\n",
+    printf("[OK] SESSION_STATUS: state=%u generation=%lu flags=%02X\n",
            response[0], static_cast<unsigned long>(generation), response[11]);
 
     CloseHandle(pipe);
