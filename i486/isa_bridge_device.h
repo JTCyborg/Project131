@@ -15,8 +15,6 @@ static const uint8_t ISA_BRIDGE_REG_ID1 = 0x0B;
 static const uint8_t ISA_BRIDGE_REG_ID2 = 0x0C;
 static const uint8_t ISA_BRIDGE_REG_VERSION = 0x0D;
 
-// ISA-facing register/aperture model. Physical ISA addresses are assigned
-// only by the eventual PCem adapter and are intentionally not hard-coded here.
 class IsaBridgeDevice {
 public:
     IsaBridgeDevice(BridgeMemory &memory, uint32_t pc_window_base,
@@ -30,6 +28,13 @@ public:
     bool write_memory(uint32_t address, const void *source, size_t length);
     uint32_t aperture_size() const;
     uint32_t bank_count() const;
+
+    // Runtime/controller side. Guest-visible register behavior is unchanged.
+    bool take_command(uint8_t &opcode, uint8_t &sequence,
+                     uint8_t *payload, uint32_t capacity, uint32_t &length);
+    bool complete_command(uint8_t sequence, uint8_t result,
+                          const uint8_t *payload, uint32_t length);
+    bool command_pending() const;
 
 private:
     BridgeMemory &memory_;
