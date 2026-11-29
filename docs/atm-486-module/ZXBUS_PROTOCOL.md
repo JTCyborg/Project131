@@ -117,10 +117,10 @@ profile. Register offsets match the PC ISA adapter:
 - `49`: 64 KiB bank selector (0–15).
 - `4A–4C`: `ZXB` identifier.
 - `4D`: interface version 1.
-- `DE–DF`: reserved.
+- `0E–0F`: not decoded by the Spectrum-side adapter.
 
-The Spectrum endpoint is the ATM emulator process. On the first mailbox
-command it connects to the PCem named-pipe transport, publishes the Spectrum
+The Spectrum endpoint is the ATM emulator process. On CONTROL.RELEASE_RESET, or when STATUS is first polled, it connects to the PCem
+named-pipe transport and publishes the Spectrum
 HELLO (PEER, protocol 1.0, capabilities 0x0F), and confirms its assigned role
 when the PC endpoint appears. The Z80 accesses the controller through the
 mailbox registers; BLOCK_READ/BLOCK_WRITE use a 16-bit offset within the
@@ -128,6 +128,7 @@ selected 64 KiB bank, while the adapter translates that request to the
 protocol's 32-bit bridge offset. This provides banked access to the full 1 MiB
 bridge RAM without stealing a 16 KiB ATM RAM page from the Spectrum CPU.
 
-The named-pipe connection is the emulator transport for this software stage;
+The `0x40–0x4D` assignment is the ATM3 emulator's Z80-side I/O map, not a
+physical connector pinout. The named-pipe connection is the emulator transport for this software stage;
 it is not a claim that physical ZXBus pin timing or a physical connector has
 been implemented. The PCem process must be running for commands to complete.

@@ -115,11 +115,11 @@ Bring-up order:
 
 1. Start PCem with the Project131 ISA bridge enabled.
 2. Start the ATM3 emulator and enter the Spectrum BASIC environment.
-3. Run `OUT 208,2` to release the Spectrum mailbox; the first controller
+3. Run `OUT 64,2` to release the Spectrum mailbox; the first controller
    access publishes Spectrum HELLO to the PCem runtime.
 4. In DOS, run `BRGSESS` to publish/confirm the PC endpoint. If it reports
    that Spectrum confirmation is still pending, return to BASIC and read
-   `IN 209`; the Spectrum adapter completes its role confirmation when the
+   `IN 65`; the Spectrum adapter completes its role confirmation when the
    session is negotiating. Run `BRGSESS` again to verify SESSION_READY.
 5. In DOS, run `BRGXFER.COM` and leave it waiting after it writes the
    PC-to-Spectrum pattern.
