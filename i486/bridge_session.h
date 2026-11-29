@@ -1,16 +1,13 @@
 #pragma once
 
 #include <stdint.h>
+#include "bridge_memory.h"
 
 namespace i486
 {
 namespace bridge
 {
-    enum Endpoint
-    {
-        ENDPOINT_SPECTRUM = 0,
-        ENDPOINT_PC = 1
-    };
+
 
     enum EndpointId
     {

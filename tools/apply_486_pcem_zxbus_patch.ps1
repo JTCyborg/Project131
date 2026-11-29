@@ -6,8 +6,9 @@ $expectedCommit = "b3d6ab4cd5016e459832a066e1bea5dd78605715"
 $source = (Resolve-Path $PcemSource).Path
 $actualCommit = (& git -C $source rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw "Cannot read PCem submodule revision." }
-if ($actualCommit -ne $expectedCommit) {
-    throw "Unsupported PCem revision $actualCommit. Expected $expectedCommit; refusing to patch."
+$integratedCommit = "21fe08246b127ff1ff3693c251a06357a9be9d8a"
+if ($actualCommit -ne $expectedCommit -and $actualCommit -ne $integratedCommit) {
+    throw "Unsupported PCem revision $actualCommit. Expected clean base $expectedCommit or Project131 integration $integratedCommit; refusing to patch."
 }
 
 $deviceSource = Join-Path $source "src/devices/project131_zxbus.c"
