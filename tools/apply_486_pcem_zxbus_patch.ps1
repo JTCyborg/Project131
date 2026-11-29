@@ -69,10 +69,10 @@ if (-not $adapterModelApplied -and ([regex]::Matches($modelText, [regex]::Escape
 if (-not $uiXrcApplied -and -not $xrcText.Contains($xrcAnchor)) { throw "PCem Port Devices XRC anchor changed; refusing to patch." }
 if (-not $uiCodeApplied -and -not $uiText.Contains($uiAnchor)) { throw "PCem Port Devices event anchor changed; refusing to patch." }
 
-$ipcInclude = $emuText.Contains('#include "../devices/project131_ipc.h"')
+$ipcInclude = $emuText.Contains('#include "../devices/project131_ipc.h"') -and $emuText.Contains('#include "../devices/project131_bridge_runtime.h"')
 $ipcInfo = $emuText.Contains("static int p131_get_machine_info(")
 $ipcService = $emuText.Contains("p131_ipc_service();")
-$ipcStart = $emuText.Contains("p131_ipc_start(p131_get_machine_info)")
+$ipcStart = $emuText.Contains("p131_ipc_start(p131_get_machine_info, p131_bridge_command)")
 $ipcStop = $emuText.Contains("p131_ipc_stop();")
 $ipcFlags = @($ipcInclude, $ipcInfo, $ipcService, $ipcStart, $ipcStop)
 if (($ipcFlags | Where-Object { $_ }).Count -ne 0 -and ($ipcFlags | Where-Object { -not $_ }).Count -ne 0) {
@@ -175,7 +175,7 @@ if (-not $adapterModelApplied) {
 }
 
 if (-not $ipcInclude) {
-    $emuText = $emuText.Replace('#include "sdl2-host.h"', '#include "sdl2-host.h"' + "`r`n#include `"../devices/project131_ipc.h`"")
+    $emuText = $emuText.Replace('#include "sdl2-host.h"', '#include "sdl2-host.h"' + "`r`n#include `"../devices/project131_ipc.h`"`r`n#include `"../devices/project131_bridge_runtime.h`"")
     $infoCode = @'
 extern int mem_size;
 
@@ -199,6 +199,15 @@ static int p131_get_machine_info(uint8_t *response, uint16_t *response_length) {
         response[7] = (uint8_t)(machine_id >> 8);
         *response_length = 8;
         return 0;
+}
+
+'@
+    $infoCode += @'
+static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
+                                 uint16_t request_length, uint8_t *response,
+                                 uint16_t *response_length) {
+        return p131_bridge_runtime_ipc_command(opcode, request, request_length,
+                                                response, response_length);
 }
 
 '@
