@@ -51,9 +51,10 @@ int main() {
                            OPEN_EXISTING, 0, NULL);
         if (pipe != INVALID_HANDLE_VALUE)
             break;
-        if (GetLastError() != ERROR_PIPE_BUSY) {
-            printf("[ERROR] Cannot open PCem IPC pipe (error %lu). Is PCem running?\n",
-                   static_cast<unsigned long>(GetLastError()));
+        DWORD error = GetLastError();
+        if (error != ERROR_PIPE_BUSY && error != ERROR_FILE_NOT_FOUND) {
+            printf("[ERROR] Cannot open PCem IPC pipe (error %lu).\n",
+                   static_cast<unsigned long>(error));
             return 1;
         }
         WaitNamedPipeA(PIPE_NAME, 500);
@@ -81,6 +82,12 @@ int main() {
                             (static_cast<uint32_t>(response[3]) << 8) |
                             (static_cast<uint32_t>(response[4]) << 16) |
                             (static_cast<uint32_t>(response[5]) << 24);
+    if ((capabilities & 0x03U) != 0x03U) {
+        printf("[ERROR] PING did not advertise PING and GET_INFO (capabilities=%08lX).\n",
+               static_cast<unsigned long>(capabilities));
+        CloseHandle(pipe);
+        return 1;
+    }
     printf("[OK] PING: protocol %u.%u capabilities=%08lX\n",
            response[0], response[1], static_cast<unsigned long>(capabilities));
 
