@@ -40,6 +40,7 @@ static HANDLE g_worker_started = NULL;
 static volatile LONG g_stopping = 0;
 static Request *g_pending = NULL;
 static p131_ipc_get_info_fn g_get_info = NULL;
+static p131_ipc_command_fn g_command = NULL;
 static bool g_initialized = false;
 
 static bool read_exact(HANDLE pipe, void *buffer, DWORD length) {
@@ -179,11 +180,12 @@ static DWORD WINAPI pipe_worker(void *) {
 
 extern "C" {
 
-int p131_ipc_start(p131_ipc_get_info_fn get_info) {
+int p131_ipc_start(p131_ipc_get_info_fn get_info, p131_ipc_command_fn command) {
     if (g_initialized)
         return 1;
     InitializeCriticalSection(&g_queue_lock);
     g_get_info = get_info;
+    g_command = command;
     InterlockedExchange(&g_stopping, 0);
     g_worker_started = CreateEventA(NULL, TRUE, FALSE, NULL);
     if (!g_worker_started) {
@@ -239,7 +241,7 @@ void p131_ipc_service(void) {
         }
         request->response[0] = 1; // protocol major
         request->response[1] = 0; // protocol minor
-        request->response[2] = 0x03; // PING | GET_INFO
+        request->response[2] = 0x0f; // PING | GET_INFO | BLOCK_READ | BLOCK_WRITE
         request->response[3] = 0;
         request->response[4] = 0;
         request->response[5] = 0;
@@ -264,7 +266,17 @@ void p131_ipc_service(void) {
         break;
 
     default:
-        request->result = RESULT_BAD_OPCODE;
+        if (!g_command) {
+            request->result = RESULT_BAD_OPCODE;
+            break;
+        }
+        request->result = static_cast<uint8_t>(g_command(
+            request->opcode, request->payload, request->payload_length,
+            request->response, &request->response_length));
+        if (request->response_length > MAX_PAYLOAD) {
+            request->response_length = 0;
+            request->result = RESULT_INTERNAL;
+        }
         break;
     }
 
@@ -292,6 +304,7 @@ void p131_ipc_stop(void) {
         CloseHandle(g_worker);
     g_worker = NULL;
     g_get_info = NULL;
+    g_command = NULL;
     EnterCriticalSection(&g_queue_lock);
     g_pending = NULL;
     LeaveCriticalSection(&g_queue_lock);
