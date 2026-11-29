@@ -5,7 +5,7 @@ namespace bridge {
 
 IsaBridgeDevice::IsaBridgeDevice(BridgeMemory &memory, uint32_t pc_window_base,
                                  uint32_t aperture_size, uint32_t bridge_offset)
-    : memory_(memory), aperture_size_(aperture_size), configured_(false) {
+    : memory_(memory), aperture_size_(aperture_size), configured_(false), mailbox_reset_generation_(0) {
     WindowConfig config;
     config.local_base = pc_window_base;
     config.aperture_size = aperture_size;
@@ -31,7 +31,13 @@ uint8_t IsaBridgeDevice::read_io(uint8_t offset) {
 void IsaBridgeDevice::write_io(uint8_t offset, uint8_t value) {
     if (!configured_) return;
     if (offset == ISA_BRIDGE_REG_BANK) { memory_.set_bank(ENDPOINT_PC, value); return; }
-    if (offset <= zxbus::REG_IRQ_MASK) mailbox_.write_register(offset, value);
+    if (offset <= zxbus::REG_IRQ_MASK) {
+        if (offset == zxbus::REG_CONTROL && (value & zxbus::CONTROL_RESET)) {
+            ++mailbox_reset_generation_;
+            if (mailbox_reset_generation_ == 0) ++mailbox_reset_generation_;
+        }
+        mailbox_.write_register(offset, value);
+    }
 }
 
 bool IsaBridgeDevice::read_memory(uint32_t address, void *destination, size_t length) const {
@@ -65,6 +71,7 @@ bool IsaBridgeDevice::complete_command(uint8_t sequence, uint8_t result,
 }
 
 bool IsaBridgeDevice::command_pending() const { return mailbox_.command_pending(); }
+uint32_t IsaBridgeDevice::mailbox_reset_generation() const { return mailbox_reset_generation_; }
 
 } // namespace bridge
 } // namespace i486
