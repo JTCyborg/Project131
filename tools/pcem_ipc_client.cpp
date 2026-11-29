@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 static const char PIPE_NAME[] = "\\\\.\\pipe\\Project131.PCem.ZXBus.v1";
 
@@ -51,7 +52,13 @@ static bool transact(HANDLE pipe, uint8_t opcode, uint8_t sequence,
     return true;
 }
 
-int main() {
+int main(int argc, char **argv) {
+    const bool simulate_spectrum = argc == 2 &&
+        strcmp(argv[1], "--simulate-spectrum") == 0;
+    if (argc > 2 || (argc == 2 && !simulate_spectrum)) {
+        puts("Usage: PCEM_IPC_TEST.exe [--simulate-spectrum]");
+        return 2;
+    }
     HANDLE pipe = INVALID_HANDLE_VALUE;
     for (int attempt = 0; attempt < 30; ++attempt) {
         pipe = CreateFileA(PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0, NULL,
@@ -133,6 +140,66 @@ int main() {
         (static_cast<uint32_t>(response[4]) << 24);
     printf("[OK] SESSION_STATUS: state=%u generation=%lu flags=%02X\n",
            response[0], static_cast<unsigned long>(generation), response[11]);
+
+    if (simulate_spectrum) {
+        // Software-side Spectrum endpoint simulation over IPC only.
+        // This does not emulate Z80 cycles or a physical ZXBus adapter.
+        const uint8_t spectrum_hello[9] = {
+            0x50, 0x53, 1, 0, 0x0f, 0, 0, 0, 3
+        };
+        if (!transact(pipe, 0x30, 0x50, spectrum_hello,
+                      sizeof(spectrum_hello), response, &length, &result) ||
+            result != 0 || length != 0) {
+            printf("[ERROR] Simulated Spectrum HELLO failed: result=%02X length=%u\\n",
+                   result, length);
+            CloseHandle(pipe);
+            return 1;
+        }
+        puts("[OK] SIMULATED SPECTRUM: HELLO accepted.");
+
+        if (!transact(pipe, 0x32, 0x51, NULL, 0, response, &length, &result) ||
+            result != 0 || length != 12 || response[0] != 2) {
+            printf("[ERROR] Expected NEGOTIATING after Spectrum HELLO: result=%02X length=%u state=%u\\n",
+                   result, length, length ? response[0] : 0xff);
+            CloseHandle(pipe);
+            return 1;
+        }
+        const uint32_t session_generation =
+            static_cast<uint32_t>(response[1]) |
+            (static_cast<uint32_t>(response[2]) << 8) |
+            (static_cast<uint32_t>(response[3]) << 16) |
+            (static_cast<uint32_t>(response[4]) << 24);
+        const uint8_t spectrum_role = response[5];
+        const uint8_t pc_role = response[6];
+        printf("[OK] NEGOTIATING: generation=%lu spectrum_role=%u pc_role=%u flags=%02X\\n",
+               static_cast<unsigned long>(session_generation),
+               spectrum_role, pc_role, response[11]);
+
+        uint8_t confirm[5] = {
+            static_cast<uint8_t>(session_generation & 0xff),
+            static_cast<uint8_t>((session_generation >> 8) & 0xff),
+            static_cast<uint8_t>((session_generation >> 16) & 0xff),
+            static_cast<uint8_t>((session_generation >> 24) & 0xff),
+            spectrum_role
+        };
+        if (!transact(pipe, 0x31, 0x52, confirm, sizeof(confirm),
+                      response, &length, &result) || result != 0) {
+            printf("[ERROR] Simulated Spectrum ROLE_CONFIRM failed: result=%02X length=%u\\n",
+                   result, length);
+            CloseHandle(pipe);
+            return 1;
+        }
+        if (!transact(pipe, 0x32, 0x53, NULL, 0, response, &length, &result) ||
+            result != 0 || length != 12 || response[0] != 2 ||
+            (response[11] & 0x04) == 0 || (response[11] & 0x08) != 0) {
+            printf("[ERROR] Spectrum confirmation state invalid: result=%02X length=%u state=%u flags=%02X\\n",
+                   result, length, length ? response[0] : 0xff,
+                   length == 12 ? response[11] : 0);
+            CloseHandle(pipe);
+            return 1;
+        }
+        puts("[OK] SPECTRUM ROLE_CONFIRM accepted; waiting for PC guest confirmation.");
+    }
 
     CloseHandle(pipe);
     puts("[PASS] PCem named-pipe PING, GET_INFO and SESSION_STATUS completed.");
