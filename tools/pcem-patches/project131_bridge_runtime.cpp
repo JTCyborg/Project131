@@ -32,6 +32,41 @@ static int confirm(SessionNegotiator &s, Endpoint ep, const uint8_t *q, uint16_t
     if(x.state!=SESSION_NEGOTIATING) return 0x06;
     return s.confirm_role(ep,generation,(RequestedRole)q[4]) ? 0x00 : 0x09;
 }
+static int transfer_block(BridgeMemory &memory, const SessionNegotiator &session,
+                           Endpoint endpoint, uint8_t op, const uint8_t *q,
+                           uint16_t n, uint8_t *out, uint16_t *outn) {
+    if (!outn) return 0x08;
+    *outn = 0;
+    const SessionSnapshot state = session.snapshot();
+    if (state.state != SESSION_READY) return 0x06;
+    if ((state.negotiated_capabilities & 0x0cU) != 0x0cU) return 0x07;
+    if (!q || !out) return 0x02;
+    if (op == 0x20) {
+        if (n != 6) return 0x02;
+        const uint32_t offset = get32(q);
+        const uint16_t length = get16(q + 4);
+        if (!length || length > 250) return 0x02;
+        if (offset > BRIDGE_RAM_SIZE || length > BRIDGE_RAM_SIZE - offset)
+            return 0x04;
+        if (!memory.read_physical(offset, out, length)) return 0x04;
+        *outn = length;
+        return 0x00;
+    }
+    if (op == 0x21) {
+        if (n < 7) return 0x02;
+        const uint32_t offset = get32(q);
+        const uint16_t length = get16(q + 4);
+        if (!length || length > 250 || n != (uint16_t)(6U + length))
+            return 0x02;
+        if (offset > BRIDGE_RAM_SIZE || length > BRIDGE_RAM_SIZE - offset)
+            return 0x04;
+        if (!memory.write_physical(offset, q + 6, length)) return 0x04;
+        put16(out, length);
+        *outn = 2;
+        return 0x00;
+    }
+    return 0x01;
+}
 static uint16_t write_status(const SessionNegotiator &s, uint8_t *out) {
     const SessionSnapshot x=s.snapshot();
     out[0]=(uint8_t)x.state;
@@ -111,6 +146,11 @@ void p131_bridge_runtime_service(void) {
     if(!g_active_runtime->isa.take_command(op,seq,payload,sizeof(payload),n)) return;
     uint8_t result=0;
     switch(op) {
+    case 0x20: case 0x21:
+        result=(uint8_t)transfer_block(g_active_runtime->memory,
+            g_active_runtime->session,ENDPOINT_PC,op,payload,(uint16_t)n,
+            response,&rn);
+        break;
     case 0x30: result=(uint8_t)publish_hello(g_active_runtime->session,ENDPOINT_PC,payload,(uint16_t)n); break;
     case 0x31: result=(uint8_t)confirm(g_active_runtime->session,ENDPOINT_PC,payload,(uint16_t)n); break;
     case 0x32:
@@ -128,21 +168,8 @@ int p131_bridge_runtime_ipc_command(uint8_t op,const uint8_t *q,uint16_t n,uint8
     if(!g_active_runtime) return 0x04;
     if((!q && n != 0) || !out) return 0x02;
     Project131BridgeRuntime &r=*g_active_runtime;
-    if(op==0x20) {
-        if(n!=6) return 0x02;
-        uint32_t off=get32(q); uint16_t len=get16(q+4);
-        if(!len || len>250 || off>BRIDGE_RAM_SIZE || len>BRIDGE_RAM_SIZE-off) return 0x03;
-        if(!r.memory.read_physical(off,out,len)) return 0x03;
-        *outn=len; return 0;
-    }
-    if(op==0x21) {
-        if(n<7) return 0x02;
-        uint32_t off=get32(q); uint16_t len=get16(q+4);
-        if(!len || len>250 || n!=(uint16_t)(6+len)) return 0x02;
-        if(off>BRIDGE_RAM_SIZE || len>BRIDGE_RAM_SIZE-off) return 0x03;
-        if(!r.memory.write_physical(off,q+6,len)) return 0x03;
-        put16(out,len); *outn=2; return 0;
-    }
+    if(op==0x20 || op==0x21)
+        return transfer_block(r.memory,r.session,ENDPOINT_SPECTRUM,op,q,n,out,outn);
     switch(op) {
     case 0x30: return publish_hello(r.session,ENDPOINT_SPECTRUM,q,n);
     case 0x31: return confirm(r.session,ENDPOINT_SPECTRUM,q,n);
