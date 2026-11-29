@@ -12,7 +12,6 @@ static uint32_t get32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
-static void put16(uint8_t *p, uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); }
 static void put32(uint8_t *p, uint32_t v) {
     p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); p[2]=(uint8_t)(v>>16); p[3]=(uint8_t)(v>>24);
 }
@@ -122,7 +121,9 @@ void p131_bridge_runtime_service(void) {
     g_active_runtime->isa.complete_command(seq,result,response,rn);
 }
 int p131_bridge_runtime_ipc_command(uint8_t op,const uint8_t *q,uint16_t n,uint8_t *out,uint16_t *outn) {
-    if(!outn) return 0x08; *outn=0;
+    if (!outn)
+        return 0x08;
+    *outn = 0;
     if(!g_active_runtime) return 0x04;
     if(!q || !out) return 0x02;
     Project131BridgeRuntime &r=*g_active_runtime;
