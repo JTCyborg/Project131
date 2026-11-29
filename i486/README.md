@@ -107,14 +107,19 @@ repository root.
 
 A DOS-side hardware diagnostic is provided as `tools/dos/brgtest.asm`; build it with `tools/dos/build_brgtest.bat` (NASM required). It checks the ID/version, READY status, bank selector and every byte in all sixteen 64 KiB banks. See [DOS_BRIDGE_DIAGNOSTIC.md](../docs/atm-486-module/DOS_BRIDGE_DIAGNOSTIC.md). This utility tests only PCem-local bridge RAM; it is not the resident `BRIDGE.SYS` driver and does not test the physical Spectrum link.
 
-The PCem ISA adapter now uses the portable bridge RAM, bank translation and
+The PCem ISA adapter uses the portable bridge RAM, bank translation and
 mailbox implementation through a narrow C ABI wrapper. The DOS diagnostic
 BRGTEST.COM has passed in the guest, verifying the ISA ID, READY handshake and
-all sixteen 64 KiB banks. The bridge RAM is still private to the PCem process:
-the symmetric session negotiator is not yet connected to a live peer, and
-there is no PCem named-pipe endpoint or physical ZXBus adapter yet. The next
-milestone is the local IPC endpoint and emulation-thread request queue; the
-Spectrum-side adapter follows only after its hardware decode is verified.
-The Spectrum-side adapter will be connected after its ZXBus decoding is
-verified against the actual hardware specification. The two CPUs and their internal device buses remain
-independent; Trident and ATM RAM are never mapped into the PC address space.
+all sixteen 64 KiB banks. The PCem process also exposes the named-pipe endpoint
+and emulation-thread request queue. The portable runtime now accepts HELLO and
+ROLE_CONFIRM independently from the PC ISA mailbox and the Spectrum-side IPC
+path, and both endpoints can perform session-gated block transfers through the
+same bridge RAM. The expanded runtime test covers bidirectional transfers and
+disconnect/reconnect generation changes; it still needs to be run.
+
+The remaining boundary is physical integration: the 1 MiB store remains local
+to the PCem process, and no real Z80/ZXBus cycles are connected. The
+Spectrum-side adapter will be connected only after its ZXBus decoding is
+verified against the actual hardware specification. The two CPUs and their
+internal device buses remain independent; Trident and ATM RAM are never mapped
+into the PC address space.
