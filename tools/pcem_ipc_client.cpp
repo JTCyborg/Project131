@@ -55,8 +55,10 @@ static bool transact(HANDLE pipe, uint8_t opcode, uint8_t sequence,
 int main(int argc, char **argv) {
     const bool simulate_spectrum = argc == 2 &&
         strcmp(argv[1], "--simulate-spectrum") == 0;
-    if (argc > 2 || (argc == 2 && !simulate_spectrum)) {
-        puts("Usage: PCEM_IPC_TEST.exe [--simulate-spectrum]");
+    const bool transfer_test = argc == 2 &&
+        strcmp(argv[1], "--transfer-test") == 0;
+    if (argc > 2 || (argc == 2 && !simulate_spectrum && !transfer_test)) {
+        puts("Usage: PCEM_IPC_TEST.exe [--simulate-spectrum|--transfer-test]");
         return 2;
     }
     HANDLE pipe = INVALID_HANDLE_VALUE;
@@ -140,6 +142,50 @@ int main(int argc, char **argv) {
         (static_cast<uint32_t>(response[4]) << 24);
     printf("[OK] SESSION_STATUS: state=%u generation=%lu flags=%02X\n",
            response[0], static_cast<unsigned long>(generation), response[11]);
+
+    if (transfer_test) {
+        if (response[0] != 3) {
+            printf("[ERROR] BLOCK transfer requires SESSION_READY (state=%u).\\n", response[0]);
+            CloseHandle(pipe);
+            return 1;
+        }
+        // Read the pattern written by the DOS guest through its ISA aperture.
+        const uint8_t read_pc[6] = {0x00,0x50,0x00,0x00,0x10,0x00};
+        if (!transact(pipe, 0x20, 0x70, read_pc, sizeof(read_pc),
+                      response, &length, &result) || result != 0 || length != 16) {
+            printf("[ERROR] BLOCK_READ of PC pattern failed: result=%02X length=%u\\n",
+                   result, length);
+            CloseHandle(pipe);
+            return 1;
+        }
+        for (unsigned int i = 0; i < 16; ++i) {
+            const uint8_t expected = static_cast<uint8_t>(0x31U + i * 13U);
+            if (response[i] != expected) {
+                printf("[ERROR] PC pattern mismatch at byte %u: got=%02X expected=%02X\\n",
+                       i, response[i], expected);
+                CloseHandle(pipe);
+                return 1;
+            }
+        }
+        puts("[OK] Spectrum IPC read the 16-byte pattern written by DOS through ISA aperture.");
+
+        // Write the reverse-direction pattern for the DOS guest to verify.
+        uint8_t write_spectrum[22] = {0x00,0x60,0x00,0x00,0x10,0x00};
+        for (unsigned int i = 0; i < 16; ++i)
+            write_spectrum[6 + i] = static_cast<uint8_t>(0xA7U ^ (i * 7U));
+        if (!transact(pipe, 0x21, 0x71, write_spectrum, sizeof(write_spectrum),
+                      response, &length, &result) || result != 0 ||
+            length != 2 || response[0] != 16 || response[1] != 0) {
+            printf("[ERROR] BLOCK_WRITE to Spectrum test range failed: result=%02X length=%u\\n",
+                   result, length);
+            CloseHandle(pipe);
+            return 1;
+        }
+        puts("[OK] Spectrum IPC wrote the 16-byte reverse pattern for DOS verification.");
+        CloseHandle(pipe);
+        puts("[PASS] Live PCem bidirectional bridge-memory transfer completed; DOS must verify the reverse pattern.");
+        return 0;
+    }
 
     if (simulate_spectrum) {
         // Software-side Spectrum endpoint simulation over IPC only.
