@@ -1,5 +1,5 @@
-.SUFFIXES : .dep .cpp
- 
+.SUFFIXES: .dep .cpp
+
 !ifdef X64
 OUT_DIR=x64
 LIBPATH=lib64
