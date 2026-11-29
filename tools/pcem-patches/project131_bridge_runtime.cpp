@@ -1,6 +1,6 @@
 #include "project131_bridge_runtime.h"
 
-#include "project131/isa_bridge_device.h"
+#include "isa_bridge_device.h"
 
 #include <new>
 
