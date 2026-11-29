@@ -15,6 +15,7 @@ $deviceCmake = Join-Path $source "src/devices/devices.cmake"
 $modelSource = Join-Path $source "src/models/model.c"
 $configXrc = Join-Path $source "src/wx-ui/wx-config.xrc"
 $configUi = Join-Path $source "src/wx-ui/wx-config.cc"
+$runtimeDir = Join-Path $source "src/devices/project131"
 foreach ($path in @($deviceCmake, $modelSource, $configXrc, $configUi)) {
     if (-not (Test-Path $path)) { throw "Unexpected PCem source layout ($path); refusing to patch." }
 }
@@ -67,8 +68,27 @@ if (-not $uiXrcApplied -and -not $xrcText.Contains($xrcAnchor)) { throw "PCem Po
 if (-not $uiCodeApplied -and -not $uiText.Contains($uiAnchor)) { throw "PCem Port Devices event anchor changed; refusing to patch." }
 
 $adapterSource = Join-Path $PSScriptRoot "pcem-patches/project131_zxbus.c"
-if (-not (Test-Path $adapterSource)) { throw "Missing Project131 PCem adapter source." }
+$runtimeHeader = Join-Path $PSScriptRoot "pcem-patches/project131_bridge_runtime.h"
+$runtimeImplementation = Join-Path $PSScriptRoot "pcem-patches/project131_bridge_runtime.cpp"
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$portableSources = @(
+    @{ Source = (Join-Path $repoRoot "i486/bridge_memory.h"); Name = "bridge_memory.h" },
+    @{ Source = (Join-Path $repoRoot "i486/bridge_memory.cpp"); Name = "bridge_memory.cpp" },
+    @{ Source = (Join-Path $repoRoot "i486/zxbus.h"); Name = "zxbus.h" },
+    @{ Source = (Join-Path $repoRoot "i486/zxbus.cpp"); Name = "zxbus.cpp" },
+    @{ Source = (Join-Path $repoRoot "i486/isa_bridge_device.h"); Name = "isa_bridge_device.h" },
+    @{ Source = (Join-Path $repoRoot "i486/isa_bridge_device.cpp"); Name = "isa_bridge_device.cpp" }
+)
+foreach ($path in @($adapterSource, $runtimeHeader, $runtimeImplementation) + @($portableSources | ForEach-Object { $_.Source })) {
+    if (-not (Test-Path $path)) { throw "Missing Project131 runtime source: $path" }
+}
+New-Item -ItemType Directory -Force $runtimeDir | Out-Null
 Copy-Item -Force $adapterSource $deviceSource
+Copy-Item -Force $runtimeHeader (Join-Path $source "src/devices/project131_bridge_runtime.h")
+Copy-Item -Force $runtimeImplementation (Join-Path $source "src/devices/project131_bridge_runtime.cpp")
+foreach ($item in $portableSources) {
+    Copy-Item -Force $item.Source (Join-Path $runtimeDir $item.Name)
+}
 
 $xrcRow = $xrcAnchor + @'
 											<object class="sizeritem">
@@ -115,9 +135,24 @@ if (-not $uiCodeApplied) {
 if (-not $adapterCmakeApplied) {
     $cmakeText = $cmakeText.Replace($cmakeAnchor, $cmakeAnchor + "`r`n        devices/project131_zxbus.c")
 }
+$runtimeCmakeSources = @(
+    "devices/project131/bridge_memory.cpp",
+    "devices/project131/zxbus.cpp",
+    "devices/project131/isa_bridge_device.cpp",
+    "devices/project131_bridge_runtime.cpp"
+)
+foreach ($runtimeSource in $runtimeCmakeSources) {
+    if (-not $cmakeText.Contains($runtimeSource)) {
+        if (-not $cmakeText.Contains("devices/project131_zxbus.c")) {
+            throw "Project131 adapter CMake entry is missing; refusing to add runtime sources."
+        }
+        $cmakeText = $cmakeText.Replace("        devices/project131_zxbus.c", "        devices/project131_zxbus.c`r`n        $runtimeSource")
+    }
+}
 if (-not $adapterModelApplied) {
     $modelText = $modelText.Replace($modelAnchor, $modelAnchor + "`r`n        device_add(&project131_zxbus_device);")
-    $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>`r`n`r`nextern device_t project131_zxbus_device;")
+    $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>`r`n`r
+extern device_t project131_zxbus_device;")
 }
 
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
@@ -125,5 +160,8 @@ if (-not $adapterModelApplied) {
 [System.IO.File]::WriteAllText($configXrc, $xrcText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($configUi, $uiText, [System.Text.UTF8Encoding]::new($false))
 if (-not $xrcText.Contains("IDC_CONFIGUREP131ZXBUS") -or -not $xrcText.Contains("Project131 ZXBus bridge:") -or -not $uiText.Contains("DeviceConfigDialog::Open(this, &project131_zxbus_device)")) { throw "Project131 Configuration UI post-check failed; refusing to continue." }
+foreach ($runtimeSource in $runtimeCmakeSources) {
+    if (-not $cmakeText.Contains($runtimeSource)) { throw "Project131 runtime CMake post-check failed for $runtimeSource." }
+}
 [xml]$validatedXrc = $xrcText
-Write-Host "[486/PCem] Applied Project131 ZXBus ISA adapter and visible Port Devices configuration button"
+Write-Host "[486/PCem] Applied Project131 ISA adapter, portable bridge runtime and configuration UI"
