@@ -86,7 +86,7 @@ void out(unsigned port, unsigned char val)
    if ((port & 0xFF) == 0xEF)
        log_port_ef(val);
 
-   if (conf.mem_model == MM_ATM3 && spectrum_zxbus_port_write(port, val)) return;
+   if (conf.mem_model == MM_ATM710 && spectrum_zxbus_port_write(port, val)) return;
    if (isa_vga_adapter_port_write(port, val)) return;
    u8 p1 = (port & 0xFF);
    brk_port_out = port; brk_port_val = val;
@@ -763,7 +763,7 @@ __inline unsigned char in1(unsigned port)
    brk_port_in = port;
 
    unsigned char vga_value = 0xFF;
-   if (conf.mem_model == MM_ATM3 && (port & 0xFF) >= 0x40 && (port & 0xFF) <= 0x4D)
+   if (conf.mem_model == MM_ATM710 && (port & 0xFF) >= 0x40 && (port & 0xFF) <= 0x4D)
    {
       const bool zxbus_handled = spectrum_zxbus_port_read(port, vga_value);
       FILE *trace = fopen("C:\\Temp\\Project131_zxbus_io_trace.txt", "a");
