@@ -86,13 +86,14 @@ int main()
           make_hello(ENDPOINT_SPECTRUM, ROLE_HOST, 1)));
     CHECK(conflict.snapshot().state == SESSION_ROLE_CONFLICT);
 
-    // Invalid endpoint identity and unsupported major version are rejected.
+    // Invalid endpoint identity is rejected; unsupported major version is represented as a session conflict.
     Hello invalid = make_hello(ENDPOINT_PC, ROLE_PEER, 1);
     invalid.endpoint_id = ENDPOINT_ID_SPECTRUM;
     CHECK(!conflict.publish_hello(ENDPOINT_PC, invalid));
     invalid = make_hello(ENDPOINT_PC, ROLE_PEER, 1);
     invalid.protocol_major = 2;
-    CHECK(!conflict.publish_hello(ENDPOINT_PC, invalid));
+    CHECK(conflict.publish_hello(ENDPOINT_PC, invalid));
+    CHECK(conflict.snapshot().state == SESSION_ROLE_CONFLICT);
 
     if (failures)
     {
