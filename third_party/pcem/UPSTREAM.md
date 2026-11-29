@@ -16,7 +16,11 @@
 - `src/cpu/x87.c`
 - `src/cpu/x87_timings.c`
 
-## Private CPU headers
+## CPU API and private headers
+
+The public API headers `includes/public/pcem/api.h`,
+`includes/public/pcem/cpu.h`, and `includes/public/pcem/devices.h` are imported
+verbatim so the CPU declarations retain their upstream types.
 
 All 50 headers from upstream `includes/private/cpu/` are imported verbatim,
 including the 386 opcode tables, x86 operation headers, x87 operations and
