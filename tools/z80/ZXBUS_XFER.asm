@@ -3,7 +3,7 @@
 ; Project137-style TR-DOS image: BOOT.B autostarts ZXBUS_XF.C at 8000h.
 ; Manual fallback from TR-DOS: LOAD \"ZXBUS_XF\" CODE 32768 : RANDOMIZE USR 32768
         DEVICE ZXSPECTRUM128
-        EMPTYTRD \"ZXBUS_XFER.TRD\"
+        EMPTYTRD "ZXBUS_XFER.TRD"
         ORG $8000
 START:
         xor a
