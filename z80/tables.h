@@ -8,7 +8,7 @@ extern const unsigned char rr1[];
 extern const unsigned char rlcf[];
 extern const unsigned char rrcf[];
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 extern unsigned char rol[];
 extern unsigned char ror[];
 extern unsigned char rlcaf[];
@@ -34,7 +34,7 @@ extern const TMakeRot MakeRot;
 extern const unsigned char sraf[];
 
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 extern unsigned char log_f[];
 #else
 struct TLogf
@@ -51,7 +51,7 @@ extern const TLogf Logf;
 extern const unsigned char incf[];
 extern const unsigned char decf[];
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 extern unsigned char adcf[];
 #else
 
@@ -67,7 +67,7 @@ extern const TMakeAdcf MakeAdcf;
 #define adcf MakeAdcf.adcf
 #endif
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 extern unsigned char sbcf[];
 extern unsigned char cpf[];
 extern unsigned char cpf8b[];
