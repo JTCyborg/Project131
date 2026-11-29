@@ -32,6 +32,7 @@ public:
 
     bool read(unsigned port, unsigned char &value) {
         if (!handles(port)) return false;
+        ensure_session();
         const unsigned reg = port & 0x0FU;
         if (reg == REG_BANK) value = bank_;
         else if (reg == REG_ID0) value = 'Z';
@@ -52,6 +53,9 @@ public:
             return true;
         }
         if (reg > i486::zxbus::REG_IRQ_MASK) return true;
+
+        if (!(reg == i486::zxbus::REG_CONTROL && (value & i486::zxbus::CONTROL_RESET)))
+            ensure_session();
 
         if (reg == i486::zxbus::REG_CONTROL &&
             (value & i486::zxbus::CONTROL_RESET)) {
@@ -220,8 +224,13 @@ private:
         unsigned int wire_length = request_length;
         const unsigned char *wire_data = request;
         if (opcode == 0x20 && request_length == 4) {
-            const uint32_t offset = ((uint32_t)bank_ << 16) |
-                (uint32_t)(request[0] | ((uint16_t)request[1] << 8));
+            const unsigned int offset16 = (unsigned int)request[0] | ((unsigned int)request[1] << 8);
+            const unsigned int count = (unsigned int)request[2] | ((unsigned int)request[3] << 8);
+            if (!count || count > 250 || offset16 + count > 0x10000U) {
+                mailbox_.complete(sequence, 0x02, NULL, 0);
+                return;
+            }
+            const uint32_t offset = ((uint32_t)bank_ << 16) | offset16;
             wire_request[0]=(unsigned char)offset;
             wire_request[1]=(unsigned char)(offset >> 8);
             wire_request[2]=(unsigned char)(offset >> 16);
@@ -229,9 +238,11 @@ private:
             wire_request[4]=request[2]; wire_request[5]=request[3];
             wire_data=wire_request; wire_length=6;
         } else if (opcode == 0x21 && request_length >= 4) {
+            const unsigned int offset16 = (unsigned int)request[0] | ((unsigned int)request[1] << 8);
             const unsigned int count = (unsigned int)request[2] |
                                        ((unsigned int)request[3] << 8);
-            if (count > 250 || request_length != 4 + count) {
+            if (!count || count > 250 || request_length != 4 + count ||
+                offset16 + count > 0x10000U) {
                 result = 0x02;
                 mailbox_.complete(sequence, result, NULL, 0);
                 return;
