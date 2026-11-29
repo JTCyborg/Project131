@@ -119,14 +119,18 @@ start:
     mov al, [session_state]
     add al, '0'
     mov [state_digit], al
+    mov bx, 1
+    mov cx, 15
     mov dx, state_message
-    mov ah, 09h
+    mov ah, 40h
     int 21h
     mov dl, [state_digit]
     mov ah, 02h
     int 21h
+    mov bx, 1
+    mov cx, 2
     mov dx, crlf
-    mov ah, 09h
+    mov ah, 40h
     int 21h
     xor al, al
     jmp exit
@@ -202,5 +206,5 @@ command_message db 'Project131 bridge: HELLO or SESSION_STATUS was rejected.',13
 response_message db 'Project131 bridge: invalid SESSION_STATUS length.',13,10,'$'
 absent_message db 'Project131 bridge: PC endpoint is not present in session.',13,10,'$'
 pass_message db 'Project131: PC HELLO accepted; PC endpoint present.',13,10,'$'
-state_message db 'Session state: 
-crlf db 13,10,'
+state_message db 'Session state: '
+crlf db 13,10
