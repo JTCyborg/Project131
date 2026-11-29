@@ -84,12 +84,22 @@ WRITE_DATA:
 SUCCESS_HALT:
         jr SUCCESS_HALT
 READ_ERROR:
+        in a,(67)
+        ld (SAVED_RESULT),a
         ld a,2
         out (64),a
         ld a,2
         out (254),a
         ld hl,MSG_READ_FAIL
         call PRINT
+        ld hl,MSG_STATUS
+        call PRINT
+        ld a,(SAVED_STATUS)
+        call PRINT_HEX
+        ld hl,MSG_RESULT
+        call PRINT
+        ld a,(SAVED_RESULT)
+        call PRINT_HEX
 READ_FAIL_HALT:
         jr READ_FAIL_HALT
 WRITE_ERROR:
@@ -105,6 +115,7 @@ WAIT_RESPONSE:
         ld de,0xFFFF
 WAIT_LOOP:
         in a,(65)
+        ld (SAVED_STATUS),a
         bit 3,a
         jr nz,WAIT_BAD
         bit 2,a
@@ -128,6 +139,30 @@ PRINT:
         rst 0x10
         inc hl
         jr PRINT
+PRINT_HEX:
+        push af
+        rrca
+        rrca
+        rrca
+        rrca
+        and 0x0F
+        call PRINT_NIBBLE
+        pop af
+        and 0x0F
+        call PRINT_NIBBLE
+        ret
+PRINT_NIBBLE:
+        cp 10
+        jr c,PRINT_DIGIT
+        add a,7
+PRINT_DIGIT:
+        add a,'0'
+        rst 0x10
+        ret
+SAVED_STATUS:
+        db 0
+SAVED_RESULT:
+        db 0
 EXPECTED_PC:
         db 49,62,75,88,101,114,127,140,153,166,179,192,205,218,231,244
 EXPECTED_SPECTRUM:
@@ -140,6 +175,10 @@ MSG_DONE:
         db "RETURN TO DOS: CONTINUE BRGXFER",13,10,0
 MSG_READ_FAIL:
         db 13,10,"SPECTRUM BLOCK_READ FAIL",13,10,0
+MSG_STATUS:
+        db "STATUS=$",0
+MSG_RESULT:
+        db " RESULT=$",0
 MSG_WRITE_FAIL:
         db 13,10,"SPECTRUM BLOCK_WRITE FAIL",13,10,0
         ASSERT $ <= 65536
