@@ -222,8 +222,11 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
     $emuText = $emuText.Replace('        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        SDL_DestroyCond(mainCond);", '        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        p131_ipc_stop();" + "`r`n`r`n        SDL_DestroyCond(mainCond);")
 }
 elseif (-not $ipcBridgeComplete) {
-    $emuText = $emuText.Replace('#include "../devices/project131_ipc.h"', '#include "../devices/project131_ipc.h"' + "`r`n#include `"../devices/project131_bridge_runtime.h`"")
-    $bridgeCallback = @'
+    if (-not $ipcRuntimeHeaderPresent) {
+        $emuText = $emuText.Replace('#include "../devices/project131_ipc.h"', '#include "../devices/project131_ipc.h"' + "`r`n#include `"../devices/project131_bridge_runtime.h`"")
+    }
+    if (-not $ipcBridgeCallbackPresent) {
+        $bridgeCallback = @'
 static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
                                  uint16_t request_length, uint8_t *response,
                                  uint16_t *response_length) {
@@ -232,8 +235,11 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
 }
 
 '@
-    $emuText = $emuText.Replace('int mainthread(void *param) {', $bridgeCallback + 'int mainthread(void *param) {')
-    $emuText = $emuText.Replace('p131_ipc_start(p131_get_machine_info)', 'p131_ipc_start(p131_get_machine_info, p131_bridge_command)')
+        $emuText = $emuText.Replace('int mainthread(void *param) {', $bridgeCallback + 'int mainthread(void *param) {')
+    }
+    if (-not $ipcStart) {
+        $emuText = $emuText.Replace('p131_ipc_start(p131_get_machine_info)', 'p131_ipc_start(p131_get_machine_info, p131_bridge_command)')
+    }
 }
 
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
