@@ -33,7 +33,8 @@ Project131 build**, and no claim is made that they compile against Project131.
 PCem's CPU implementation depends on its machine-wide globals and services
 (memory access, I/O, timers, PIC, NMI, FDC, logging, model configuration and
 code-generation infrastructure). The next work is to replace those dependencies
-with a per-instance PC context and callbacks to the isolated ATM ZXBus PC board.
+with a per-instance PC context and callbacks to the isolated 486 PC platform. The CPU core must boot and run
+without an ATM/Spectrum endpoint; ZXBus is a later, optional device connection.
 
 Do not remove upstream license notices. Any distributed binary or source
 release containing these files must comply with GPL-2.0 and preserve notices.
