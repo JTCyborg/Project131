@@ -64,7 +64,7 @@ next request.
   protocol major (1), minor (0), and a 32-bit capability mask. Bits 0..3
   advertise PING, GET_INFO, BLOCK_READ, and BLOCK_WRITE.
 - `GET_INFO (0x02)`: request payload must be empty. Response payload matches
-  the portable `MachineInfo` layout (8 bytes): CPU family/type, low byte of
+  the portable `MachineInfo` layout (8 bytes): PCem internal CPU type value, low byte of
   PCem CPUID model, configured RAM size in bytes (u32), and active PCem ROM-set
   machine identifier (u16). These fields are read from live PCem globals on
   the emulation thread; RAM size is sourced from PCem's `mem_size` value in
