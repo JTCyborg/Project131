@@ -1,52 +1,46 @@
 # PCem ↔ Project131 ZXBus endpoint
 
-Status: integration architecture, implementation pending.
+Status: first named-pipe transport implementation added; runtime build and
+client verification pending.
 
-## Why the PCem machine remains a separate process
+## Process boundary
 
-Project131 is a Windows desktop emulator built with its existing MSVC/Intel
-toolchain. The pinned PCem build is produced with the MSYS2 MinGW-w64 UCRT64
-GCC toolchain and its SDL/wxWidgets runtime. These are not a safe direct-link
-boundary for embedding PCem objects into the Project131 executable.
-
-The supported first integration therefore keeps the full PCem machine in its
-own process. Project131 talks to that process through a local Windows named
-pipe. This is an IPC transport for the emulator integration; it does not
-change the logical ZXBus command protocol and it does not pretend that the
-standalone PCem GUI is itself a physical ZXBus device.
-
-Pipe name:
+The full PCem machine remains in its own process. Project131 communicates with
+it through the local Windows named pipe:
 
 `\\.\pipe\Project131.PCem.ZXBus.v1`
+
+This is a process transport. It does not assign physical ZXBus pins, Z80 I/O
+ports, or Spectrum memory addresses.
 
 ## Thread ownership
 
 PCem executes guest instructions in its SDL emulation thread
 (`mainthread()` in `src/sdl2/sdl2-emu.c`), calling `runpc()` repeatedly.
-PCem's memory and I/O functions (`readmembl/readmemwl/readmemll`,
-`writemembl/writememwl/writememll`, `inb/inw/inl`, `outb/outw/outl`)
-operate on global machine state.
+The Project131 IPC worker performs blocking named-pipe reads and writes only.
+It places at most one bounded request in a shared queue and waits for
+completion. The emulation thread calls `p131_ipc_service()` between guest
+`runpc()` slices and executes the command there.
 
-Consequently:
+The worker never calls PCem CPU, memory, or device functions. PING and GET_INFO
+are therefore serialized with guest execution. A disconnected client request
+that has not yet been claimed by the emulation thread is removed from the
+queue; a request already being serviced is allowed to finish before its
+stack-backed request record is released.
 
-- The named-pipe worker may perform blocking pipe I/O only.
-- It must enqueue a bounded request and wait for its completion.
-- The PCem emulation thread dequeues and executes requests between guest
-  `runpc()` slices.
-- No worker thread may call PCem memory, CPU, or device functions directly.
-- Shutdown must stop accepting pipe requests and wake any blocked worker.
+The endpoint is started with the PCem emulation session and stopped after the
+emulation thread exits. The service hook is also called while guest execution
+is paused, so the endpoint can still answer identification requests.
 
-This keeps diagnostics serialized with guest execution and avoids racing the
-CPU, memory mapper, PCI/ISA devices, or I/O handlers.
+## Frame format
 
-## IPC frame format
-
-All multi-byte integers are little-endian. Each frame has a 9-byte header.
+All multi-byte integers are little-endian. The fixed header is **8 bytes**
+(the earlier 9-byte description was incorrect).
 
 Request:
 - bytes 0..2: ASCII `ZBX`
 - byte 3: protocol version (`1`)
-- byte 4: command opcode (same value as the logical mailbox command)
+- byte 4: command opcode
 - byte 5: transaction sequence
 - bytes 6..7: payload length (u16 LE)
 - bytes 8..: payload (0..256 bytes)
@@ -54,41 +48,54 @@ Request:
 Response:
 - bytes 0..2: ASCII `ZBR`
 - byte 3: protocol version (`1`)
-- byte 4: result code (logical ZXBus result code)
+- byte 4: result code
 - byte 5: echoed transaction sequence
 - bytes 6..7: payload length (u16 LE)
 - bytes 8..: payload (0..256 bytes)
 
-The server must read/write exact frame lengths, reject bad magic/version,
-reject payloads over 256 bytes, and echo the request sequence. One request is
-in flight per pipe connection; the client waits for the matching response
-before sending another request. A disconnected client must not leave a stale
-request in the emulation queue.
+The server reads and writes exact byte counts, rejects bad magic/version and
+payloads over 256 bytes, and echoes the sequence. One request is in flight per
+connection. A client must wait for the matching response before sending the
+next request.
 
-## Initial command support
+## Implemented commands
 
-The first PCem endpoint exposes only:
+- `PING (0x01)`: request payload must be empty. Response payload is six bytes:
+  protocol major (1), minor (0), and a 32-bit capability mask. Bits 0 and 1
+  advertise PING and GET_INFO.
+- `GET_INFO (0x02)`: request payload must be empty. Response payload matches
+  the portable `MachineInfo` layout (8 bytes): CPU family/type, low byte of
+  PCem CPUID model, configured RAM size in bytes (u32), and active PCem ROM-set
+  machine identifier (u16). These fields are read from live PCem globals on
+  the emulation thread; RAM size is sourced from PCem's `mem_size` value in
+  KiB, not a hard-coded profile.
+- Unknown opcodes return `BAD_OPCODE`; non-empty PING/GET_INFO requests return
+  `BAD_LENGTH`.
 
-- `PING (0x01)`: protocol version 1.0 and capability flags.
-- `GET_INFO (0x02)`: values read from the active PCem machine configuration
-  and CPU state (CPU family/model, configured RAM bytes, motherboard ID).
+## Build and smoke test
 
-The endpoint must not return hard-coded values that disagree with the running
-PCem configuration. No guest memory or guest I/O diagnostic command is
-enabled in this first transport milestone.
+The version-checked Project131 patcher stages `project131_ipc.cpp/.h` into
+the pinned PCem source and hooks start/stop/service into the SDL emulation
+lifecycle. The helper client is built with:
 
-## Later milestones
+```powershell
+tools\build_pcem_ipc_client.bat
+```
 
-1. Implement and test the named-pipe framing independently of PCem.
-2. Add the PCem-side worker/queue and service PING/GET_INFO on the emulation
-   thread.
-3. Add the Project131 client and verify sequence/error/disconnect handling.
-4. Connect the client to the emulator's ZXBus device abstraction.
-5. Only after the real ZXBus decode is confirmed, connect Z80 I/O or memory
-   cycles to the mailbox register window. Never invent physical port numbers
-   or pin assignments.
-6. Enable bounded PC memory and I/O diagnostics only after validating their
-   address ranges and PCem thread ownership.
+With the PCem emulation running, execute:
 
-The logical mailbox remains the source of truth for command semantics.
-IPC framing is only the process boundary between Project131 and PCem.
+```powershell
+.\build\PCEM_IPC_TEST.exe
+```
+
+Expected output includes a successful PING, a GET_INFO record matching the
+configured guest CPU and RAM, and:
+
+`[PASS] PCem named-pipe IPC PING and GET_INFO completed.`
+
+## Current boundary
+
+This milestone proves only the PCem-process IPC endpoint and live machine
+identification. It does not yet expose guest memory or I/O through IPC, share
+the 1 MiB bridge store with a Spectrum process, or connect real ZXBus cycles.
+Those are later steps after the PING/GET_INFO client test passes.
