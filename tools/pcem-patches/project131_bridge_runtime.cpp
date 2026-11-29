@@ -87,10 +87,8 @@ struct Project131BridgeRuntime {
     uint32_t observed_mailbox_reset;
     explicit Project131BridgeRuntime(uint32_t base)
         : memory(), isa(memory,base,ISA_BRIDGE_DEFAULT_APERTURE_SIZE,0), session(), observed_mailbox_reset(0) {
-        Hello pc;
-        pc.endpoint_id=ENDPOINT_ID_PC; pc.protocol_major=1; pc.protocol_minor=0;
-        pc.capabilities=0x0f; pc.requested_role=ROLE_PEER;
-        session.publish_hello(ENDPOINT_PC,pc);
+        // The PC endpoint is not considered present until guest software
+        // publishes HELLO through its own ISA mailbox.
     }
 };
 static Project131BridgeRuntime *g_active_runtime=0;
