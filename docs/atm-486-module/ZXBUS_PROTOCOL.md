@@ -107,16 +107,16 @@ No physical port numbers, memory decode values or pin assignments may be guessed
 
 ## ATM Spectrum-side controller adapter
 
-The Project131 ATM3 emulator reserves Z80 I/O ports `0xD0–0xDF` for the
+The Project131 ATM3 emulator reserves Z80 I/O ports `0x40–0x4D` for the
 Spectrum-side ZXBus controller. The decode uses the low byte, matching the
 emulator's existing Z80 I/O model, and is enabled only for the ATM3 machine
 profile. Register offsets match the PC ISA adapter:
 
-- `D0–D8`: CONTROL, STATUS, COMMAND, RESULT, SEQUENCE, LENGTH_LO,
+- `40–48`: CONTROL, STATUS, COMMAND, RESULT, SEQUENCE, LENGTH_LO,
   LENGTH_HI, DATA FIFO and IRQ_MASK.
-- `D9`: 64 KiB bank selector (0–15).
-- `DA–DC`: `ZXB` identifier.
-- `DD`: interface version 1.
+- `49`: 64 KiB bank selector (0–15).
+- `4A–4C`: `ZXB` identifier.
+- `4D`: interface version 1.
 - `DE–DF`: reserved.
 
 The Spectrum endpoint is the ATM emulator process. On the first mailbox

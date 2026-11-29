@@ -5,8 +5,8 @@
 
 namespace {
 static const char PIPE_NAME[] = "\\\\.\\pipe\\Project131.PCem.ZXBus.v1";
-static const unsigned int PORT_BASE = 0xD0;
-static const unsigned int PORT_MASK = 0xF0;
+static const unsigned int PORT_BASE = 0x40;
+static const unsigned int PORT_LAST = 0x4D;
 static const unsigned int REG_BANK = 0x09;
 static const unsigned int REG_ID0 = 0x0A;
 static const unsigned int REG_ID1 = 0x0B;
@@ -27,7 +27,8 @@ public:
     }
 
     bool handles(unsigned port) const {
-        return (port & 0xFFU & PORT_MASK) == PORT_BASE;
+        const unsigned int low = port & 0xFFU;
+        return low >= PORT_BASE && low <= PORT_LAST;
     }
 
     bool read(unsigned port, unsigned char &value) {

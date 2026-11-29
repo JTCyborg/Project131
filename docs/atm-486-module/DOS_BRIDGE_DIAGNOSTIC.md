@@ -106,7 +106,7 @@ ranges at offsets `0x5000` and `0x6000` are overwritten.
 ## Spectrum-side Z80 diagnostic
 
 The ATM3 emulator now exposes the Spectrum-side controller on Z80 ports
-`D0–DF`. The BASIC diagnostic source is
+`40–4D`. The BASIC diagnostic source is
 `tools/z80/ZXBUS_XFER.bas`. It reads the 16-byte pattern that DOS
 `BRGXFER.COM` writes at bridge offset `0x05000`, then writes the reverse
 pattern at `0x06000` for DOS to verify.
