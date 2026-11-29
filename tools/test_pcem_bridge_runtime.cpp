@@ -69,6 +69,57 @@ int main() {
     CHECK(p131_bridge_runtime_ipc_command(0x20, block_read, 5,
                                           block_response, &block_response_length) == 0x02);
 
+    // Symmetric session: Spectrum HELLO + its confirmation is not enough;
+    // PC must independently confirm the negotiated role through ISA mailbox.
+    const uint8_t spectrum_hello[9] = {
+        0x50, 0x53, 1, 0, 0x0F, 0, 0, 0, 3
+    }; // ID=SP, protocol 1.0, capabilities 0x0F, ROLE_PEER
+    uint8_t session_status[256] = {};
+    uint16_t session_status_length = 0;
+    CHECK(p131_bridge_runtime_ipc_command(0x30, spectrum_hello,
+          sizeof(spectrum_hello), session_status, &session_status_length) == 0);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status_length == 12 && session_status[0] == 2);
+    const uint32_t generation = (uint32_t)session_status[1] |
+        ((uint32_t)session_status[2] << 8) |
+        ((uint32_t)session_status[3] << 16) |
+        ((uint32_t)session_status[4] << 24);
+    uint8_t spectrum_confirm[5] = {
+        (uint8_t)generation, (uint8_t)(generation >> 8),
+        (uint8_t)(generation >> 16), (uint8_t)(generation >> 24), 3
+    };
+    CHECK(p131_bridge_runtime_ipc_command(0x31, spectrum_confirm,
+          sizeof(spectrum_confirm), session_status, &session_status_length) == 0);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 2); // still NEGOTIATING
+
+    // PC endpoint confirms via the guest-visible ISA mailbox.
+    p131_bridge_runtime_write_io(runtime, 5, 5);
+    p131_bridge_runtime_write_io(runtime, 6, 0);
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)generation);
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(generation >> 8));
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(generation >> 16));
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(generation >> 24));
+    p131_bridge_runtime_write_io(runtime, 7, 3);
+    p131_bridge_runtime_write_io(runtime, 4, 0x44);
+    p131_bridge_runtime_write_io(runtime, 2, 0x31);
+    p131_bridge_runtime_service();
+    CHECK((p131_bridge_runtime_read_io(runtime, 1) & 0x04) != 0);
+    CHECK(p131_bridge_runtime_read_io(runtime, 3) == 0);
+    p131_bridge_runtime_write_io(runtime, 0, 0x04);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 3); // SESSION_READY only after both confirmations
+
+    // Explicit Spectrum disconnect invalidates the negotiated generation.
+    CHECK(p131_bridge_runtime_ipc_command(0x33, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 1); // WAIT_PEER
+
     p131_bridge_runtime_write_io(runtime, 0, 0x01);
     CHECK((p131_bridge_runtime_read_io(runtime, 1) & 0x01) == 0);
     p131_bridge_runtime_destroy(runtime);
