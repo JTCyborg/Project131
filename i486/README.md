@@ -75,8 +75,8 @@ the SiS 496/497 machine. The PCem Configuration Manager exposes it under
 **Port Devices → Project131 ZXBus bridge**; its settings dialog provides an
 enable/disable switch, I/O base and 64 KiB memory-aperture base. The PCem callbacks now forward through a C ABI wrapper to the canonical
 `BridgeMemory`, `IsaBridgeDevice` and `zxbus::Mailbox` implementations.
-The 1 MiB backing store remains local to the PCem process and is not yet
-shared with Spectrum. See
+The 1 MiB backing store is shared by the PC ISA aperture and the logical
+Spectrum IPC endpoint inside the PCem process. See
 [PCEM_ZXBUS_CONFIGURATION_UI.md](../docs/atm-486-module/PCEM_ZXBUS_CONFIGURATION_UI.md)
 and [PCEM_ZXBUS_RUNTIME_ADAPTER.md](../docs/atm-486-module/PCEM_ZXBUS_RUNTIME_ADAPTER.md).
 
@@ -88,13 +88,13 @@ This keeps the upstream submodule revision pinned and avoids claiming that a
 public plugin can register ISA handlers.
 
 The PCem process exposes a bounded Windows named-pipe endpoint at
-`\\.\pipe\Project131.PCem.ZXBus.v1`. PING, GET_INFO, BLOCK_READ and
-BLOCK_WRITE are dispatched on the PCem emulation thread; the worker only
-performs pipe I/O. The standalone smoke client is built with
-`tools/build_pcem_ipc_client.bat` and run as `build/PCEM_IPC_TEST.exe`.
-It verifies a 16-byte bridge-RAM write/read round trip and rejects an
-out-of-range read. See
-[PCEM_ZXBUS_ENDPOINT.md](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md).
+`\\.\pipe\Project131.PCem.ZXBus.v1`. PING, GET_INFO, SESSION_STATUS,
+BLOCK_READ and BLOCK_WRITE are dispatched through the runtime. The client
+built by `tools/build_pcem_ipc_client.bat` supports `--simulate-spectrum`
+for software-only endpoint negotiation and `--transfer-test` for a live
+bidirectional transfer check against the DOS guest's ISA aperture. See
+[PCEM_ZXBUS_ENDPOINT.md](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md) and
+[DOS_BRIDGE_DIAGNOSTIC.md](../docs/atm-486-module/DOS_BRIDGE_DIAGNOSTIC.md).
 
 The mailbox state machine is in i486/zxbus.h and i486/zxbus.cpp. The safe
 identification command processor is in i486/zxbus_commands.h and
@@ -110,12 +110,12 @@ A DOS-side hardware diagnostic is provided as `tools/dos/brgtest.asm`; build it 
 The PCem ISA adapter uses the portable bridge RAM, bank translation and
 mailbox implementation through a narrow C ABI wrapper. The DOS diagnostic
 BRGTEST.COM has passed in the guest, verifying the ISA ID, READY handshake and
-all sixteen 64 KiB banks. The PCem process also exposes the named-pipe endpoint
-and emulation-thread request queue. The portable runtime now accepts HELLO and
-ROLE_CONFIRM independently from the PC ISA mailbox and the Spectrum-side IPC
-path, and both endpoints can perform session-gated block transfers through the
-same bridge RAM. The expanded runtime test covers bidirectional transfers and
-disconnect/reconnect generation changes; it still needs to be run.
+all sixteen 64 KiB banks. The portable runtime test covers bidirectional
+BLOCK_READ/BLOCK_WRITE through the PC ISA mailbox and Spectrum IPC paths,
+range validation, malformed requests, and disconnect/reconnect generation
+changes. A separate live diagnostic (`BRGXFER.COM` plus
+`PCEM_IPC_TEST.exe --transfer-test`) checks both directions through the running
+PCem ISA aperture and named-pipe endpoint.
 
 The remaining boundary is physical integration: the 1 MiB store remains local
 to the PCem process, and no real Z80/ZXBus cycles are connected. The
