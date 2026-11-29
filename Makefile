@@ -68,7 +68,7 @@ RCFLAGS=-D_USING_V110_SDK71_
 
 LIBS=$(LIBS) sndrender/snd.lib z80/z80.lib
 
-SRCS=emul.cpp std.cpp i486/i486.cpp i486/pc_platform.cpp atm.cpp cheat.cpp config.cpp dbgbpx.cpp dbgcmd.cpp dbglabls.cpp \
+SRCS=emul.cpp std.cpp i486/i486.cpp i486/pc_platform.cpp i486/zxbus.cpp atm.cpp cheat.cpp config.cpp dbgbpx.cpp dbgcmd.cpp dbglabls.cpp \
     dbgmem.cpp dbgoth.cpp dbgpaint.cpp dbgreg.cpp dbgrwdlg.cpp dbgtrace.cpp \
         debug.cpp draw.cpp drawnomc.cpp draw_384.cpp dx.cpp dxerr.cpp dxovr.cpp \
         dxrcopy.cpp dxrend.cpp dxrendch.cpp dxrframe.cpp dxr_4bpp.cpp dxr_512.cpp \
@@ -78,7 +78,7 @@ SRCS=emul.cpp std.cpp i486/i486.cpp i486/pc_platform.cpp atm.cpp cheat.cpp confi
         emulkeys.cpp fntsrch.cpp font.cpp font14.cpp font16.cpp \
         font8.cpp fontatm2.cpp fontdata.cpp gs.cpp gshlbass.cpp gshle.cpp \
         gsz80.cpp gui.cpp hdd.cpp hddio.cpp iehelp.cpp init.cpp \
-        input.cpp inputpc.cpp io.cpp keydefs.cpp leds.cpp mainloop.cpp \
+        input.cpp inputpc.cpp io.cpp spectrum_zxbus.cpp keydefs.cpp leds.cpp mainloop.cpp \
         memory.cpp modem.cpp opendlg.cpp savesnd.cpp sdcard.cpp snapshot.cpp \
         snd_bass.cpp sound.cpp sshot_png.cpp tape.cpp util.cpp vars.cpp vga_adapter.cpp \
         vs1001.cpp wd93cmd.cpp wd93crc.cpp fdd.cpp upd765.cpp wd93trk.cpp \

@@ -104,3 +104,30 @@ Unknown opcodes complete with BAD_OPCODE. A non-empty PING/GET_INFO request comp
 6. Verify PING/GET_INFO and reset/IRQ behaviour before enabling diagnostic memory or I/O commands.
 
 No physical port numbers, memory decode values or pin assignments may be guessed in code.
+
+## ATM Spectrum-side controller adapter
+
+The Project131 ATM3 emulator reserves Z80 I/O ports `0xD0–0xDF` for the
+Spectrum-side ZXBus controller. The decode uses the low byte, matching the
+emulator's existing Z80 I/O model, and is enabled only for the ATM3 machine
+profile. Register offsets match the PC ISA adapter:
+
+- `D0–D8`: CONTROL, STATUS, COMMAND, RESULT, SEQUENCE, LENGTH_LO,
+  LENGTH_HI, DATA FIFO and IRQ_MASK.
+- `D9`: 64 KiB bank selector (0–15).
+- `DA–DC`: `ZXB` identifier.
+- `DD`: interface version 1.
+- `DE–DF`: reserved.
+
+The Spectrum endpoint is the ATM emulator process. On the first mailbox
+command it connects to the PCem named-pipe transport, publishes the Spectrum
+HELLO (PEER, protocol 1.0, capabilities 0x0F), and confirms its assigned role
+when the PC endpoint appears. The Z80 accesses the controller through the
+mailbox registers; BLOCK_READ/BLOCK_WRITE use a 16-bit offset within the
+selected 64 KiB bank, while the adapter translates that request to the
+protocol's 32-bit bridge offset. This provides banked access to the full 1 MiB
+bridge RAM without stealing a 16 KiB ATM RAM page from the Spectrum CPU.
+
+The named-pipe connection is the emulator transport for this software stage;
+it is not a claim that physical ZXBus pin timing or a physical connector has
+been implemented. The PCem process must be running for commands to complete.

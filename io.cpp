@@ -15,6 +15,7 @@
 #include "tape.h"
 #include "upd765.h"
 #include "vga_adapter.h"
+#include "i486/spectrum_zxbus.h"
 
 
 void log_port_ef(unsigned char val)
@@ -85,6 +86,7 @@ void out(unsigned port, unsigned char val)
    if ((port & 0xFF) == 0xEF)
        log_port_ef(val);
 
+   if (conf.mem_model == MM_ATM3 && spectrum_zxbus_port_write(port, val)) return;
    if (isa_vga_adapter_port_write(port, val)) return;
    u8 p1 = (port & 0xFF);
    brk_port_out = port; brk_port_val = val;
@@ -761,6 +763,7 @@ __inline unsigned char in1(unsigned port)
    brk_port_in = port;
 
    unsigned char vga_value;
+   if (conf.mem_model == MM_ATM3 && spectrum_zxbus_port_read(port, vga_value)) return vga_value;
    if (isa_vga_adapter_port_read(port, vga_value)) return vga_value;
 
    u8 p1 = (port & 0xFF);
