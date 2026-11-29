@@ -35,12 +35,14 @@ public:
     bool complete_command(uint8_t sequence, uint8_t result,
                           const uint8_t *payload, uint32_t length);
     bool command_pending() const;
+    uint32_t mailbox_reset_generation() const;
 
 private:
     BridgeMemory &memory_;
     zxbus::Mailbox mailbox_;
     uint32_t aperture_size_;
     bool configured_;
+    uint32_t mailbox_reset_generation_;
 };
 
 } // namespace bridge
