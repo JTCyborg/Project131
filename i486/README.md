@@ -89,10 +89,14 @@ public plugin can register ISA handlers.
 
 The PCem process exposes a bounded Windows named-pipe endpoint at
 `\\.\pipe\Project131.PCem.ZXBus.v1`. PING, GET_INFO, SESSION_STATUS,
-BLOCK_READ and BLOCK_WRITE are dispatched through the runtime. The client
-built by `tools/build_pcem_ipc_client.bat` supports `--simulate-spectrum`
-for software-only endpoint negotiation and `--transfer-test` for a live
-bidirectional transfer check against the DOS guest's ISA aperture. See
+BLOCK_READ and BLOCK_WRITE are dispatched through the runtime. The ATM3
+Spectrum emulator now has a Z80-side adapter on ports 0x40–0x4D; it connects
+to this endpoint, performs Spectrum HELLO/role confirmation and forwards
+mailbox block transfers to the same bridge RAM. `tools/z80/ZXBUS_XFER.bas`
+checks both directions against DOS `BRGXFER.COM`. The IPC client built by
+`tools/build_pcem_ipc_client.bat` retains `--simulate-spectrum` and
+`--transfer-test` as isolated runtime diagnostics; do not run it concurrently
+with the ATM3 emulator's persistent named-pipe connection. See
 [PCEM_ZXBUS_ENDPOINT.md](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md) and
 [DOS_BRIDGE_DIAGNOSTIC.md](../docs/atm-486-module/DOS_BRIDGE_DIAGNOSTIC.md).
 
