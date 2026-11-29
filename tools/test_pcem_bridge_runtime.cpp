@@ -59,6 +59,7 @@ int main() {
     CHECK(block_response_length == 4);
     CHECK(block_response[0] == 0xDE && block_response[1] == 0xAD &&
           block_response[2] == 0xBE && block_response[3] == 0xEF);
+    CHECK(p131_bridge_runtime_read_memory32(runtime, 0xD1000) == 0xEFBEADDEU);
 
     const uint8_t invalid_read[6] = {0xFF, 0xFF, 0x0F, 0x00, 0x02, 0x00};
     block_response_length = 99;
@@ -71,6 +72,9 @@ int main() {
     p131_bridge_runtime_write_io(runtime, 0, 0x01);
     CHECK((p131_bridge_runtime_read_io(runtime, 1) & 0x01) == 0);
     p131_bridge_runtime_destroy(runtime);
+    block_response_length = 0;
+    CHECK(p131_bridge_runtime_ipc_command(0x20, block_read, sizeof(block_read),
+                                          block_response, &block_response_length) == 0x04);
 
     if (failures) {
         printf("PCem bridge runtime tests: %d failure(s)\n", failures);
