@@ -98,10 +98,9 @@ next request.
 
 The version-checked Project131 patcher stages `project131_ipc.cpp/.h` into
 the pinned PCem source and hooks start/stop/service into the SDL emulation
-lifecycle. The helper client tests PING, GET_INFO, a 16-byte BLOCK_WRITE/BLOCK_READ round trip
-at diagnostic offset `0x0FD000` in transfer pool B, and rejection of an
-out-of-range read. The diagnostic write must only be run while no Spectrum peer
-is connected and no other owner is using that scratch range.
+lifecycle. The helper client tests PING, GET_INFO and SESSION_STATUS. It deliberately does
+not write bridge RAM: BLOCK_READ/BLOCK_WRITE now require SESSION_READY and must
+not be used as an unowned scratch-memory test.
 
 The helper client is built with:
 
@@ -116,9 +115,9 @@ With the PCem emulation running, execute:
 ```
 
 Expected output includes a successful PING, a GET_INFO record matching the
-configured guest CPU and RAM, and:
+configured guest CPU and RAM, a SESSION_STATUS snapshot, and:
 
-`[PASS] PCem named-pipe PING, GET_INFO and bridge RAM transfers completed.`
+`[PASS] PCem named-pipe PING, GET_INFO and session-status completed.`
 
 ## Symmetric runtime verification and remaining boundary
 
