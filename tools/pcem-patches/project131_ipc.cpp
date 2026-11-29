@@ -197,7 +197,7 @@ int p131_ipc_start(p131_ipc_get_info_fn get_info) {
     if (WaitForSingleObject(g_worker_started, 5000) != WAIT_OBJECT_0) {
         InterlockedExchange(&g_stopping, 1);
         CancelSynchronousIo(g_worker);
-        WaitForSingleObject(g_worker, 5000);
+        WaitForSingleObject(g_worker, INFINITE);
         CloseHandle(g_worker);
         CloseHandle(g_worker_started);
         g_worker = g_worker_started = NULL;
