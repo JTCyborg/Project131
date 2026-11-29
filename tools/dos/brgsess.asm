@@ -93,26 +93,57 @@ start:
     call check_success
     jc command_error
 
-    ; SESSION_STATUS is 12 bytes. Save state, skip generation/roles/caps,
-    ; then verify flags bit 1 (PC endpoint present).
-    mov dx, IO_BASE + REG_LENGTH_LO
-    in al, dx
-    cmp al, 12
-    jne bad_response
-    mov dx, IO_BASE + REG_DATA
-    in al, dx
-    mov [session_state], al
-    mov cx, 11
-.skip_status:
-    in al, dx
-    loop .skip_status
-    test al, 2
+    ; Read the complete 12-byte SESSION_STATUS snapshot.
+    call read_session_status
+    jc bad_response
+    test byte [session_flags], 2
     jz pc_not_present
 
+    ; If the peer is present and roles are negotiated, confirm the PC role.
+    cmp byte [session_state], 2
+    jne .show_status
+    mov dx, IO_BASE + REG_LENGTH_LO
+    mov al, 5
+    out dx, al
+    mov dx, IO_BASE + REG_LENGTH_HI
+    xor al, al
+    out dx, al
+    mov dx, IO_BASE + REG_DATA
+    mov si, session_generation
+    mov cx, 4
+.send_generation:
+    lodsb
+    out dx, al
+    loop .send_generation
+    mov al, [pc_role]
+    out dx, al
+    mov dx, IO_BASE + REG_SEQUENCE
+    mov al, 032h
+    out dx, al
+    mov dx, IO_BASE + REG_COMMAND
+    mov al, 031h
+    out dx, al
+    call wait_completion
+    jc timeout
+    call check_success
+    jc command_error
     mov dx, IO_BASE + REG_CONTROL
     mov al, 4
     out dx, al
 
+    ; Read back the state; both confirmations must now be present.
+    call read_session_status
+    jc bad_response
+    cmp byte [session_state], 3
+    jne not_ready_session
+    test byte [session_flags], 0Ch
+    cmp al, al
+    ; The state machine returns READY only after both endpoint confirmations.
+
+.show_status:
+    mov dx, IO_BASE + REG_CONTROL
+    mov al, 4
+    out dx, al
     mov dx, pass_message
     mov ah, 09h
     int 21h
@@ -134,6 +165,54 @@ start:
     int 21h
     xor al, al
     jmp exit
+
+read_session_status:
+    mov dx, IO_BASE + REG_LENGTH_LO
+    xor al, al
+    out dx, al
+    mov dx, IO_BASE + REG_LENGTH_HI
+    out dx, al
+    mov dx, IO_BASE + REG_SEQUENCE
+    mov al, 033h
+    out dx, al
+    mov dx, IO_BASE + REG_COMMAND
+    mov al, 032h
+    out dx, al
+    call wait_completion
+    jc .failed
+    call check_success
+    jc .failed
+    mov dx, IO_BASE + REG_LENGTH_LO
+    in al, dx
+    cmp al, 12
+    jne .failed
+    mov dx, IO_BASE + REG_DATA
+    in al, dx
+    mov [session_state], al
+    mov si, session_generation
+    mov cx, 4
+.read_generation:
+    in al, dx
+    mov [si], al
+    inc si
+    loop .read_generation
+    in al, dx                 ; Spectrum role
+    in al, dx                 ; PC role
+    mov [pc_role], al
+    mov cx, 4
+.skip_capabilities:
+    in al, dx
+    loop .skip_capabilities
+    in al, dx
+    mov [session_flags], al
+    mov dx, IO_BASE + REG_CONTROL
+    mov al, 4
+    out dx, al
+    clc
+    ret
+.failed:
+    stc
+    ret
 
 wait_completion:
     mov dx, IO_BASE + REG_STATUS
@@ -174,6 +253,9 @@ bad_version:
 not_ready:
     mov dx, not_ready_message
     jmp print_error
+not_ready_session:
+    mov dx, not_ready_session_message
+    jmp print_error
 timeout:
     mov dx, timeout_message
     jmp print_error
@@ -197,10 +279,28 @@ hello_payload:
     db 043h, 050h, 1, 0, 0Fh, 0, 0, 0, 3
 
 session_state db 0
+session_generation dd 0
+pc_role db 3
+session_flags db 0
 state_digit db '0'
 no_device_message db 'Project131 bridge not found at I/O 0300h.',13,10,'$'
 version_message db 'Project131 bridge: unsupported hardware version.',13,10,'$'
-not_ready_message db 'Project131 bridge: mailbox is not READY.',13,10,'$'
+not_ready_message db 'Project131 bridge: mailbox is not READY.',13,10,'timeout_message db 'Project131 bridge: mailbox command timed out.',13,10,'$'
+command_message db 'Project131 bridge: HELLO or SESSION_STATUS was rejected.',13,10,'$'
+response_message db 'Project131 bridge: invalid SESSION_STATUS length.',13,10,'$'
+absent_message db 'Project131 bridge: PC endpoint is not present in session.',13,10,'$'
+pass_message db 'Project131: PC HELLO accepted; PC endpoint present.',13,10,'$'
+state_message db 'Session state: '
+crlf db 13,10
+
+not_ready_session_message db 'Project131 bridge: PC role confirmation did not reach SESSION_READY.',13,10,'timeout_message db 'Project131 bridge: mailbox command timed out.',13,10,'$'
+command_message db 'Project131 bridge: HELLO or SESSION_STATUS was rejected.',13,10,'$'
+response_message db 'Project131 bridge: invalid SESSION_STATUS length.',13,10,'$'
+absent_message db 'Project131 bridge: PC endpoint is not present in session.',13,10,'$'
+pass_message db 'Project131: PC HELLO accepted; PC endpoint present.',13,10,'$'
+state_message db 'Session state: '
+crlf db 13,10
+
 timeout_message db 'Project131 bridge: mailbox command timed out.',13,10,'$'
 command_message db 'Project131 bridge: HELLO or SESSION_STATUS was rejected.',13,10,'$'
 response_message db 'Project131 bridge: invalid SESSION_STATUS length.',13,10,'$'
