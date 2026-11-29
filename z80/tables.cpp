@@ -73,7 +73,7 @@ const unsigned char decf[] =
        ,0xa2,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa
 };
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 unsigned char adcf[0x20000]; // flags for adc and add
 
 static void make_adc()
@@ -128,7 +128,7 @@ constexpr TMakeAdcf::TMakeAdcf() : adcf{ }
 constexpr TMakeAdcf MakeAdcf;
 #endif
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 unsigned char sbcf[0x20000]; // flags for sub and sbc
 unsigned char cpf[0x10000];  // flags for cp
 unsigned char cpf8b[0x10000]; // flags for CPD/CPI/CPDR/CPIR
@@ -197,7 +197,7 @@ constexpr TMakeSbc MakeSbc;
 #endif
 
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 unsigned char log_f[0x100];
 static void make_log()
 {
@@ -301,7 +301,7 @@ constexpr u8 rrcf[] = // rrc r. may be for rlca (0x3B mask)
 };
 
 
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
 unsigned char rlcaf[0x100];
 unsigned char rrcaf[0x100];
 unsigned char rol[0x100];
@@ -518,7 +518,7 @@ const unsigned char sraf[] =
 
 void init_z80tables()
 {
-#ifdef __ICL
+#if defined(__ICL) || defined(_MSC_VER)
    make_adc();
    make_sbc();
    make_log();
