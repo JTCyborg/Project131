@@ -15,8 +15,9 @@ $deviceCmake = Join-Path $source "src/devices/devices.cmake"
 $modelSource = Join-Path $source "src/models/model.c"
 $configXrc = Join-Path $source "src/wx-ui/wx-config.xrc"
 $configUi = Join-Path $source "src/wx-ui/wx-config.cc"
+$emuSource = Join-Path $source "src/sdl2/sdl2-emu.c"
 $runtimeDir = Join-Path $source "src/devices/project131"
-foreach ($path in @($deviceCmake, $modelSource, $configXrc, $configUi)) {
+foreach ($path in @($deviceCmake, $modelSource, $configXrc, $configUi, $emuSource)) {
     if (-not (Test-Path $path)) { throw "Unexpected PCem source layout ($path); refusing to patch." }
 }
 
@@ -24,6 +25,7 @@ $cmakeText = [System.IO.File]::ReadAllText($deviceCmake)
 $modelText = [System.IO.File]::ReadAllText($modelSource)
 $xrcText = [System.IO.File]::ReadAllText($configXrc)
 $uiText = [System.IO.File]::ReadAllText($configUi)
+$emuText = [System.IO.File]::ReadAllText($emuSource)
 
 # Upgrade an already-patched older wrench control in-place; do not leave stale UI in the PCem submodule.
 $xrcText = $xrcText.Replace('<object class="wxBitmapButton" name="IDC_CONFIGUREP131ZXBUS">', '<object class="wxButton" name="IDC_CONFIGUREP131ZXBUS">')
@@ -67,9 +69,21 @@ if (-not $adapterModelApplied -and ([regex]::Matches($modelText, [regex]::Escape
 if (-not $uiXrcApplied -and -not $xrcText.Contains($xrcAnchor)) { throw "PCem Port Devices XRC anchor changed; refusing to patch." }
 if (-not $uiCodeApplied -and -not $uiText.Contains($uiAnchor)) { throw "PCem Port Devices event anchor changed; refusing to patch." }
 
+$ipcInclude = $emuText.Contains('#include "project131_ipc.h"')
+$ipcInfo = $emuText.Contains("static int p131_get_machine_info(")
+$ipcService = $emuText.Contains("p131_ipc_service();")
+$ipcStart = $emuText.Contains("p131_ipc_start(p131_get_machine_info);")
+$ipcStop = $emuText.Contains("p131_ipc_stop();")
+$ipcFlags = @($ipcInclude, $ipcInfo, $ipcService, $ipcStart, $ipcStop)
+if (($ipcFlags | Where-Object { $_ }).Count -ne 0 -and ($ipcFlags | Where-Object { -not $_ }).Count -ne 0) {
+    throw "Partial Project131 IPC hook detected in sdl2-emu.c; refusing to patch."
+}
+
 $adapterSource = Join-Path $PSScriptRoot "pcem-patches/project131_zxbus.c"
 $runtimeHeader = Join-Path $PSScriptRoot "pcem-patches/project131_bridge_runtime.h"
 $runtimeImplementation = Join-Path $PSScriptRoot "pcem-patches/project131_bridge_runtime.cpp"
+$ipcHeader = Join-Path $PSScriptRoot "pcem-patches/project131_ipc.h"
+$ipcImplementation = Join-Path $PSScriptRoot "pcem-patches/project131_ipc.cpp"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $portableSources = @(
     @{ Source = (Join-Path $repoRoot "i486/bridge_memory.h"); Name = "bridge_memory.h" },
@@ -79,13 +93,15 @@ $portableSources = @(
     @{ Source = (Join-Path $repoRoot "i486/isa_bridge_device.h"); Name = "isa_bridge_device.h" },
     @{ Source = (Join-Path $repoRoot "i486/isa_bridge_device.cpp"); Name = "isa_bridge_device.cpp" }
 )
-foreach ($path in @($adapterSource, $runtimeHeader, $runtimeImplementation) + @($portableSources | ForEach-Object { $_.Source })) {
+foreach ($path in @($adapterSource, $runtimeHeader, $runtimeImplementation, $ipcHeader, $ipcImplementation) + @($portableSources | ForEach-Object { $_.Source })) {
     if (-not (Test-Path $path)) { throw "Missing Project131 runtime source: $path" }
 }
 New-Item -ItemType Directory -Force $runtimeDir | Out-Null
 Copy-Item -Force $adapterSource $deviceSource
 Copy-Item -Force $runtimeHeader (Join-Path $source "src/devices/project131_bridge_runtime.h")
 Copy-Item -Force $runtimeImplementation (Join-Path $source "src/devices/project131_bridge_runtime.cpp")
+Copy-Item -Force $ipcHeader (Join-Path $source "src/devices/project131_ipc.h")
+Copy-Item -Force $ipcImplementation (Join-Path $source "src/devices/project131_ipc.cpp")
 foreach ($item in $portableSources) {
     Copy-Item -Force $item.Source (Join-Path $runtimeDir $item.Name)
     if ($item.Name -like "*.h") {
@@ -142,7 +158,8 @@ $runtimeCmakeSources = @(
     "devices/project131/bridge_memory.cpp",
     "devices/project131/zxbus.cpp",
     "devices/project131/isa_bridge_device.cpp",
-    "devices/project131_bridge_runtime.cpp"
+    "devices/project131_bridge_runtime.cpp",
+    "devices/project131_ipc.cpp"
 )
 foreach ($runtimeSource in $runtimeCmakeSources) {
     if (-not $cmakeText.Contains($runtimeSource)) {
@@ -157,13 +174,47 @@ if (-not $adapterModelApplied) {
     $modelText = $modelText.Replace("#include <pcem/devices.h>", "#include <pcem/devices.h>" + "`r`n`r`n" + "extern device_t project131_zxbus_device;")
 }
 
+if (-not $ipcInclude) {
+    $emuText = $emuText.Replace('#include "sdl2-host.h"', '#include "sdl2-host.h"' + "`r`n#include `"project131_ipc.h`"")
+    $infoCode = @'
+static int p131_get_machine_info(uint8_t *response, uint16_t *response_length) {
+        uint32_t ram_bytes;
+        uint16_t machine_id;
+
+        if (!response || !response_length || !cpu_s)
+                return 0x08;
+
+        ram_bytes = (mem_size > 0) ? ((uint32_t)mem_size * 1024U) : 0;
+        machine_id = (uint16_t)model_getromset();
+
+        response[0] = (uint8_t)cpu_s->cpu_type;
+        response[1] = (uint8_t)(CPUID & 0xff);
+        response[2] = (uint8_t)ram_bytes;
+        response[3] = (uint8_t)(ram_bytes >> 8);
+        response[4] = (uint8_t)(ram_bytes >> 16);
+        response[5] = (uint8_t)(ram_bytes >> 24);
+        response[6] = (uint8_t)machine_id;
+        response[7] = (uint8_t)(machine_id >> 8);
+        *response_length = 8;
+        return 0;
+}
+
+'@
+    $emuText = $emuText.Replace('int mainthread(void *param) {', $infoCode + 'int mainthread(void *param) {')
+    $emuText = $emuText.Replace('        while (running) {', '        while (running) {' + "`r`n                p131_ipc_service();")
+    $emuText = $emuText.Replace('        resetpchard();' + "`r`n        midi_init();", '        resetpchard();' + "`r`n        midi_init();" + "`r`n        if (!p131_ipc_start(p131_get_machine_info))" + "`r`n                pclog(`"Project131 IPC: failed to start endpoint`\\n`");" + "`r`n        else" + "`r`n                pclog(`"Project131 IPC: named-pipe endpoint started`\\n`");")
+    $emuText = $emuText.Replace('        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        SDL_DestroyCond(mainCond);", '        SDL_UnlockMutex(mainMutex);' + "`r`n`r`n        p131_ipc_stop();" + "`r`n`r`n        SDL_DestroyCond(mainCond);")
+}
+
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($modelSource, $modelText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($configXrc, $xrcText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($configUi, $uiText, [System.Text.UTF8Encoding]::new($false))
+[System.IO.File]::WriteAllText($emuSource, $emuText, [System.Text.UTF8Encoding]::new($false))
 if (-not $xrcText.Contains("IDC_CONFIGUREP131ZXBUS") -or -not $xrcText.Contains("Project131 ZXBus bridge:") -or -not $uiText.Contains("DeviceConfigDialog::Open(this, &project131_zxbus_device)")) { throw "Project131 Configuration UI post-check failed; refusing to continue." }
 foreach ($runtimeSource in $runtimeCmakeSources) {
     if (-not $cmakeText.Contains($runtimeSource)) { throw "Project131 runtime CMake post-check failed for $runtimeSource." }
 }
 [xml]$validatedXrc = $xrcText
-Write-Host "[486/PCem] Applied Project131 ISA adapter, portable bridge runtime and configuration UI"
+if (-not $cmakeText.Contains("devices/project131_ipc.cpp") -or -not $emuText.Contains("p131_ipc_service();") -or -not $emuText.Contains("p131_ipc_start(p131_get_machine_info);") -or -not $emuText.Contains("p131_ipc_stop();")) { throw "Project131 IPC integration post-check failed." }
+Write-Host "[486/PCem] Applied Project131 ISA adapter, portable bridge runtime, IPC endpoint and configuration UI"
