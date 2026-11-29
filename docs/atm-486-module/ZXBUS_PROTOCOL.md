@@ -53,7 +53,8 @@ The bridge RAM remains available through each endpoint's independent translated 
 | 0x21 BLOCK_WRITE | either endpoint → bridge | bridge-local offset (u32), count (u16), data | empty |
 | 0x30 HELLO | either endpoint → bridge | endpoint identity, version, capabilities, requested role | peer/session information |
 | 0x31 ROLE_CONFIRM | either endpoint → bridge | session generation, assigned role | empty |
-| 0x32 SESSION_STATUS | either endpoint → bridge | empty | session state, generation, negotiated roles |
+| 0x32 SESSION_STATUS | either endpoint → bridge | empty | 12-byte session snapshot: state (u8), generation (u32 LE), Spectrum role (u8), PC role (u8), capabilities (u32 LE), flags (u8) |
+| 0x33 DISCONNECT | Spectrum IPC endpoint → bridge | empty | empty; removes Spectrum presence and advances generation |
 
 Memory and I/O commands are diagnostic/control accessors, not a way to make the Spectrum CPU execute x86 code. They must be disabled unless the session has explicitly enabled the corresponding capability. MEM_READ/WRITE must validate the entire range against the 486 module's own physical address map; I/O accesses must go only to the 486 PC device bus.
 
