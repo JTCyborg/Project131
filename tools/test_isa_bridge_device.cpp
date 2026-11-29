@@ -29,6 +29,28 @@ int main() {
     CHECK((isa.read_io(i486::zxbus::REG_STATUS) &
            i486::zxbus::STATUS_READY) != 0);
 
+    // Controller consumes the guest mailbox command and completes it once.
+    isa.write_io(i486::zxbus::REG_LENGTH_LO, 1);
+    isa.write_io(i486::zxbus::REG_LENGTH_HI, 0);
+    isa.write_io(i486::zxbus::REG_DATA, 0x7B);
+    isa.write_io(i486::zxbus::REG_SEQUENCE, 0x2A);
+    isa.write_io(i486::zxbus::REG_COMMAND, 0x55);
+    uint8_t command = 0, sequence = 0, request[4] = {0};
+    uint32_t request_length = 0;
+    CHECK(isa.command_pending());
+    CHECK(isa.take_command(command, sequence, request, sizeof(request), request_length));
+    CHECK(command == 0x55 && sequence == 0x2A);
+    CHECK(request_length == 1 && request[0] == 0x7B);
+    const uint8_t reply[2] = {0x12, 0x34};
+    CHECK(isa.complete_command(sequence, 0, reply, sizeof(reply)));
+    CHECK((isa.read_io(i486::zxbus::REG_STATUS) &
+           i486::zxbus::STATUS_RESPONSE_READY) != 0);
+    CHECK(isa.read_io(i486::zxbus::REG_RESULT) == 0);
+    CHECK(isa.read_io(i486::zxbus::REG_LENGTH_LO) == 2);
+    CHECK(isa.read_io(i486::zxbus::REG_DATA) == 0x12);
+    CHECK(isa.read_io(i486::zxbus::REG_DATA) == 0x34);
+    isa.write_io(i486::zxbus::REG_CONTROL, i486::zxbus::CONTROL_ACKNOWLEDGE);
+
     const uint8_t pc_value = 0xA5;
     uint8_t observed = 0;
     CHECK(isa.write_memory(0xD0123, &pc_value, 1));
