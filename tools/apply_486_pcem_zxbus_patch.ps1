@@ -245,6 +245,10 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
     }
 }
 
+if ($emuText.Contains("p131_ipc_service();") -and -not $emuText.Contains("p131_bridge_runtime_service();")) {
+    $emuText = $emuText.Replace("p131_ipc_service();", "p131_ipc_service();" + "`r`n                p131_bridge_runtime_service();")
+}
+
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($modelSource, $modelText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($configXrc, $xrcText, [System.Text.UTF8Encoding]::new($false))
