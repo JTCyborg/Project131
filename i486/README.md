@@ -73,9 +73,12 @@ A first PCem ISA adapter is provided in
 `tools/apply_486_pcem_zxbus_patch.ps1` during the PCem build. It attaches to
 the SiS 496/497 machine. The PCem Configuration Manager exposes it under
 **Port Devices → Project131 ZXBus bridge**; its settings dialog provides an
-enable/disable switch, I/O base and 64 KiB memory-aperture base. The adapter's
-1 MiB backing store is still local to PCem and is not yet shared with Spectrum.
-See [PCEM_ZXBUS_CONFIGURATION_UI.md](../docs/atm-486-module/PCEM_ZXBUS_CONFIGURATION_UI.md).
+enable/disable switch, I/O base and 64 KiB memory-aperture base. The PCem callbacks now forward through a C ABI wrapper to the canonical
+`BridgeMemory`, `IsaBridgeDevice` and `zxbus::Mailbox` implementations.
+The 1 MiB backing store remains local to the PCem process and is not yet
+shared with Spectrum. See
+[PCEM_ZXBUS_CONFIGURATION_UI.md](../docs/atm-486-module/PCEM_ZXBUS_CONFIGURATION_UI.md)
+and [PCEM_ZXBUS_RUNTIME_ADAPTER.md](../docs/atm-486-module/PCEM_ZXBUS_RUNTIME_ADAPTER.md).
 
 The pinned PCem plugin API does not expose ISA I/O or memory mapping to
 external plugins. The selected integration route is a Project131-owned,
@@ -98,12 +101,14 @@ repository root.
 
 A DOS-side hardware diagnostic is provided as `tools/dos/brgtest.asm`; build it with `tools/dos/build_brgtest.bat` (NASM required). It checks the ID/version, READY status, bank selector and every byte in all sixteen 64 KiB banks. See [DOS_BRIDGE_DIAGNOSTIC.md](../docs/atm-486-module/DOS_BRIDGE_DIAGNOSTIC.md). This utility tests only PCem-local bridge RAM; it is not the resident `BRIDGE.SYS` driver and does not test the physical Spectrum link.
 
-The PCem ISA adapter is an initial hardware-facing shell: it provides a
-banked aperture and ID registers, but it does not yet connect the portable
-mailbox/session implementation, the PCem process IPC endpoint, or physical
-ZXBus cycles. The 1 MiB allocation is currently private to the PCem process.
-The next milestones are a DOS-side detection/test utility, then the shared
-memory/IPC path and the Spectrum-side hardware adapter.
+The PCem ISA adapter now uses the portable bridge RAM, bank translation and
+mailbox implementation through a narrow C ABI wrapper. The DOS diagnostic
+BRGTEST.COM has passed in the guest, verifying the ISA ID, READY handshake and
+all sixteen 64 KiB banks. The bridge RAM is still private to the PCem process:
+the symmetric session negotiator is not yet connected to a live peer, and
+there is no PCem named-pipe endpoint or physical ZXBus adapter yet. The next
+milestone is the local IPC endpoint and emulation-thread request queue; the
+Spectrum-side adapter follows only after its hardware decode is verified.
 The Spectrum-side adapter will be connected after its ZXBus decoding is
 verified against the actual hardware specification. The two CPUs and their internal device buses remain
 independent; Trident and ATM RAM are never mapped into the PC address space.
