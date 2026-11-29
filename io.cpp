@@ -762,8 +762,19 @@ __inline unsigned char in1(unsigned port)
    port &= 0xFFFF;
    brk_port_in = port;
 
-   unsigned char vga_value;
-   if (conf.mem_model == MM_ATM3 && spectrum_zxbus_port_read(port, vga_value)) return vga_value;
+   unsigned char vga_value = 0xFF;
+   if (conf.mem_model == MM_ATM3 && (port & 0xFF) >= 0x40 && (port & 0xFF) <= 0x4D)
+   {
+      const bool zxbus_handled = spectrum_zxbus_port_read(port, vga_value);
+      FILE *trace = fopen("C:\\Temp\\Project131_zxbus_io_trace.txt", "a");
+      if (trace)
+      {
+         fprintf(trace, "IN1 port=%04X model=%d handled=%d value=%02X\\r\\n",
+            port, (int)conf.mem_model, zxbus_handled ? 1 : 0, vga_value);
+         fclose(trace);
+      }
+      if (zxbus_handled) return vga_value;
+   }
    if (isa_vga_adapter_port_read(port, vga_value)) return vga_value;
 
    u8 p1 = (port & 0xFF);
@@ -1151,6 +1162,16 @@ __inline unsigned char in1(unsigned port)
 unsigned char in(unsigned port)
 {
    brk_port_val = in1(port);
+   if ((port & 0xFF) >= 0x40 && (port & 0xFF) <= 0x4D)
+   {
+      FILE *trace = fopen("C:\\Temp\\Project131_zxbus_io_trace.txt", "a");
+      if (trace)
+      {
+         fprintf(trace, "IN  port=%04X model=%d result=%02X\\r\\n",
+            port & 0xFFFF, (int)conf.mem_model, brk_port_val);
+         fclose(trace);
+      }
+   }
    return brk_port_val;
 }
 
