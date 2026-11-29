@@ -163,7 +163,7 @@ int p131_bridge_runtime_ipc_command(uint8_t op,const uint8_t *q,uint16_t n,uint8
     if (!outn)
         return 0x08;
     *outn = 0;
-    if(!g_active_runtime) return 0x04;
+    if(!g_active_runtime) return 0x08;
     if((!q && n != 0) || !out) return 0x02;
     Project131BridgeRuntime &r=*g_active_runtime;
     if(op==0x20 || op==0x21)
