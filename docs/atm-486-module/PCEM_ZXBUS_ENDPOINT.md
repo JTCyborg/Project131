@@ -78,8 +78,8 @@ next request.
   is the transferred length as `u16 LE`.
 - Both commands address physical offsets in the one 1 MiB bridge RAM, not the
   PC ISA aperture. The complete range is checked before any access; a request
-  crossing the 1 MiB boundary returns `BAD_ADDRESS` (result 0x04). Missing
-  device also returns `NO_DEVICE` (0x04). Unknown opcodes return `BAD_OPCODE` (0x01);
+  crossing the 1 MiB boundary returns `BAD_ADDRESS` (result 0x04). An absent
+  runtime returns `INTERNAL` (0x08). Unknown opcodes return `BAD_OPCODE` (0x01);
   malformed payloads return `BAD_LENGTH` (0x02).
 - BLOCK_READ/BLOCK_WRITE are accepted only in `SESSION_READY`, and only when
   both endpoints advertise both transfer capabilities (bits 2 and 3). The
