@@ -2,7 +2,6 @@
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <string.h>
 
 static const char PIPE_NAME[] = "\\\\.\\pipe\\Project131.PCem.ZXBus.v1";
 
@@ -42,7 +41,7 @@ static bool transact(HANDLE pipe, uint8_t opcode, uint8_t sequence,
         header[3] != 1 || header[5] != sequence)
         return false;
 
-    uint16_t length = static_cast<uint16_t>(header[6] | (header[7] << 8));
+    const uint16_t length = static_cast<uint16_t>(header[6] | (header[7] << 8));
     if (length > 256)
         return false;
     if (length && !transfer_exact(pipe, response, length, false))
@@ -59,9 +58,9 @@ int main() {
                            OPEN_EXISTING, 0, NULL);
         if (pipe != INVALID_HANDLE_VALUE)
             break;
-        DWORD error = GetLastError();
+        const DWORD error = GetLastError();
         if (error != ERROR_PIPE_BUSY && error != ERROR_FILE_NOT_FOUND) {
-            printf("[ERROR] Cannot open PCem IPC pipe (error %lu).\n",
+            printf("[ERROR] Cannot open PCem IPC pipe (error %lu).\\n",
                    static_cast<unsigned long>(error));
             return 1;
         }
@@ -82,21 +81,21 @@ int main() {
         return 1;
     }
     if (result != 0 || length != 6 || response[0] != 1) {
-        printf("[ERROR] PING rejected: result=%02X length=%u\n", result, length);
+        printf("[ERROR] PING rejected: result=%02X length=%u\\n", result, length);
         CloseHandle(pipe);
         return 1;
     }
-    uint32_t capabilities = static_cast<uint32_t>(response[2]) |
-                            (static_cast<uint32_t>(response[3]) << 8) |
-                            (static_cast<uint32_t>(response[4]) << 16) |
-                            (static_cast<uint32_t>(response[5]) << 24);
+    const uint32_t capabilities = static_cast<uint32_t>(response[2]) |
+        (static_cast<uint32_t>(response[3]) << 8) |
+        (static_cast<uint32_t>(response[4]) << 16) |
+        (static_cast<uint32_t>(response[5]) << 24);
     if ((capabilities & 0x0fU) != 0x0fU) {
-        printf("[ERROR] PING did not advertise all bridge commands (capabilities=%08lX).\n",
+        printf("[ERROR] PING did not advertise all bridge commands (capabilities=%08lX).\\n",
                static_cast<unsigned long>(capabilities));
         CloseHandle(pipe);
         return 1;
     }
-    printf("[OK] PING: protocol %u.%u capabilities=%08lX\n",
+    printf("[OK] PING: protocol %u.%u capabilities=%08lX\\n",
            response[0], response[1], static_cast<unsigned long>(capabilities));
 
     if (!transact(pipe, 0x02, 0x42, NULL, 0, response, &length, &result)) {
@@ -105,27 +104,26 @@ int main() {
         return 1;
     }
     if (result != 0 || length != 8) {
-        printf("[ERROR] GET_INFO rejected: result=%02X length=%u\n", result, length);
+        printf("[ERROR] GET_INFO rejected: result=%02X length=%u\\n", result, length);
         CloseHandle(pipe);
         return 1;
     }
 
-    uint32_t ram_bytes = static_cast<uint32_t>(response[2]) |
-                         (static_cast<uint32_t>(response[3]) << 8) |
-                         (static_cast<uint32_t>(response[4]) << 16) |
-                         (static_cast<uint32_t>(response[5]) << 24);
-    uint16_t machine_id = static_cast<uint16_t>(response[6] | (response[7] << 8));
-    printf("[OK] GET_INFO: cpu_type=%u cpu_model=%02X RAM=%lu bytes (%lu MiB) machine_id=%04X\n",
+    const uint32_t ram_bytes = static_cast<uint32_t>(response[2]) |
+        (static_cast<uint32_t>(response[3]) << 8) |
+        (static_cast<uint32_t>(response[4]) << 16) |
+        (static_cast<uint32_t>(response[5]) << 24);
+    const uint16_t machine_id = static_cast<uint16_t>(response[6] | (response[7] << 8));
+    printf("[OK] GET_INFO: cpu_type=%u cpu_model=%02X RAM=%lu bytes (%lu MiB) machine_id=%04X\\n",
            response[0], response[1],
            static_cast<unsigned long>(ram_bytes),
            static_cast<unsigned long>(ram_bytes / (1024U * 1024U)),
            machine_id);
 
-    // Query the live session without touching shared RAM. Bulk transfers
-    // are intentionally unavailable until both endpoints confirm a session.
+    // Query session state without modifying the shared bridge RAM.
     if (!transact(pipe, 0x32, 0x43, NULL, 0, response, &length, &result) ||
         result != 0 || length != 12) {
-        printf("[ERROR] SESSION_STATUS failed: result=%02X length=%u\n", result, length);
+        printf("[ERROR] SESSION_STATUS failed: result=%02X length=%u\\n", result, length);
         CloseHandle(pipe);
         return 1;
     }
@@ -133,42 +131,10 @@ int main() {
         (static_cast<uint32_t>(response[2]) << 8) |
         (static_cast<uint32_t>(response[3]) << 16) |
         (static_cast<uint32_t>(response[4]) << 24);
-    printf("[OK] SESSION_STATUS: state=%u generation=%lu flags=%02X\n",
+    printf("[OK] SESSION_STATUS: state=%u generation=%lu flags=%02X\\n",
            response[0], static_cast<unsigned long>(generation), response[11]);
 
     CloseHandle(pipe);
-        return 1;
-    }
-    puts("[OK] BLOCK_WRITE: 16 bytes written to bridge RAM.");
-
-    uint8_t read_request[6];
-    put_u32(read_request, scratch_offset);
-    read_request[4] = static_cast<uint8_t>(sizeof(pattern));
-    read_request[5] = 0;
-    if (!transact(pipe, 0x20, 0x44, read_request, sizeof(read_request),
-                  response, &length, &result) ||
-        result != 0 || length != sizeof(pattern) ||
-        memcmp(response, pattern, sizeof(pattern)) != 0) {
-        printf("[ERROR] BLOCK_READ verification failed: result=%02X length=%u\n", result, length);
-        CloseHandle(pipe);
-        return 1;
-    }
-    puts("[OK] BLOCK_READ: 16 bytes verified.");
-
-    uint8_t invalid_request[6];
-    put_u32(invalid_request, 0x000fffffU);
-    invalid_request[4] = 2;
-    invalid_request[5] = 0;
-    if (!transact(pipe, 0x20, 0x45, invalid_request, sizeof(invalid_request),
-                  response, &length, &result) || result != 0x03 || length != 0) {
-        printf("[ERROR] Out-of-range BLOCK_READ was not rejected: result=%02X length=%u\n",
-               result, length);
-        CloseHandle(pipe);
-        return 1;
-    }
-    puts("[OK] BLOCK_READ: out-of-range request rejected.");
-
-    CloseHandle(pipe);
-    puts("[PASS] PCem named-pipe PING, GET_INFO and session-status completed.");
+    puts("[PASS] PCem named-pipe PING, GET_INFO and SESSION_STATUS completed.");
     return 0;
 }
