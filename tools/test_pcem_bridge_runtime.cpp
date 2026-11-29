@@ -55,6 +55,26 @@ int main() {
     uint8_t session_status[256] = {};
     const uint8_t empty_request[1] = {0};
     uint16_t session_status_length = 0;
+
+    // The PC endpoint must announce itself through its own guest mailbox;
+    // runtime construction alone must not mark it present.
+    const uint8_t pc_hello[9] = {
+        0x43, 0x50, 1, 0, 0x0F, 0, 0, 0, 3
+    }; // ID=PC, protocol 1.0, capabilities 0x0F, ROLE_PEER
+    p131_bridge_runtime_write_io(runtime, 5, sizeof(pc_hello));
+    p131_bridge_runtime_write_io(runtime, 6, 0);
+    for (unsigned int i = 0; i < sizeof(pc_hello); ++i)
+        p131_bridge_runtime_write_io(runtime, 7, pc_hello[i]);
+    p131_bridge_runtime_write_io(runtime, 4, 0x40);
+    p131_bridge_runtime_write_io(runtime, 2, 0x30);
+    p131_bridge_runtime_service();
+    CHECK(p131_bridge_runtime_read_io(runtime, 3) == 0);
+    p131_bridge_runtime_write_io(runtime, 0, 0x04);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status_length == 12 && session_status[0] == 1);
+    CHECK((session_status[11] & 0x02) != 0);
+
     CHECK(p131_bridge_runtime_ipc_command(0x30, spectrum_hello,
           sizeof(spectrum_hello), session_status, &session_status_length) == 0);
     CHECK(p131_bridge_runtime_ipc_command(0x32, empty_request, 0,
