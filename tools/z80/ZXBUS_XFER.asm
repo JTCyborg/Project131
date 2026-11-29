@@ -1,9 +1,10 @@
 ; Project131 ATM710 ZXBus bidirectional transfer test
-; Assemble: sjasmplus --raw=tools/z80/ZXBUS_XFER.bin tools/z80/ZXBUS_XFER.asm
-; Normal launch: BOOT.B in ZXBUS_XFER.SCL loads ZXBUS_XF.C at 8000h and runs it.
-; Manual fallback from TR-DOS: LOAD "ZXBUS_XF" CODE 32768 : RANDOMIZE USR 32768
-        DEVICE ZXSPECTRUM48
-        ORG 32768
+; Build: tools\\sjasmplus.exe --dirbol --lst=ZXBUS_XFER.lst --sym=ZXBUS_XFER.map tools\\z80\\ZXBUS_XFER.asm
+; Project137-style TR-DOS image: BOOT.B autostarts ZXBUS_XF.C at 8000h.
+; Manual fallback from TR-DOS: LOAD \"ZXBUS_XF\" CODE 32768 : RANDOMIZE USR 32768
+        DEVICE ZXSPECTRUM128
+        EMPTYTRD \"ZXBUS_XFER.TRD\"
+        ORG $8000
 START:
         xor a
         out (254),a
@@ -139,3 +140,43 @@ MSG_READ_FAIL:
 MSG_WRITE_FAIL:
         db 13,10,"SPECTRUM BLOCK_WRITE FAIL",13,10,0
         ASSERT $ <= 65536
+ProgramEnd:
+
+; =========================================================================
+; TR-DOS BASIC loader — copied from Project137's proven SAVETRD method.
+; =========================================================================
+        ORG     $B000
+CLEAR       EQU $FD
+LOAD        EQU $EF
+CODE        EQU $AF
+REM         EQU $EA
+RANDOMIZE   EQU $F9
+USR         EQU $C0
+OUT_CMD     EQU $DF
+VAL         EQU $B0
+
+basic_loader:
+        DB      0,10
+        DW      l10_len
+l10:    DB      OUT_CMD, "239", $0E, $00, $00, $EF, $00, $00, ",", "1", $0E, $00, $00, $01, $00, $00, ":", CLEAR, "32767", $0E, $00, $00, $7F, $FF, $00, $0D
+l10_len EQU     $-l10
+
+        DB      0,20
+        DW      l20_len
+l20:    DB      RANDOMIZE, USR, "15619", $0E, $00, $00
+        DW      15619
+        DB      0, $3A, REM, $3A, "LOAD ", 34, "ZXBUS_XF", 34, " CODE 32768", $0D
+l20_len EQU     $-l20
+
+        DB      0,30
+        DW      l30_len
+l30:    DB      RANDOMIZE, USR, "32768", $0E, $00, $00
+        DW      32768
+        DB      $0D
+l30_len EQU     $-l30
+
+        DB      $80
+basic_loader_end:
+
+        SAVETRD "ZXBUS_XFER.TRD","boot.B",basic_loader,basic_loader_end-basic_loader,10
+        SAVETRD "ZXBUS_XFER.TRD","ZXBUS_XF.C",$8000,ProgramEnd-$8000
