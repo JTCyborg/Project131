@@ -177,6 +177,8 @@ if (-not $adapterModelApplied) {
 if (-not $ipcInclude) {
     $emuText = $emuText.Replace('#include "sdl2-host.h"', '#include "sdl2-host.h"' + "`r`n#include `"project131_ipc.h`"")
     $infoCode = @'
+extern int mem_size;
+
 static int p131_get_machine_info(uint8_t *response, uint16_t *response_length) {
         uint32_t ram_bytes;
         uint16_t machine_id;
