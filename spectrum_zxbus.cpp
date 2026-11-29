@@ -1,6 +1,7 @@
 #include "std.h"
 #include "i486/spectrum_zxbus.h"
 #include "i486/zxbus.h"
+#include "i486/zxbus.cpp"
 
 namespace {
 static const char PIPE_NAME[] = "\\\\.\\pipe\\Project131.PCem.ZXBus.v1";
@@ -13,11 +14,15 @@ static const unsigned int REG_ID2 = 0x0C;
 static const unsigned int REG_VERSION = 0x0D;
 static const unsigned int IPC_MAX_PAYLOAD = 256;
 
+class SpectrumZxBus;
+static SpectrumZxBus *g_device = NULL;
+
 class SpectrumZxBus {
 public:
     SpectrumZxBus()
         : pipe_(INVALID_HANDLE_VALUE), sequence_(0x60), bank_(0),
           hello_sent_(false), confirmed_generation_(0), session_ready_(false) {
+        g_device = this;
         atexit(spectrum_zxbus_shutdown);
     }
 
@@ -271,8 +276,5 @@ bool spectrum_zxbus_port_write(unsigned port, unsigned char value) {
     return device().write(port, value);
 }
 void spectrum_zxbus_shutdown() {
-    // The function is registered with atexit after the singleton is created.
-    // Avoid creating it during process teardown if it was never used.
-    static bool created = false;
-    (void)created;
+    if (g_device) g_device->shutdown();
 }
