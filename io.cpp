@@ -769,7 +769,7 @@ __inline unsigned char in1(unsigned port)
       FILE *trace = fopen("C:\\Temp\\Project131_zxbus_io_trace.txt", "a");
       if (trace)
       {
-         fprintf(trace, "IN1 port=%04X model=%d handled=%d value=%02X\\r\\n",
+         fprintf(trace, "IN1 port=%04X model=%d handled=%d value=%02X\r\n",
             port, (int)conf.mem_model, zxbus_handled ? 1 : 0, vga_value);
          fclose(trace);
       }
@@ -1167,7 +1167,7 @@ unsigned char in(unsigned port)
       FILE *trace = fopen("C:\\Temp\\Project131_zxbus_io_trace.txt", "a");
       if (trace)
       {
-         fprintf(trace, "IN  port=%04X model=%d result=%02X\\r\\n",
+         fprintf(trace, "IN  port=%04X model=%d result=%02X\r\n",
             port & 0xFFFF, (int)conf.mem_model, brk_port_val);
          fclose(trace);
       }
