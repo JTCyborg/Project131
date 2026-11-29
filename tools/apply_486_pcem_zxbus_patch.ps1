@@ -235,7 +235,6 @@ static int p131_bridge_command(uint8_t opcode, const uint8_t *request,
     $emuText = $emuText.Replace('int mainthread(void *param) {', $bridgeCallback + 'int mainthread(void *param) {')
     $emuText = $emuText.Replace('p131_ipc_start(p131_get_machine_info)', 'p131_ipc_start(p131_get_machine_info, p131_bridge_command)')
 }
-}
 
 [System.IO.File]::WriteAllText($deviceCmake, $cmakeText, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText($modelSource, $modelText, [System.Text.UTF8Encoding]::new($false))
