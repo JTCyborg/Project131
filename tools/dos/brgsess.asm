@@ -136,8 +136,6 @@ start:
     jc bad_response
     cmp byte [session_state], 3
     jne not_ready_session
-    test byte [session_flags], 0Ch
-    cmp al, al
     ; The state machine returns READY only after both endpoint confirmations.
 
 .show_status:
