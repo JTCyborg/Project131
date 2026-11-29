@@ -156,7 +156,7 @@ static DWORD WINAPI pipe_worker(void *) {
         HANDLE pipe = CreateNamedPipeA(
             PIPE_NAME, PIPE_ACCESS_DUPLEX,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-            1, 9 + MAX_PAYLOAD, 9 + MAX_PAYLOAD, 0, NULL);
+            1, 8 + MAX_PAYLOAD, 8 + MAX_PAYLOAD, 0, NULL);
         if (pipe == INVALID_HANDLE_VALUE) {
             Sleep(250);
             continue;
@@ -284,7 +284,7 @@ void p131_ipc_stop(void) {
     if (g_worker)
         CancelSynchronousIo(g_worker);
     if (g_worker)
-        WaitForSingleObject(g_worker, 5000);
+        WaitForSingleObject(g_worker, INFINITE);
     if (g_worker)
         CloseHandle(g_worker);
     g_worker = NULL;
