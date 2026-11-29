@@ -17,6 +17,11 @@ void p131_bridge_runtime_write_memory8(void *runtime, uint32_t address, uint8_t 
 void p131_bridge_runtime_write_memory16(void *runtime, uint32_t address, uint16_t value);
 void p131_bridge_runtime_write_memory32(void *runtime, uint32_t address, uint32_t value);
 
+// IPC physical bridge-RAM access; called only by PCem's emulation thread.
+int p131_bridge_runtime_ipc_command(uint8_t opcode, const uint8_t *request,
+                                    uint16_t request_length, uint8_t *response,
+                                    uint16_t *response_length);
+
 #ifdef __cplusplus
 }
 #endif
