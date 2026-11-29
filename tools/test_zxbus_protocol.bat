@@ -74,6 +74,7 @@ echo [PCem] Building C ABI bridge runtime tests...
     -I"%ROOT%\tools\pcem-patches" ^
     "%ROOT%\tools\test_pcem_bridge_runtime.cpp" ^
     "%ROOT%\tools\pcem-patches\project131_bridge_runtime.cpp" ^
+    "%ROOT%\i486\bridge_session.cpp" ^
     "%ROOT%\i486\isa_bridge_device.cpp" ^
     "%ROOT%\i486\bridge_memory.cpp" ^
     "%ROOT%\i486\zxbus.cpp" ^
