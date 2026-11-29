@@ -106,6 +106,12 @@ mk.dep: $(SRCS)
 std.obj: std.cpp
     $(CXX) $(CXXFLAGS) -Yc"std.h" std.cpp
 
+# Explicit rules: MSVC writes these path-qualified sources to root-level .obj files.
+i486.obj: i486/i486.cpp std.h
+    $(CXX) $(CXXFLAGS) -Yu"std.h" i486/i486.cpp
+
+pc_platform.obj: i486/pc_platform.cpp std.h
+    $(CXX) $(CXXFLAGS) -Yu"std.h" i486/pc_platform.cpp
 
 .cpp.obj::
     $(CXX) $(CXXFLAGS) -Yu"std.h" $<
