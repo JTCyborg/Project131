@@ -19,10 +19,17 @@ inside Project131.
 
 ## Stage 2: ZXBus interconnect
 
-Only after a successful BIOS POST, implement the Spectrum-side and PC-side
-controller endpoints, a documented register map, memory windows, command and
-status exchange, interrupt lines, reset control, and block transfers. Do not
-share the machines' private RAM or conflate their video devices.
+The logical bridge RAM, symmetric session negotiation, PCem ISA endpoint and
+ATM3 Spectrum-side Z80 I/O adapter are implemented. The ATM3 emulator reserves
+ports 0x40–0x4D for the Spectrum controller; its host adapter connects to the
+PCem named-pipe runtime, publishes HELLO, confirms the negotiated role and
+routes BLOCK_READ/BLOCK_WRITE through the shared bridge RAM. The BASIC transfer
+diagnostic is `tools/z80/ZXBUS_XFER.bas`.
+
+Still pending: build/runtime validation of this new ATM3 integration, buffer
+descriptor ownership and fair arbitration, interrupt delivery, and the
+physical ZXBus connector/pin-level adapter. Do not share the machines' private
+RAM or conflate their video devices.
 
 ## Validation boundary
 

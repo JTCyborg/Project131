@@ -123,7 +123,7 @@ Bring-up order:
    session is negotiating. Run `BRGSESS` again to verify SESSION_READY.
 5. In DOS, run `BRGXFER.COM` and leave it waiting after it writes the
    PC-to-Spectrum pattern.
-6. In Spectrum BASIC, load/run `tools/z80/ZXBUS_XFER.bas`. It must report
+6. In Spectrum BASIC, enter the listing from `tools/z80/ZXBUS_XFER.bas` and run it. It must report
    both Spectrum BLOCK_READ and BLOCK_WRITE PASS.
 7. Return to DOS and press a key in `BRGXFER.COM`; it must report the
    reverse-direction pattern PASS.

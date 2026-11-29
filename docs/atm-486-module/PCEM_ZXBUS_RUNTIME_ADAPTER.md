@@ -42,15 +42,15 @@ I/O and memory callbacks reach this runtime.
 
 ## Current boundary
 
-The PCem runtime is connected to a logical Spectrum-side endpoint through the
-named-pipe command path. Both the PC ISA mailbox and Spectrum IPC path publish
-HELLO, confirm the negotiated role/generation, query session status, and issue
-BLOCK_READ/BLOCK_WRITE only after SESSION_READY. Both paths access the same
-1 MiB store, and the expanded host integration test covers transfers in both
-directions plus endpoint disconnect/reconnect.
+The PCem runtime accepts the ATM3 emulator as its Spectrum-side named-pipe
+client. The ATM3 adapter exposes mailbox registers at Z80 ports 0x40–0x4D,
+publishes Spectrum HELLO, confirms the negotiated role/generation, and routes
+BLOCK_READ/BLOCK_WRITE only after SESSION_READY. The PC ISA mailbox and the
+Spectrum Z80 port adapter access the same 1 MiB store. The host integration
+tests cover bidirectional transfers plus endpoint disconnect/reconnect; the
+new BASIC diagnostic checks the live ATM3-to-PCem path.
 
-The store is still local to the PCem process. No separate Spectrum process,
-real Z80/ZXBus cycles, or physical Spectrum memory window is connected yet.
-Transfer-pool descriptor ownership and fair arbitration are also still
-outstanding. No physical ZXBus pin, port or address assignment is implied by
-the PCem defaults.
+The named pipe remains the software transport between two emulator processes;
+this does not yet model physical ZXBus electrical cycles or a physical
+Spectrum memory aperture. Transfer-pool descriptor ownership and fair
+arbitration remain outstanding.

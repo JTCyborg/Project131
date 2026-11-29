@@ -1,6 +1,6 @@
 # ZXBus protocol contract for the 486 expansion
 
-Status: logical protocol draft, version 1. This document defines the software contract between the Spectrum-side driver and the 486-module controller. It does **not** assign physical ZXBus pin numbers, Z80 I/O ports, memory addresses, or electrical timing. Those must be taken from the actual ZXBus hardware specification before a physical adapter is implemented.
+Status: logical protocol version 1. This document defines the software contract between the Spectrum-side driver and the 486-module controller. The ATM3 emulator's logical Z80 I/O map is specified in the Spectrum-side adapter section below. Physical ZXBus connector pins, external bus decode and electrical timing remain separate hardware work.
 
 ## Ownership and isolation
 
@@ -103,7 +103,7 @@ Unknown opcodes complete with BAD_OPCODE. A non-empty PING/GET_INFO request comp
 5. Add the 486-side ISA device in PCem and expose the PC window.
 6. Verify PING/GET_INFO and reset/IRQ behaviour before enabling diagnostic memory or I/O commands.
 
-No physical port numbers, memory decode values or pin assignments may be guessed in code.
+No physical connector pin numbers, external memory decode values or electrical timings may be guessed in code. The emulator's logical Z80 port map is specified explicitly below.
 
 ## ATM Spectrum-side controller adapter
 
