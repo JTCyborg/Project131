@@ -87,8 +87,12 @@ version-checked source adapter compiled into the PCem executable; see
 This keeps the upstream submodule revision pinned and avoids claiming that a
 public plugin can register ISA handlers.
 
-The process boundary to the standalone PCem instance is specified in
-[PCEM_ZXBUS_ENDPOINT.md](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md).
+The PCem process now starts a bounded Windows named-pipe endpoint at
+`\\.\pipe\Project131.PCem.ZXBus.v1`. Its worker only performs pipe I/O;
+PING and GET_INFO are dispatched on the PCem emulation thread. The standalone
+test client is built with `tools/build_pcem_ipc_client.bat` and run as
+`build/PCEM_IPC_TEST.exe`. Runtime build and client verification are pending.
+See [PCEM_ZXBUS_ENDPOINT.md](../docs/atm-486-module/PCEM_ZXBUS_ENDPOINT.md).
 
 The mailbox state machine is in i486/zxbus.h and i486/zxbus.cpp. The safe
 identification command processor is in i486/zxbus_commands.h and
