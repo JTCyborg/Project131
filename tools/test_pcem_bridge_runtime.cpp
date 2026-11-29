@@ -39,35 +39,13 @@ int main() {
     // A multi-byte access crossing the 64 KiB aperture is rejected atomically.
     CHECK(p131_bridge_runtime_read_memory16(runtime, 0xDFFFF) == 0xFFFFU);
 
-    // Named-pipe block transfer API operates on physical bridge offsets.
-    uint8_t block_write[10] = {
-        0x00, 0x10, 0x00, 0x00, // offset 0x1000
-        0x04, 0x00,             // length 4
-        0xDE, 0xAD, 0xBE, 0xEF
-    };
+    // Bulk transfers are unavailable until both endpoints confirm the session.
     uint8_t block_response[256] = {};
-    uint16_t block_response_length = 0;
-    CHECK(p131_bridge_runtime_ipc_command(0x21, block_write, sizeof(block_write),
-                                          block_response, &block_response_length) == 0);
-    CHECK(block_response_length == 2);
-    CHECK(block_response[0] == 4 && block_response[1] == 0);
-
+    uint16_t block_response_length = 99;
     const uint8_t block_read[6] = {0x00, 0x10, 0x00, 0x00, 0x04, 0x00};
-    block_response_length = 0;
     CHECK(p131_bridge_runtime_ipc_command(0x20, block_read, sizeof(block_read),
-                                          block_response, &block_response_length) == 0);
-    CHECK(block_response_length == 4);
-    CHECK(block_response[0] == 0xDE && block_response[1] == 0xAD &&
-          block_response[2] == 0xBE && block_response[3] == 0xEF);
-    CHECK(p131_bridge_runtime_read_memory32(runtime, 0xD1000) == 0xEFBEADDEU);
-
-    const uint8_t invalid_read[6] = {0xFF, 0xFF, 0x0F, 0x00, 0x02, 0x00};
-    block_response_length = 99;
-    CHECK(p131_bridge_runtime_ipc_command(0x20, invalid_read, sizeof(invalid_read),
-                                          block_response, &block_response_length) == 0x03);
+                                          block_response, &block_response_length) == 0x06);
     CHECK(block_response_length == 0);
-    CHECK(p131_bridge_runtime_ipc_command(0x20, block_read, 5,
-                                          block_response, &block_response_length) == 0x02);
 
     // Symmetric session: Spectrum HELLO + its confirmation is not enough;
     // PC must independently confirm the negotiated role through ISA mailbox.
@@ -113,6 +91,68 @@ int main() {
     CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
           session_status, &session_status_length) == 0);
     CHECK(session_status[0] == 3); // SESSION_READY only after both confirmations
+
+    // Spectrum writes; the PC endpoint reads the same physical bridge bytes
+    // through its guest-visible mailbox command path.
+    const uint8_t spectrum_write[10] = {
+        0x00, 0x30, 0x00, 0x00, 0x04, 0x00,
+        0xDE, 0xAD, 0xBE, 0xEF
+    };
+    block_response_length = 0;
+    CHECK(p131_bridge_runtime_ipc_command(0x21, spectrum_write,
+          sizeof(spectrum_write), block_response, &block_response_length) == 0);
+    CHECK(block_response_length == 2 && block_response[0] == 4 &&
+          block_response[1] == 0);
+
+    // PC endpoint issues BLOCK_READ (0x20) via ISA mailbox.
+    p131_bridge_runtime_write_io(runtime, 5, 6);
+    p131_bridge_runtime_write_io(runtime, 6, 0);
+    const uint8_t pc_read_request[6] = {0x00,0x30,0x00,0x00,0x04,0x00};
+    for (unsigned int i = 0; i < sizeof(pc_read_request); ++i)
+        p131_bridge_runtime_write_io(runtime, 7, pc_read_request[i]);
+    p131_bridge_runtime_write_io(runtime, 4, 0x51);
+    p131_bridge_runtime_write_io(runtime, 2, 0x20);
+    p131_bridge_runtime_service();
+    CHECK(p131_bridge_runtime_read_io(runtime, 3) == 0);
+    CHECK(p131_bridge_runtime_read_io(runtime, 5) == 4);
+    CHECK(p131_bridge_runtime_read_io(runtime, 7) == 0xDE);
+    CHECK(p131_bridge_runtime_read_io(runtime, 7) == 0xAD);
+    CHECK(p131_bridge_runtime_read_io(runtime, 7) == 0xBE);
+    CHECK(p131_bridge_runtime_read_io(runtime, 7) == 0xEF);
+    p131_bridge_runtime_write_io(runtime, 0, 0x04);
+
+    // PC endpoint writes a different range; Spectrum reads it over IPC.
+    const uint8_t pc_write_request[10] = {
+        0x00,0x40,0x00,0x00,0x04,0x00,0x11,0x22,0x33,0x44
+    };
+    p131_bridge_runtime_write_io(runtime, 5, sizeof(pc_write_request));
+    p131_bridge_runtime_write_io(runtime, 6, 0);
+    for (unsigned int i = 0; i < sizeof(pc_write_request); ++i)
+        p131_bridge_runtime_write_io(runtime, 7, pc_write_request[i]);
+    p131_bridge_runtime_write_io(runtime, 4, 0x52);
+    p131_bridge_runtime_write_io(runtime, 2, 0x21);
+    p131_bridge_runtime_service();
+    CHECK(p131_bridge_runtime_read_io(runtime, 3) == 0);
+    CHECK(p131_bridge_runtime_read_io(runtime, 5) == 2);
+    CHECK(p131_bridge_runtime_read_io(runtime, 7) == 4);
+    CHECK(p131_bridge_runtime_read_io(runtime, 7) == 0);
+    p131_bridge_runtime_write_io(runtime, 0, 0x04);
+
+    const uint8_t spectrum_read[6] = {0x00,0x40,0x00,0x00,0x04,0x00};
+    block_response_length = 0;
+    CHECK(p131_bridge_runtime_ipc_command(0x20, spectrum_read,
+          sizeof(spectrum_read), block_response, &block_response_length) == 0);
+    CHECK(block_response_length == 4 && block_response[0] == 0x11 &&
+          block_response[1] == 0x22 && block_response[2] == 0x33 &&
+          block_response[3] == 0x44);
+
+    const uint8_t invalid_read[6] = {0xFF, 0xFF, 0x0F, 0x00, 0x02, 0x00};
+    block_response_length = 99;
+    CHECK(p131_bridge_runtime_ipc_command(0x20, invalid_read, sizeof(invalid_read),
+                                          block_response, &block_response_length) == 0x04);
+    CHECK(block_response_length == 0);
+    CHECK(p131_bridge_runtime_ipc_command(0x20, spectrum_read, 5,
+                                          block_response, &block_response_length) == 0x02);
 
     // Explicit Spectrum disconnect invalidates the negotiated generation.
     CHECK(p131_bridge_runtime_ipc_command(0x33, empty_request, 0,
