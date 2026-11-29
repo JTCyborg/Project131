@@ -9,8 +9,6 @@ using i486::bridge::IsaBridgeDevice;
 using i486::bridge::ISA_BRIDGE_DEFAULT_APERTURE_SIZE;
 using i486::bridge::BRIDGE_RAM_SIZE;
 
-static Project131BridgeRuntime *g_active_runtime = 0;
-
 struct Project131BridgeRuntime {
     BridgeMemory memory;
     IsaBridgeDevice isa;
@@ -18,6 +16,8 @@ struct Project131BridgeRuntime {
     explicit Project131BridgeRuntime(uint32_t memory_base)
         : memory(), isa(memory, memory_base, ISA_BRIDGE_DEFAULT_APERTURE_SIZE, 0) {}
 };
+
+static Project131BridgeRuntime *g_active_runtime = 0;
 
 extern "C" {
 
