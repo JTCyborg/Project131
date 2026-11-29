@@ -40,11 +40,17 @@ A successful PCem build proves that the adapter and portable C++ sources link
 into the pinned emulator. Running `BRGTEST.COM` in DOS verifies that guest
 I/O and memory callbacks reach this runtime.
 
-## Remaining boundary
+## Current boundary
 
-This does **not** yet connect the PCem runtime to a Spectrum/ATM endpoint.
-The Spectrum window is not mapped to real Z80/ZXBus cycles, and the 1 MiB
-store still exists only inside the PCem process. The local named-pipe endpoint,
-cross-process request queue, session negotiation against a live Spectrum
-endpoint and physical ZXBus adapter remain subsequent stages. No physical
-ZXBus pin, port or address assignment is implied by the PCem defaults.
+The PCem runtime is connected to a logical Spectrum-side endpoint through the
+named-pipe command path. Both the PC ISA mailbox and Spectrum IPC path publish
+HELLO, confirm the negotiated role/generation, query session status, and issue
+BLOCK_READ/BLOCK_WRITE only after SESSION_READY. Both paths access the same
+1 MiB store, and the expanded host integration test covers transfers in both
+directions plus endpoint disconnect/reconnect.
+
+The store is still local to the PCem process. No separate Spectrum process,
+real Z80/ZXBus cycles, or physical Spectrum memory window is connected yet.
+Transfer-pool descriptor ownership and fair arbitration are also still
+outstanding. No physical ZXBus pin, port or address assignment is implied by
+the PCem defaults.
