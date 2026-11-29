@@ -122,7 +122,7 @@ int main() {
                          (static_cast<uint32_t>(response[4]) << 16) |
                          (static_cast<uint32_t>(response[5]) << 24);
     uint16_t machine_id = static_cast<uint16_t>(response[6] | (response[7] << 8));
-    printf("[OK] GET_INFO: cpu_family=%u cpu_model=%02X RAM=%lu bytes (%lu MiB) machine_id=%04X\n",
+    printf("[OK] GET_INFO: cpu_type=%u cpu_model=%02X RAM=%lu bytes (%lu MiB) machine_id=%04X\n",
            response[0], response[1],
            static_cast<unsigned long>(ram_bytes),
            static_cast<unsigned long>(ram_bytes / (1024U * 1024U)),
