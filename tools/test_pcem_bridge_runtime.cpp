@@ -169,7 +169,7 @@ int main() {
     const uint8_t invalid_read[6] = {0xFF, 0xFF, 0x0F, 0x00, 0x02, 0x00};
     block_response_length = 99;
     CHECK(p131_bridge_runtime_ipc_command(0x20, invalid_read, sizeof(invalid_read),
-                                          block_response, &block_response_length) == 0x08);
+                                          block_response, &block_response_length) == 0x04);
     CHECK(block_response_length == 0);
     CHECK(p131_bridge_runtime_ipc_command(0x20, spectrum_read, 5,
                                           block_response, &block_response_length) == 0x02);
@@ -281,7 +281,7 @@ int main() {
     p131_bridge_runtime_destroy(runtime);
     block_response_length = 0;
     CHECK(p131_bridge_runtime_ipc_command(0x20, block_read, sizeof(block_read),
-                                          block_response, &block_response_length) == 0x04);
+                                          block_response, &block_response_length) == 0x08);
 
     if (failures) {
         printf("PCem bridge runtime tests: %d failure(s)\n", failures);
