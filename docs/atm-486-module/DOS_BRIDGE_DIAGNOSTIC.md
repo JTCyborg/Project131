@@ -30,3 +30,25 @@ A successful run prints PASS. A mismatch exits with DOS errorlevel 1. The utilit
 ## Scope
 
 This verifies only PCem's local ISA I/O and memory aperture. It does not prove sharing with Spectrum, exercise physical ZXBus signals, or replace the future resident DOS driver. The adapter has no bus-conflict detector; choose non-conflicting I/O and memory ranges in PCem configuration.
+
+
+## Session handshake diagnostic
+
+`BRGSESS.COM` is a separate, non-destructive session diagnostic. Build it
+from the repository root with `tools\\dos\\build_brgsess.bat`. Run it in the
+DOS guest after the PCem ISA bridge is enabled:
+
+```text
+BRGSESS
+```
+
+It releases the mailbox from reset, publishes the PC endpoint HELLO
+(`0x30`) through the guest ISA mailbox, then reads SESSION_STATUS
+(`0x32`) through the same mailbox. It verifies that the PC-present flag is
+set and prints the current session state. It does not write bridge RAM and
+does not send ROLE_CONFIRM; confirmation must wait until the peer endpoint
+has published HELLO and the role assignment is known.
+
+Expected with no Spectrum endpoint attached: session state 1
+(`WAIT_PEER`), with the PC-present flag set. This validates the PC guest
+mailbox-to-runtime path, not a complete two-endpoint handshake.
