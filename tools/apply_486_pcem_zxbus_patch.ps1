@@ -69,7 +69,7 @@ if (-not $adapterModelApplied -and ([regex]::Matches($modelText, [regex]::Escape
 if (-not $uiXrcApplied -and -not $xrcText.Contains($xrcAnchor)) { throw "PCem Port Devices XRC anchor changed; refusing to patch." }
 if (-not $uiCodeApplied -and -not $uiText.Contains($uiAnchor)) { throw "PCem Port Devices event anchor changed; refusing to patch." }
 
-$ipcInclude = $emuText.Contains('#include "project131_ipc.h"')
+$ipcInclude = $emuText.Contains('#include "../devices/project131_ipc.h"')
 $ipcInfo = $emuText.Contains("static int p131_get_machine_info(")
 $ipcService = $emuText.Contains("p131_ipc_service();")
 $ipcStart = $emuText.Contains("p131_ipc_start(p131_get_machine_info);")
@@ -175,7 +175,7 @@ if (-not $adapterModelApplied) {
 }
 
 if (-not $ipcInclude) {
-    $emuText = $emuText.Replace('#include "sdl2-host.h"', '#include "sdl2-host.h"' + "`r`n#include `"project131_ipc.h`"")
+    $emuText = $emuText.Replace('#include "sdl2-host.h"', '#include "sdl2-host.h"' + "`r`n#include `"../devices/project131_ipc.h`"")
     $infoCode = @'
 extern int mem_size;
 
