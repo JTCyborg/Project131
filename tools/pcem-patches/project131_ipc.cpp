@@ -9,7 +9,6 @@
 namespace {
 static const char PIPE_NAME[] = "\\\\.\\pipe\\Project131.PCem.ZXBus.v1";
 static const unsigned int MAX_PAYLOAD = 256;
-static const unsigned int QUEUE_CAPACITY = 1;
 
 enum {
     CMD_PING = 0x01,
@@ -110,7 +109,7 @@ static bool submit_and_wait(HANDLE pipe, Request *request) {
 
     CloseHandle(request->completed);
     request->completed = NULL;
-    return completed || InterlockedCompareExchange(&request->state, 0, 0) == 2;
+    return InterlockedCompareExchange(&request->state, 0, 0) == 2;
 }
 
 static void process_connection(HANDLE pipe) {
@@ -137,14 +136,14 @@ static void process_connection(HANDLE pipe) {
         if (!submit_and_wait(pipe, &request))
             return;
 
-        uint8_t response_header[9] = {
+        uint8_t response_header[8] = {
             'Z', 'B', 'R', 1, request.result, request.sequence,
             static_cast<uint8_t>(request.response_length & 0xff),
-            static_cast<uint8_t>(request.response_length >> 8), 0
+            static_cast<uint8_t>(request.response_length >> 8)
         };
         if (request.response_length > MAX_PAYLOAD)
             return;
-        if (!write_exact(pipe, response_header, 8))
+        if (!write_exact(pipe, response_header, sizeof(response_header)))
             return;
         if (request.response_length && !write_exact(pipe, request.response, request.response_length))
             return;
@@ -275,6 +274,14 @@ void p131_ipc_stop(void) {
     if (!g_initialized)
         return;
     InterlockedExchange(&g_stopping, 1);
+    EnterCriticalSection(&g_queue_lock);
+    if (g_pending) {
+        Request *queued = g_pending;
+        g_pending = NULL;
+        InterlockedExchange(&queued->state, 3);
+        SetEvent(queued->completed);
+    }
+    LeaveCriticalSection(&g_queue_lock);
     if (g_worker)
         CancelSynchronousIo(g_worker);
     if (g_worker)
