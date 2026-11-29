@@ -72,3 +72,33 @@ The `--simulate-spectrum` option is strictly a software-runtime test. It
 does not emulate Z80 I/O cycles, Spectrum memory mapping, Trident hardware, or
 physical ZXBus signals. A successful result validates the two logical runtime
 paths (host IPC and guest ISA mailbox) only.
+
+## Live bidirectional transfer diagnostic
+
+`BRGXFER.COM` checks the PCem ISA memory aperture against the Spectrum-side
+named-pipe IPC transfer commands without overwriting the whole 1 MiB store.
+
+Build it from the repository root:
+
+```bat
+tools\dos\build_brgxfer.bat
+```
+
+With the two-endpoint session already in `SESSION_READY`:
+
+1. Run `BRGXFER.COM` in the DOS guest. It selects PC bank 0, writes 16
+   deterministic bytes at aperture offset `0x5000`, then waits for a key.
+2. On Windows run `build\PCEM_IPC_TEST.exe --transfer-test`.
+   The client uses Spectrum IPC `BLOCK_READ` to verify the PC-written pattern,
+   then `BLOCK_WRITE`s a second 16-byte pattern at bridge offset `0x6000`.
+3. Return to DOS and press a key. `BRGXFER.COM` verifies the second pattern
+   through the PC ISA aperture and prints PASS.
+
+The host client must print that it read the DOS pattern and wrote the reverse
+pattern. DOS must then print `bidirectional live bridge-aperture transfer PASS`.
+If either side fails, preserve both outputs.
+
+This validates live PCem memory-aperture access against the Spectrum IPC path
+for the same in-process 1 MiB bridge store. It is not a test of a separate
+Spectrum process, Z80 bus cycles, or physical ZXBus wiring. The 16-byte test
+ranges at offsets `0x5000` and `0x6000` are overwritten.
