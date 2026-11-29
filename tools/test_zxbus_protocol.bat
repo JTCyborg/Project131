@@ -67,5 +67,22 @@ echo [ISA] Running PC ISA bridge device model tests...
 "%ROOT%\build\isa_bridge_device_test.exe"
 if errorlevel 1 exit /b 1
 
-echo [OK] ZXBus mailbox, bridge memory, session and ISA device tests passed.
+
+echo [PCem] Building C ABI bridge runtime tests...
+"%CXX%" -std=c++11 -Wall -Wextra -Werror ^
+    -I"%ROOT%\i486" ^
+    -I"%ROOT%\tools\pcem-patches" ^
+    "%ROOT%\tools\test_pcem_bridge_runtime.cpp" ^
+    "%ROOT%\tools\pcem-patches\project131_bridge_runtime.cpp" ^
+    "%ROOT%\i486\isa_bridge_device.cpp" ^
+    "%ROOT%\i486\bridge_memory.cpp" ^
+    "%ROOT%\i486\zxbus.cpp" ^
+    -o "%ROOT%\build\pcem_bridge_runtime_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [PCem] Running C ABI bridge runtime tests...
+"%ROOT%\build\pcem_bridge_runtime_test.exe"
+if errorlevel 1 exit /b 1
+
+echo [OK] ZXBus mailbox, bridge memory, session, ISA device and PCem runtime tests passed.
 exit /b 0
