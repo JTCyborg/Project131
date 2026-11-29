@@ -1,5 +1,5 @@
 .SUFFIXES : .dep .cpp
-
+ 
 !ifdef X64
 OUT_DIR=x64
 LIBPATH=lib64
@@ -60,6 +60,9 @@ CFLAGS_RELEASE=-DNDEBUG -MT $(CL_FLAGS_RELEASE) $(ICL_FLAGS_RELEASE)
 !endif
 
 CXXFLAGS=$(CFLAGS_COMMON) $(CFLAGS_DEBUG) $(CFLAGS_RELEASE) -Zc:forScope,wchar_t
+!ifdef USE_CL
+CXXFLAGS=$(CXXFLAGS) /std:c++17
+!endif
 CFLAGS=$(CFLAGS_COMMON) $(CFLAGS_DEBUG) $(CFLAGS_RELEASE) -Zc:wchar_t
 
 LFLAGS=$(LFLAGS) -debug -fixed:no -release -libpath:$(LIBPATH)
@@ -99,7 +102,6 @@ mk.dep: $(SRCS)
 
 std.obj: std.cpp
     $(CXX) $(CXXFLAGS) -Yc"std.h" std.cpp
-
 
 
 .cpp.obj::
