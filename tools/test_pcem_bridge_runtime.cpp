@@ -174,19 +174,110 @@ int main() {
     CHECK(p131_bridge_runtime_ipc_command(0x20, spectrum_read, 5,
                                           block_response, &block_response_length) == 0x02);
 
-    // Explicit Spectrum disconnect invalidates the negotiated generation.
+    // Spectrum disconnect invalidates the generation and blocks transfers.
     CHECK(p131_bridge_runtime_ipc_command(0x33, empty_request, 0,
           session_status, &session_status_length) == 0);
     CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
           session_status, &session_status_length) == 0);
     CHECK(session_status[0] == 1); // WAIT_PEER
+    const uint32_t stale_generation = generation;
+    uint8_t stale_confirm[5] = {
+        (uint8_t)stale_generation, (uint8_t)(stale_generation >> 8),
+        (uint8_t)(stale_generation >> 16), (uint8_t)(stale_generation >> 24), 3
+    };
+    CHECK(p131_bridge_runtime_ipc_command(0x31, stale_confirm,
+          sizeof(stale_confirm), session_status, &session_status_length) == 0x0A);
+    CHECK(p131_bridge_runtime_ipc_command(0x20, spectrum_read,
+          sizeof(spectrum_read), block_response, &block_response_length) == 0x06);
 
+    // Spectrum reconnects with a new HELLO; both endpoints must confirm again.
+    CHECK(p131_bridge_runtime_ipc_command(0x30, spectrum_hello,
+          sizeof(spectrum_hello), session_status, &session_status_length) == 0);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 2);
+    uint32_t reconnect_generation = (uint32_t)session_status[1] |
+        ((uint32_t)session_status[2] << 8) |
+        ((uint32_t)session_status[3] << 16) |
+        ((uint32_t)session_status[4] << 24);
+    p131_bridge_runtime_write_io(runtime, 5, 5);
+    p131_bridge_runtime_write_io(runtime, 6, 0);
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)reconnect_generation);
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(reconnect_generation >> 8));
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(reconnect_generation >> 16));
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(reconnect_generation >> 24));
+    p131_bridge_runtime_write_io(runtime, 7, 3);
+    p131_bridge_runtime_write_io(runtime, 4, 0x61);
+    p131_bridge_runtime_write_io(runtime, 2, 0x31);
+    p131_bridge_runtime_service();
+    CHECK(p131_bridge_runtime_read_io(runtime, 3) == 0);
+    p131_bridge_runtime_write_io(runtime, 0, 0x04);
+    uint8_t reconnect_confirm[5] = {
+        (uint8_t)reconnect_generation, (uint8_t)(reconnect_generation >> 8),
+        (uint8_t)(reconnect_generation >> 16), (uint8_t)(reconnect_generation >> 24), 3
+    };
+    CHECK(p131_bridge_runtime_ipc_command(0x31, reconnect_confirm,
+          sizeof(reconnect_confirm), session_status, &session_status_length) == 0);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 3);
+
+    // Resetting the PC mailbox disconnects only PC and invalidates the session.
     p131_bridge_runtime_write_io(runtime, 0, 0x01);
     CHECK((p131_bridge_runtime_read_io(runtime, 1) & 0x01) == 0);
-    p131_bridge_runtime_service(); // mailbox reset disconnects the PC endpoint
+    p131_bridge_runtime_service();
     CHECK(p131_bridge_runtime_ipc_command(0x32, empty_request, 0,
           session_status, &session_status_length) == 0);
-    CHECK(session_status[0] == 0); // both endpoints detached
+    CHECK(session_status[0] == 1); // Spectrum remains present
+
+    // PC guest software can initialize again after releasing mailbox reset.
+    p131_bridge_runtime_write_io(runtime, 0, 0x02);
+    p131_bridge_runtime_write_io(runtime, 5, sizeof(pc_hello));
+    p131_bridge_runtime_write_io(runtime, 6, 0);
+    for (unsigned int i = 0; i < sizeof(pc_hello); ++i)
+        p131_bridge_runtime_write_io(runtime, 7, pc_hello[i]);
+    p131_bridge_runtime_write_io(runtime, 4, 0x62);
+    p131_bridge_runtime_write_io(runtime, 2, 0x30);
+    p131_bridge_runtime_service();
+    CHECK(p131_bridge_runtime_read_io(runtime, 3) == 0);
+    p131_bridge_runtime_write_io(runtime, 0, 0x04);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 2);
+    reconnect_generation = (uint32_t)session_status[1] |
+        ((uint32_t)session_status[2] << 8) |
+        ((uint32_t)session_status[3] << 16) |
+        ((uint32_t)session_status[4] << 24);
+    p131_bridge_runtime_write_io(runtime, 5, 5);
+    p131_bridge_runtime_write_io(runtime, 6, 0);
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)reconnect_generation);
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(reconnect_generation >> 8));
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(reconnect_generation >> 16));
+    p131_bridge_runtime_write_io(runtime, 7, (uint8_t)(reconnect_generation >> 24));
+    p131_bridge_runtime_write_io(runtime, 7, 3);
+    p131_bridge_runtime_write_io(runtime, 4, 0x63);
+    p131_bridge_runtime_write_io(runtime, 2, 0x31);
+    p131_bridge_runtime_service();
+    CHECK(p131_bridge_runtime_read_io(runtime, 3) == 0);
+    p131_bridge_runtime_write_io(runtime, 0, 0x04);
+    reconnect_confirm[0] = (uint8_t)reconnect_generation;
+    reconnect_confirm[1] = (uint8_t)(reconnect_generation >> 8);
+    reconnect_confirm[2] = (uint8_t)(reconnect_generation >> 16);
+    reconnect_confirm[3] = (uint8_t)(reconnect_generation >> 24);
+    CHECK(p131_bridge_runtime_ipc_command(0x31, reconnect_confirm,
+          sizeof(reconnect_confirm), session_status, &session_status_length) == 0);
+    CHECK(p131_bridge_runtime_ipc_command(0x32, 0, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 3);
+
+    // Final disconnect of both endpoints returns the bridge to DETACHED.
+    CHECK(p131_bridge_runtime_ipc_command(0x33, empty_request, 0,
+          session_status, &session_status_length) == 0);
+    p131_bridge_runtime_write_io(runtime, 0, 0x01);
+    p131_bridge_runtime_service();
+    CHECK(p131_bridge_runtime_ipc_command(0x32, empty_request, 0,
+          session_status, &session_status_length) == 0);
+    CHECK(session_status[0] == 0);
     p131_bridge_runtime_destroy(runtime);
     block_response_length = 0;
     CHECK(p131_bridge_runtime_ipc_command(0x20, block_read, sizeof(block_read),
