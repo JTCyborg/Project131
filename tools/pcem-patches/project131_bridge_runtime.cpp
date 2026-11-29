@@ -33,7 +33,7 @@ static int confirm(SessionNegotiator &s, Endpoint ep, const uint8_t *q, uint16_t
     return s.confirm_role(ep,generation,(RequestedRole)q[4]) ? 0x00 : 0x09;
 }
 static int transfer_block(BridgeMemory &memory, const SessionNegotiator &session,
-                           Endpoint endpoint, uint8_t op, const uint8_t *q,
+                           uint8_t op, const uint8_t *q,
                            uint16_t n, uint8_t *out, uint16_t *outn) {
     if (!outn) return 0x08;
     *outn = 0;
@@ -146,7 +146,7 @@ void p131_bridge_runtime_service(void) {
     switch(op) {
     case 0x20: case 0x21:
         result=(uint8_t)transfer_block(g_active_runtime->memory,
-            g_active_runtime->session,ENDPOINT_PC,op,payload,(uint16_t)n,
+            g_active_runtime->session,op,payload,(uint16_t)n,
             response,&rn);
         break;
     case 0x30: result=(uint8_t)publish_hello(g_active_runtime->session,ENDPOINT_PC,payload,(uint16_t)n); break;
@@ -167,7 +167,7 @@ int p131_bridge_runtime_ipc_command(uint8_t op,const uint8_t *q,uint16_t n,uint8
     if((!q && n != 0) || !out) return 0x02;
     Project131BridgeRuntime &r=*g_active_runtime;
     if(op==0x20 || op==0x21)
-        return transfer_block(r.memory,r.session,ENDPOINT_SPECTRUM,op,q,n,out,outn);
+        return transfer_block(r.memory,r.session,op,q,n,out,outn);
     switch(op) {
     case 0x30: return publish_hello(r.session,ENDPOINT_SPECTRUM,q,n);
     case 0x31: return confirm(r.session,ENDPOINT_SPECTRUM,q,n);
