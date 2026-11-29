@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
         if (!transact(pipe, 0x30, 0x50, spectrum_hello,
                       sizeof(spectrum_hello), response, &length, &result) ||
             result != 0 || length != 0) {
-            printf("[ERROR] Simulated Spectrum HELLO failed: result=%02X length=%u\\n",
+            printf("[ERROR] Simulated Spectrum HELLO failed: result=%02X length=%u\n",
                    result, length);
             CloseHandle(pipe);
             return 1;
@@ -159,7 +159,7 @@ int main(int argc, char **argv) {
 
         if (!transact(pipe, 0x32, 0x51, NULL, 0, response, &length, &result) ||
             result != 0 || length != 12 || response[0] != 2) {
-            printf("[ERROR] Expected NEGOTIATING after Spectrum HELLO: result=%02X length=%u state=%u\\n",
+            printf("[ERROR] Expected NEGOTIATING after Spectrum HELLO: result=%02X length=%u state=%u\n",
                    result, length, length ? response[0] : 0xff);
             CloseHandle(pipe);
             return 1;
@@ -171,7 +171,7 @@ int main(int argc, char **argv) {
             (static_cast<uint32_t>(response[4]) << 24);
         const uint8_t spectrum_role = response[5];
         const uint8_t pc_role = response[6];
-        printf("[OK] NEGOTIATING: generation=%lu spectrum_role=%u pc_role=%u flags=%02X\\n",
+        printf("[OK] NEGOTIATING: generation=%lu spectrum_role=%u pc_role=%u flags=%02X\n",
                static_cast<unsigned long>(session_generation),
                spectrum_role, pc_role, response[11]);
 
@@ -184,7 +184,7 @@ int main(int argc, char **argv) {
         };
         if (!transact(pipe, 0x31, 0x52, confirm, sizeof(confirm),
                       response, &length, &result) || result != 0) {
-            printf("[ERROR] Simulated Spectrum ROLE_CONFIRM failed: result=%02X length=%u\\n",
+            printf("[ERROR] Simulated Spectrum ROLE_CONFIRM failed: result=%02X length=%u\n",
                    result, length);
             CloseHandle(pipe);
             return 1;
@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
         if (!transact(pipe, 0x32, 0x53, NULL, 0, response, &length, &result) ||
             result != 0 || length != 12 || response[0] != 2 ||
             (response[11] & 0x04) == 0 || (response[11] & 0x08) != 0) {
-            printf("[ERROR] Spectrum confirmation state invalid: result=%02X length=%u state=%u flags=%02X\\n",
+            printf("[ERROR] Spectrum confirmation state invalid: result=%02X length=%u state=%u flags=%02X\n",
                    result, length, length ? response[0] : 0xff,
                    length == 12 ? response[11] : 0);
             CloseHandle(pipe);
