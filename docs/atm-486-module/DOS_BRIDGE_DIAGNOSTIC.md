@@ -102,3 +102,35 @@ This validates live PCem memory-aperture access against the Spectrum IPC path
 for the same in-process 1 MiB bridge store. It is not a test of a separate
 Spectrum process, Z80 bus cycles, or physical ZXBus wiring. The 16-byte test
 ranges at offsets `0x5000` and `0x6000` are overwritten.
+
+## Spectrum-side Z80 diagnostic
+
+The ATM3 emulator now exposes the Spectrum-side controller on Z80 ports
+`D0–DF`. The BASIC diagnostic source is
+`tools/z80/ZXBUS_XFER.bas`. It reads the 16-byte pattern that DOS
+`BRGXFER.COM` writes at bridge offset `0x05000`, then writes the reverse
+pattern at `0x06000` for DOS to verify.
+
+Bring-up order:
+
+1. Start PCem with the Project131 ISA bridge enabled.
+2. Start the ATM3 emulator and enter the Spectrum BASIC environment.
+3. Run `OUT 208,2` to release the Spectrum mailbox; the first controller
+   access publishes Spectrum HELLO to the PCem runtime.
+4. In DOS, run `BRGSESS` to publish/confirm the PC endpoint. If it reports
+   that Spectrum confirmation is still pending, return to BASIC and read
+   `IN 209`; the Spectrum adapter completes its role confirmation when the
+   session is negotiating. Run `BRGSESS` again to verify SESSION_READY.
+5. In DOS, run `BRGXFER.COM` and leave it waiting after it writes the
+   PC-to-Spectrum pattern.
+6. In Spectrum BASIC, load/run `tools/z80/ZXBUS_XFER.bas`. It must report
+   both Spectrum BLOCK_READ and BLOCK_WRITE PASS.
+7. Return to DOS and press a key in `BRGXFER.COM`; it must report the
+   reverse-direction pattern PASS.
+
+This exercises Z80 IN/OUT dispatch in the ATM emulator, the Spectrum-side
+mailbox, the named-pipe transport, PCem's emulation-thread command service,
+and the same bridge RAM exposed through the PC ISA aperture. It replaces
+`--simulate-spectrum` for this path. The IPC test client must not be running
+at the same time because the PCem named-pipe server accepts one client.
+
