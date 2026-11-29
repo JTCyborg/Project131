@@ -114,7 +114,7 @@ static bool submit_and_wait(HANDLE pipe, Request *request) {
 
 static void process_connection(HANDLE pipe) {
     for (;;) {
-        uint8_t header[9];
+        uint8_t header[8];
         if (!read_exact(pipe, header, sizeof(header)))
             return;
 
@@ -167,7 +167,6 @@ static DWORD WINAPI pipe_worker(void *) {
         if (connected && InterlockedCompareExchange(&g_stopping, 0, 0) == 0)
             process_connection(pipe);
 
-        FlushFileBuffers(pipe);
         DisconnectNamedPipe(pipe);
         CloseHandle(pipe);
     }
