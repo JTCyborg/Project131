@@ -52,3 +52,24 @@ has published HELLO and the role assignment is known.
 Expected with no Spectrum endpoint attached: session state 1
 (`WAIT_PEER`), with the PC-present flag set. This validates the PC guest
 mailbox-to-runtime path, not a complete two-endpoint handshake.
+
+
+## Two-endpoint software handshake test
+
+To exercise both logical endpoints before a real Spectrum-side driver exists:
+
+1. Start the PCem machine and run `BRGSESS.COM` once in DOS. It publishes
+   the PC HELLO and should report that it is waiting for Spectrum.
+2. On the Windows host, build the IPC test client with
+   `tools\\build_pcem_ipc_client.bat`.
+3. Run `build\\PCEM_IPC_TEST.exe --simulate-spectrum`. This publishes a
+   synthetic Spectrum HELLO through the named-pipe IPC path and confirms
+   only the Spectrum role. The utility must report that PC guest confirmation
+   is still pending.
+4. Run `BRGSESS.COM` again in the DOS guest. It reads the negotiated PC role,
+   sends PC ROLE_CONFIRM through the ISA mailbox and checks for SESSION_READY.
+
+The `--simulate-spectrum` option is strictly a software-runtime test. It
+does not emulate Z80 I/O cycles, Spectrum memory mapping, Trident hardware, or
+physical ZXBus signals. A successful result validates the two logical runtime
+paths (host IPC and guest ISA mailbox) only.
