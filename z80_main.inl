@@ -47,14 +47,17 @@ unsigned char rm(unsigned addr)
 #endif
 
    unsigned char value = xm(addr);
-   if (addr >= 0x3FF8 && addr <= 0x4013 &&
-       (cpu.pc & 0xFFFF) >= 0x0BB0 && (cpu.pc & 0xFFFF) <= 0x0BD8) {
-      static unsigned divmmc_boundary_read_count = 0;
-      if (divmmc_boundary_read_count < 96) {
+   unsigned pc = cpu.pc & 0xFFFF;
+   if (((pc >= 0x0BB0 && pc <= 0x0BD8) ||
+        (pc >= 0x0B00 && pc <= 0x0B30)) &&
+       ((addr >= 0x3FF0 && addr <= 0x401F) ||
+        (addr >= 0x50E0 && addr <= 0x50FF))) {
+      static unsigned divmmc_partition_check_read_count = 0;
+      if (divmmc_partition_check_read_count < 192) {
          unsigned slot = (addr >> 14) & 3;
          unsigned char *mapped = am_r(addr);
-         printf("[DIVMMC] PARTITION-SOURCE-READ n=%u PC=%04X ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p\n",
-            divmmc_boundary_read_count++, cpu.pc & 0xFFFF, addr, value,
+         printf("[DIVMMC] PARTITION-CHECK-READ n=%u PC=%04X ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p\\n",
+            divmmc_partition_check_read_count++, pc, addr, value,
             (void*)bankr[slot], (void*)mapped);
       }
    }
