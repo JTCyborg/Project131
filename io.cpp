@@ -824,25 +824,10 @@ __inline unsigned char in1(unsigned port)
       if (zxbus_handled) return vga_value;
    }
    if (isa_vga_adapter_port_read(port, vga_value)) return vga_value;
-   if ((port & 0xFF) == 0xE7 && divmmc_enabled()) {
-      static unsigned divmmc_e7_read_count = 0;
-      if (divmmc_e7_read_count < 256) {
-         printf("[DIVMMC] IN E7 port=%04X value=FF PC=%04X\\n",
-            port, cpu.pc & 0xFFFF);
-         ++divmmc_e7_read_count;
-      }
-      return 0xFF;
-   }
-   if ((port & 0xFF) == 0xEB && divmmc_enabled()) {
-      const unsigned char value = divmmc_sd_read();
-      static unsigned divmmc_eb_read_count = 0;
-      if (divmmc_eb_read_count < 512) {
-         printf("[DIVMMC] IN EB port=%04X value=%02X PC=%04X\\n",
-            port, value, cpu.pc & 0xFFFF);
-         ++divmmc_eb_read_count;
-      }
-      return value;
-   }
+   if ((port & 0xFF) == 0xE7 && divmmc_enabled())
+       return 0xFF;
+   if ((port & 0xFF) == 0xEB && divmmc_enabled())
+       return divmmc_sd_read();
 
    u8 p1 = (port & 0xFF);
 
