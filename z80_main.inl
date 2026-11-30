@@ -1,12 +1,16 @@
 #include "vga_adapter.h"
 #include "divmmc.h"
 
+// Source of the most recent xm() read; consumed immediately after opcode fetch.
+static int divmmc_last_fetch_source = 0; // 0=base RAM, 1=DivMMC, 2=VGA
+
 
 // Адрес может превышать 0xFFFF
 // (чтобы в каждой команде работы с регистрами не делать &= 0xFFFF)
 u8 xm(unsigned addr)
 {
    addr &= 0xFFFF;
+   divmmc_last_fetch_source = 0;
    unsigned char vga_value;
    static unsigned divmmc_fetch_trace_count = 0;
    const bool divmmc_trace_addr =
@@ -14,12 +18,14 @@ u8 xm(unsigned addr)
        (addr >= 0x0100 && addr <= 0x0115) ||
        (addr >= 0x3400 && addr <= 0x3430);
    if (isa_vga_adapter_mem_read(addr, vga_value)) {
+       divmmc_last_fetch_source = 2;
       if (divmmc_trace_addr && divmmc_fetch_trace_count < 512)
          printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=VGA VALUE=%02X PC=%04X\n",
             addr, vga_value, cpu.pc & 0xFFFF), ++divmmc_fetch_trace_count;
       return vga_value;
    }
    if (divmmc_mem_read(addr, vga_value)) {
+       divmmc_last_fetch_source = 1;
       if (divmmc_trace_addr && divmmc_fetch_trace_count < 512)
          printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=DIVMMC VALUE=%02X PC=%04X\n",
             addr, vga_value, cpu.pc & 0xFFFF), ++divmmc_fetch_trace_count;
@@ -192,8 +198,11 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
     static unsigned divmmc_partition_code_trace = 0;
     if (divmmc_trace_pc >= 0x0B80 && divmmc_trace_pc <= 0x0C40 &&
         divmmc_partition_code_trace < 256) {
-       printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\n",
-          divmmc_trace_pc, opcode, cpu->a, cpu->f,
+       printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X SRC=%s A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\n",
+          divmmc_trace_pc, opcode,
+          divmmc_last_fetch_source == 1 ? "DIVMMC" :
+             (divmmc_last_fetch_source == 2 ? "VGA" : "BASE-RAM"),
+          cpu->a, cpu->f,
           cpu->bc & 0xFFFF, cpu->de & 0xFFFF, cpu->hl & 0xFFFF,
           cpu->sp & 0xFFFF,
           (void*)bankr[0], (void*)bankw[0],
