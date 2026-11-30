@@ -226,14 +226,23 @@ namespace
             queue_byte(0x00);
             break;
         case 17: // CMD17: READ_SINGLE_BLOCK
+            // SDHC uses block-addressed arguments. Read the sector exactly once;
+            // queue_read_block() also performs I/O and must not be called here
+            // after a separate seek/fread.
             if (card_idle || !seek_sector(arg) ||
                 fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
             {
                 queue_byte(card_idle ? 0x01 : 0x04);
+                printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX sectors=%lu\\n", arg, card_sectors);
                 break;
             }
             queue_byte(0x00);
-            queue_read_block(arg);
+            queue_byte(0xFE);
+            for (unsigned i = 0; i < sizeof(sector_buffer); ++i)
+                queue_byte(sector_buffer[i]);
+            queue_byte(0xFF);
+            queue_byte(0xFF);
+            printf("[DIVMMC] SD CMD17-DATA ARG=%08lX bytes=512\\n", arg);
             break;
         case 18: // CMD18: READ_MULTIPLE_BLOCK
             if (card_idle || arg >= card_sectors || !seek_sector(arg))
