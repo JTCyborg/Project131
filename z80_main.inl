@@ -143,6 +143,15 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
            ++divmmc_m1_trace_count;
        }
    }
+   // Trace the ROM routine reached immediately after the initial CALL.
+   if (conf.mem_model == MM_ATM710 && fetch_pc >= 0x00D0 && fetch_pc <= 0x0100) {
+       static unsigned divmmc_rom_routine_trace_count = 0;
+       if (divmmc_rom_routine_trace_count < 96) {
+           printf("[DIVMMC] M1-ROM-ROUTINE PC=%04X OP=%02X NEXT=%04X SP=%04X AF=%04X BC=%04X DE=%04X HL=%04X\\n",
+               fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->sp, cpu->af, cpu->bc, cpu->de, cpu->hl);
+           ++divmmc_rom_routine_trace_count;
+       }
+   }
    // The initial ROM delay loop occupies 0107-010F. Trace its final
    // iterations and the first instructions after it, independently of
    // the bounded startup-loop trace above.
@@ -206,8 +215,14 @@ void Z80FAST step()
        cpu.t += (cpu.t & 1);
 //~todo
 //[vv]   unsigned oldt=cpu.t; //0.37
+   unsigned instruction_pc = cpu.pc & 0xFFFF;
    unsigned char opcode = m1_cycle(&cpu);
    (normal_opcode[opcode])(&cpu);
+   if (conf.mem_model == MM_ATM710 && instruction_pc == 0x0110 && opcode == 0xCD) {
+       printf("[DIVMMC] BOOT-CALL-STATE TARGET=%04X SP=%04X RETURN=0113 STACK_LO=%02X STACK_HI=%02X\\n",
+           cpu.pc & 0xFFFF, cpu.sp & 0xFFFF,
+           rm(cpu.sp), rm((cpu.sp + 1) & 0xFFFF));
+   }
 
 /* [vv]
 //todo if(comp.turbo)cpu.t-=tbias[cpu.t-oldt]
