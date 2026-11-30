@@ -70,6 +70,21 @@ u8 xm(unsigned addr)
 
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
+
+   // Trace the RAM bytes consumed by the ESXDOS routine called at 0B03.
+   // The previous trace showed HL advancing through 50xx, but did not expose
+   // the actual byte returned by the memory subsystem.
+   if (addr >= 0x5000 && addr <= 0x5FFF) {
+      static unsigned divmmc_partition_data_read_count = 0;
+      if (divmmc_partition_data_read_count < 256) {
+         printf("[DIVMMC] PARTITION-DATA-READ n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKR=%p PHYS=%p\\n",
+            divmmc_partition_data_read_count, addr, mapped_value,
+            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+            cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
+         ++divmmc_partition_data_read_count;
+      }
+   }
    if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
        (addr >= 0x3DF4 && addr <= 0x3DFF) ||
 
@@ -178,6 +193,18 @@ void wm(unsigned addr, unsigned char val)
        fontatm2[idx] = val;
        update_screen();
        return;
+   }
+
+   if (addr >= 0x5000 && addr <= 0x5FFF) {
+      static unsigned divmmc_partition_data_write_count = 0;
+      if (divmmc_partition_data_write_count < 256) {
+         printf("[DIVMMC] PARTITION-DATA-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKW=%p\\n",
+            divmmc_partition_data_write_count, addr, val,
+            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+            cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            (void*)bankw[(addr >> 14) & 3]);
+         ++divmmc_partition_data_write_count;
+      }
    }
 
    unsigned char *a = bankw[(addr >> 14) & 3];
