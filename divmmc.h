@@ -8,4 +8,5 @@ unsigned char divmmc_read_control();
 void divmmc_write_control(unsigned char value);
 bool divmmc_mem_read(unsigned address, unsigned char& value);
 bool divmmc_mem_write(unsigned address, unsigned char value);
-void divmmc_m1_fetch(unsigned address);
+void divmmc_m1_pre_fetch(unsigned address);
+void divmmc_m1_post_fetch();
