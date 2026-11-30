@@ -47,7 +47,7 @@ u8 xm(unsigned addr)
    if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
        (addr >= 0x3DF4 && addr <= 0x3DFF)) {
       static unsigned target_read_count = 0;
-      if (target_read_count < 128) {
+      if (target_read_count < 512) {
          printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=ATM BANKR=%p PHYS=%p\n",
             addr, mapped_value, (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
          ++target_read_count;
@@ -150,7 +150,7 @@ void wm(unsigned addr, unsigned char val)
    if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
        (addr >= 0x3DF4 && addr <= 0x3DFF)) {
       static unsigned target_write_count = 0;
-      if (target_write_count < 128) {
+      if (target_write_count < 512) {
          printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=ATM BANKW=%p PHYS=%p\n",
             addr, val, (void*)bankw[(addr >> 14) & 3], (void*)a);
          ++target_write_count;
