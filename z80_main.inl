@@ -77,7 +77,7 @@ u8 xm(unsigned addr)
    if (addr >= 0x50D0 && addr <= 0x5110) {
       static unsigned divmmc_esxdos_scan_read_count = 0;
       if (divmmc_esxdos_scan_read_count < 256) {
-         printf("[DIVMMC] ESXDOS-SCAN-READ n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKR=%p PHYS=%p\\n",
+         printf("[DIVMMC] ESXDOS-SCAN-READ n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKR=%p PHYS=%p\n",
             divmmc_esxdos_scan_read_count, addr, mapped_value,
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
@@ -225,7 +225,7 @@ void wm(unsigned addr, unsigned char val)
    if (addr >= 0x50D0 && addr <= 0x5110) {
       static unsigned divmmc_esxdos_scan_write_count = 0;
       if (divmmc_esxdos_scan_write_count < 256) {
-         printf("[DIVMMC] ESXDOS-SCAN-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKW=%p\\n",
+         printf("[DIVMMC] ESXDOS-SCAN-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKW=%p\n",
             divmmc_esxdos_scan_write_count, addr, val,
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
