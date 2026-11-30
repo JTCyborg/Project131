@@ -550,6 +550,19 @@ void divmmc_sd_select(unsigned char value)
     if (selected == card_selected)
         return;
 
+    // Preserve SPI transaction state before deselecting the card. This is
+    // especially useful for diagnosing an interrupted CMD17 data transfer:
+    // response_pos/response_size show exactly how many queued bytes the host
+    // consumed before raising CS.
+    if (!selected)
+    {
+        printf("[DIVMMC] SD DESELECT value=%02X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
+            value, command_size, response_pos, response_size,
+            response_size >= response_pos ? response_size - response_pos : 0,
+            multi_read_active ? 1 : 0, multi_read_sector,
+            receiving_write_data ? 1 : 0);
+    }
+
     card_selected = selected;
     printf("[DIVMMC] SD CS=%d value=%02X idle=%d sectors=%lu\n",
         card_selected ? 1 : 0, value, card_idle ? 1 : 0, card_sectors);
