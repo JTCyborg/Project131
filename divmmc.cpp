@@ -381,12 +381,12 @@ void divmmc_reset()
     sector_write_pos = write_crc_bytes = 0;
 }
 
-void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl, unsigned bank_value)
+void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
 {
     divmmc_mbr_post_inir_reads = 0;
     divmmc_mbr_post_inir_trace = true;
-    printf("[DIVMMC] MBR-POST-INIR-BEGIN PC=%04X HL=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\\n",
-        pc & 0xFFFF, hl & 0xFFFF, (unsigned)bank_value,
+    printf("[DIVMMC] MBR-POST-INIR-BEGIN PC=%04X HL=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\n",
+        pc & 0xFFFF, hl & 0xFFFF, (unsigned)bank,
         conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0, mapcond ? 1 : 0);
 }
 
@@ -494,7 +494,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
             static unsigned mbr_write_count = 0;
             if (mbr_write_count < 512)
             {
-                printf("[DIVMMC] MBR-SRAM-WRITE n=%u ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\\n",
+                printf("[DIVMMC] MBR-SRAM-WRITE n=%u ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\n",
                     mbr_write_count++, address & 0xFFFF, page,
                     address - DIVMMC_ROM_SIZE, value, (unsigned)bank,
                     conmem ? 1 : 0, mapram ? 1 : 0,
