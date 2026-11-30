@@ -457,6 +457,22 @@ void divmmc_m1_pre_fetch(unsigned address)
     }
 }
 
+void divmmc_debug_trace_state(unsigned address)
+{
+    static unsigned trace_count = 0;
+    address &= 0xFFFF;
+    if (trace_count >= 256)
+        return;
+    if (!((address >= 0x0070 && address <= 0x0085) ||
+          (address >= 0x3400 && address <= 0x3430) ||
+          (address >= 0x3DF4 && address <= 0x3DFF)))
+        return;
+    printf("[DIVMMC] TRACE-STATE PC=%04X CONMEM=%d MAPRAM=%d AUTOMAPPED=%d BANK=%u MAPPED=%d\n",
+        address, conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
+        bank, mapped() ? 1 : 0);
+    ++trace_count;
+}
+
 void divmmc_m1_post_fetch()
 {
     if (pending_mapping == 1)
