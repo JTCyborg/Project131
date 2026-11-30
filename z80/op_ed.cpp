@@ -10,7 +10,7 @@ static void divmmc_trace_ed_out(Z80 *cpu, unsigned port, unsigned char value)
    {
       static unsigned trace_count = 0;
       if (trace_count < 128) {
-         printf("[DIVMMC] Z80-OUT-ED CPU=%p INSN_PC=%04X PC_AFTER=%04X PORT=%04X VALUE=%02X A=%02X BC=%04X\\n",
+         printf("[DIVMMC] Z80-OUT-ED CPU=%p INSN_PC=%04X PC_AFTER=%04X PORT=%04X VALUE=%02X A=%02X BC=%04X\n",
              (void*)cpu, (cpu->pc - 2) & 0xFFFF, cpu->pc & 0xFFFF,
              port & 0xFFFF, value, cpu->a, cpu->bc);
          ++trace_count;
