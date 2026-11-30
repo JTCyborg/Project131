@@ -77,7 +77,7 @@ u8 xm(unsigned addr)
    if (addr >= 0x0900 && addr <= 0x0A00) {
       static unsigned divmmc_rom_flow_read_count = 0;
       if (divmmc_rom_flow_read_count < 256) {
-         printf("[DIVMMC] ROM-FLOW-MEM-READ ADDR=%04X VALUE=%02X PC=%04X BANKR=%p\\n",
+         printf("[DIVMMC] ROM-FLOW-MEM-READ ADDR=%04X VALUE=%02X PC=%04X BANKR=%p\n",
             addr, mapped_value, cpu.pc & 0xFFFF,
             (void*)bankr[(addr >> 14) & 3]);
          ++divmmc_rom_flow_read_count;
