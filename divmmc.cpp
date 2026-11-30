@@ -52,24 +52,33 @@ namespace
         return enabled && (conmem || automapped);
     }
 
-    static void load_rom()
+    static bool load_rom(char* loaded_path, size_t loaded_path_size)
     {
         char path[MAX_PATH] = "esxdos.rom";
         GetPrivateProfileString("DIVMMC", "ROM", "esxdos.rom",
             path, sizeof(path), ininame);
         path[sizeof(path) - 1] = 0;
+        if (loaded_path && loaded_path_size)
+        {
+            strncpy(loaded_path, path, loaded_path_size - 1);
+            loaded_path[loaded_path_size - 1] = 0;
+        }
 
         memset(rom, 0xFF, sizeof(rom));
         FILE* file = fopen(path, "rb");
         if (!file)
-            return;
+            return false;
 
         const size_t count = fread(rom, 1, sizeof(rom), file);
         const int extra = fgetc(file);
         fclose(file);
 
         if (count != sizeof(rom) || extra != EOF)
+        {
             memset(rom, 0xFF, sizeof(rom));
+            return false;
+        }
+        return true;
     }
 
     static void queue_byte(unsigned char value)
@@ -281,7 +290,8 @@ void divmmc_reset()
     pending_mapping = 0;
     bank = 0;
     memset(ram, 0, sizeof(ram));
-    load_rom();
+    char rom_path[MAX_PATH] = "";
+    const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
 
     if (card_image)
     {
@@ -315,6 +325,10 @@ void divmmc_reset()
         }
 #endif
     }
+
+    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d Image=%s image_open=%d sectors=%lu\\n",
+        (int)conf.mem_model, enabled ? 1 : 0, rom_path, rom_loaded ? 1 : 0,
+        image_path, card_image ? 1 : 0, card_sectors);
 
     card_selected = false;
     card_idle = true;
@@ -406,7 +420,11 @@ void divmmc_m1_pre_fetch(unsigned address)
     }
 
     if (automap_on_address(address))
+    {
         pending_mapping = 1;
+        if (address == 0x0000)
+            printf("[DIVMMC] AUTOMAP trigger PC=0000 ROM_READY\\n");
+    }
 }
 
 void divmmc_m1_post_fetch()
