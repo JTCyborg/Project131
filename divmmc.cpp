@@ -25,6 +25,7 @@ namespace
     static unsigned divmmc_debug_ram_reads = 0;
     static unsigned divmmc_debug_ram_writes = 0;
     static unsigned divmmc_debug_sd_bytes = 0;
+    static unsigned divmmc_debug_sram_watch = 0;
 
     static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
     static unsigned char rom[DIVMMC_ROM_SIZE];
@@ -306,6 +307,7 @@ void divmmc_reset()
     divmmc_debug_ram_reads = 0;
     divmmc_debug_ram_writes = 0;
     divmmc_debug_sd_bytes = 0;
+    divmmc_debug_sram_watch = 0;
     memset(ram, 0, sizeof(ram));
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
@@ -393,6 +395,13 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned page = address < DIVMMC_ROM_SIZE ? 3 : ram_bank();
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
+        if (address >= 0x3415 && address <= 0x3417 && divmmc_debug_sram_watch < 256)
+        {
+            printf("[DIVMMC] SRAM-WATCH READ addr=%04X page=%u offset=%04X value=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+                address, page, offset, value, (unsigned)bank, conmem ? 1 : 0,
+                mapram ? 1 : 0, automapped ? 1 : 0);
+            ++divmmc_debug_sram_watch;
+        }
         if (divmmc_debug_ram_reads < 64)
         {
             printf("[DIVMMC] SRAM READ addr=%04X page=%u offset=%04X value=%02X CONMEM=%d MAPRAM=%d BANK=%u\n",
@@ -428,6 +437,13 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         if (mapram && page == 3)
             return true;
         ram[page][address - DIVMMC_ROM_SIZE] = value;
+        if (address >= 0x3415 && address <= 0x3417 && divmmc_debug_sram_watch < 256)
+        {
+            printf("[DIVMMC] SRAM-WATCH WRITE addr=%04X page=%u offset=%04X value=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+                address, page, address - DIVMMC_ROM_SIZE, value, (unsigned)bank,
+                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
+            ++divmmc_debug_sram_watch;
+        }
     }
     if (divmmc_debug_ram_writes < 64)
     {
