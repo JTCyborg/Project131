@@ -2,6 +2,7 @@
 #include "tables.h"
 #include "op_noprefix.h"
 #include "op_ed.h"
+#include "../divmmc.h"
 #include <stdio.h>
 
 static void divmmc_trace_ed_out(Z80 *cpu, unsigned port, unsigned char value)
@@ -572,7 +573,14 @@ static Z80OPCODE ope_B2(Z80 *cpu) { // inir | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | B
         cpu->pc -= 2;
         cpu->t += 5;
     }
-    else cpu->f &= ~PV;
+    else
+    {
+        cpu->f &= ~PV;
+        printf("[DIVMMC] INIR-COMPLETE PC=%04X HL_END=%04X BC=%04X A=%02X F=%02X\n",
+            cpu->pc & 0xFFFF, cpu->hl & 0xFFFF,
+            cpu->bc & 0xFFFF, cpu->a, cpu->f);
+        divmmc_debug_mbr_post_inir_begin(cpu->pc, cpu->hl);
+    }
 }
 static Z80OPCODE ope_B3(Z80 *cpu) { // otir | B!=0 M:5 T:21 (4, 5, 3, 4, 5) | B==0 M:4 T:16 (4, 5, 3, 4)
     cpu->t += 8;
