@@ -10,7 +10,12 @@ u8 xm(unsigned addr)
 
    unsigned char vga_value;
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
-   if (divmmc_mem_read(addr, vga_value)) return vga_value;
+   if (divmmc_mem_read(addr, vga_value)) {
+      if (addr == 0x0111 || addr == 0x0112) {
+         printf("[DIVMMC] BOOT-CALLBYTE ADDR=%04X VALUE=%02X\\n", addr, vga_value);
+      }
+      return vga_value;
+   }
 
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
@@ -29,7 +34,17 @@ u8 xm(unsigned addr)
        return fontatm2[idx];
    }
 
-   return *am_r(addr);
+   u8 *mapped_address = am_r(addr);
+   const unsigned char mapped_value = *mapped_address;
+   if (addr >= 0xFEC8 && addr <= 0xFEFF) {
+      static unsigned divmmc_ram_fetch_trace_count = 0;
+      if (divmmc_ram_fetch_trace_count < 64) {
+         printf("[DIVMMC] RAM-FETCH ADDR=%04X VALUE=%02X BANK3=%p PHYS=%p\\n",
+            addr, mapped_value, (void*)bankr[3], (void*)mapped_address);
+         ++divmmc_ram_fetch_trace_count;
+      }
+   }
+   return mapped_value;
 }
 
 // Àäðåñ ìîæåò ïðåâûøàòü 0xFFFF
