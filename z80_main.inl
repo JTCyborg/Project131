@@ -1,4 +1,5 @@
 #include "vga_adapter.h"
+#include "divmmc.h"
 
 
 // Àäðåñ ìîæåò ïðåâûøàòü 0xFFFF
@@ -9,6 +10,7 @@ u8 xm(unsigned addr)
 
    unsigned char vga_value;
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
+   if (divmmc_mem_read(addr, vga_value)) return vga_value;
 
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
@@ -60,6 +62,7 @@ void wm(unsigned addr, unsigned char val)
 #endif
 
    if (isa_vga_adapter_mem_write(addr, val)) return;
+   if (divmmc_mem_write(addr, val)) return;
 
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
