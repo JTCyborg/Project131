@@ -404,9 +404,9 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
         if (divmmc_mbr_post_inir_trace &&
-            ((address >= 0x3FBE && address <= 0x3FC9) ||
+            ((address >= 0x3FBE && address <= 0x3FCD) ||
              address == 0x3FFE || address == 0x3FFF) &&
-            divmmc_mbr_post_inir_reads < 16)
+            divmmc_mbr_post_inir_reads < 32)
         {
             printf("[DIVMMC] MBR-FIELD-READ ADDR=%04X PAGE=%u VALUE=%02X BANK=%u MAPRAM=%d AUTOMAP=%d\n",
                 address & 0xFFFF, page, value, (unsigned)bank,
