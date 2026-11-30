@@ -33,6 +33,7 @@ namespace
     static unsigned response_size = 0;
     static unsigned response_pos = 0;
     static unsigned char sector_buffer[512];
+    static unsigned char register_buffer[16];
     static unsigned sector_write_pos = 0;
     static unsigned write_crc_bytes = 0;
     static unsigned long write_sector = 0;
@@ -117,6 +118,56 @@ namespace
             break;
         case 16: // CMD16: SET_BLOCKLEN
             queue_byte(arg == 512 ? 0x00 : 0x04);
+            break;
+        case 9: // CMD9: SEND_CSD
+        case 10: // CMD10: SEND_CID
+            if (card_idle || !card_image)
+            {
+                queue_byte(card_idle ? 0x01 : 0x04);
+                break;
+            }
+            memset(register_buffer, 0, sizeof(register_buffer));
+            if (cmd == 9)
+            {
+                const unsigned long c_size = card_sectors >= 1024 ?
+                    ((card_sectors / 1024) - 1) : 0;
+                register_buffer[0] = 0x40; // CSD structure v2 (SDHC)
+                register_buffer[1] = 0x0E;
+                register_buffer[2] = 0x00;
+                register_buffer[3] = 0x32;
+                register_buffer[4] = 0x5B;
+                register_buffer[5] = 0x59;
+                register_buffer[7] = (unsigned char)((c_size >> 16) & 0x3F);
+                register_buffer[8] = (unsigned char)(c_size >> 8);
+                register_buffer[9] = (unsigned char)c_size;
+                register_buffer[10] = 0x7F;
+                register_buffer[11] = 0x80;
+                register_buffer[12] = 0x0A;
+                register_buffer[13] = 0x40;
+            }
+            else
+            {
+                register_buffer[0] = 0x03;
+                register_buffer[1] = 'P';
+                register_buffer[2] = '1';
+                register_buffer[3] = '3';
+                register_buffer[4] = '1';
+                register_buffer[5] = 0x01;
+                register_buffer[6] = 0x00;
+                register_buffer[7] = 0x00;
+                register_buffer[8] = 0x00;
+                register_buffer[9] = 0x01;
+                register_buffer[10] = 0x26;
+            }
+            queue_byte(0x00);
+            queue_byte(0xFF); queue_byte(0xFE);
+            for (unsigned i = 0; i < sizeof(register_buffer); ++i)
+                queue_byte(register_buffer[i]);
+            queue_byte(0xFF); queue_byte(0xFF);
+            break;
+        case 13: // CMD13: SEND_STATUS (R2)
+            queue_byte(card_idle ? 0x01 : 0x00);
+            queue_byte(0x00);
             break;
         case 17: // CMD17: READ_SINGLE_BLOCK
             if (card_idle || !seek_sector(arg) ||
