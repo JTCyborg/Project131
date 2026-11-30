@@ -12,7 +12,7 @@
 namespace
 {
     static const unsigned DIVMMC_BANK_SIZE = 0x2000;
-    static const unsigned DIVMMC_BANK_COUNT = 64;
+    static const unsigned DIVMMC_BANK_COUNT = 16;
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
     static bool enabled = false;
@@ -54,6 +54,14 @@ namespace
     static bool mapped()
     {
         return enabled && (conmem || automapped);
+    }
+
+    // The microdrv EPM3256 reference board routes only bankout[0..3]
+    // to the SRAM. D4-D5 remain in the control latch but are not decoded
+    // by this board, so the effective SRAM bank is four bits wide.
+    static unsigned ram_bank()
+    {
+        return bank & 0x0F;
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
@@ -382,7 +390,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         value = rom[address];
     else
     {
-        const unsigned page = address < DIVMMC_ROM_SIZE ? 3 : bank;
+        const unsigned page = address < DIVMMC_ROM_SIZE ? 3 : ram_bank();
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
         if (divmmc_debug_ram_reads < 64)
@@ -416,14 +424,15 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     else
     {
         // MAPRAM also write-protects page 3 when selected in the upper window.
-        if (mapram && bank == 3)
+        const unsigned page = ram_bank();
+        if (mapram && page == 3)
             return true;
-        ram[bank][address - DIVMMC_ROM_SIZE] = value;
+        ram[page][address - DIVMMC_ROM_SIZE] = value;
     }
     if (divmmc_debug_ram_writes < 64)
     {
         printf("[DIVMMC] SRAM WRITE addr=%04X value=%02X page=%u CONMEM=%d MAPRAM=%d BANK=%u\n",
-            address & 0xFFFF, value, address < DIVMMC_ROM_SIZE ? 3U : (unsigned)bank,
+            address & 0xFFFF, value, address < DIVMMC_ROM_SIZE ? 3U : ram_bank(),
             conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank);
         ++divmmc_debug_ram_writes;
     }
