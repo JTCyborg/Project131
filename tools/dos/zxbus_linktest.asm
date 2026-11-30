@@ -50,6 +50,7 @@ start:
     mov ax, APERTURE_SEG
     mov es, ax
     mov byte [iteration], 0
+    mov byte [es:READY_OFF], 0
     mov byte [es:ACK_OFF], 0
 
 main_loop:
