@@ -21,8 +21,8 @@ namespace
     static bool mapram = false;
     static bool automapped = false;
     // Sizif RTL keeps the previous ROM M1 state separately from the
-    // current M1 address. The emulator commits automap_next at the end
-    // of each emulated M1 fetch.
+    // current M1 address. pending_m1_update is committed by post_fetch()
+    // only after the current opcode byte has actually been read.
     static bool rom_m1_access = false;
     static bool rom_m1_access0 = false;
     static bool pending_automapped = false;
@@ -469,7 +469,10 @@ void divmmc_m1_pre_fetch(unsigned address)
     rom_m1_access0 = address < 0x4000;
 
     if (mask_hooks)
+    {
+        pending_m1_update = false;
         return;
+    }
 
     if (!en_hooks || !enabled || rammap)
     {
