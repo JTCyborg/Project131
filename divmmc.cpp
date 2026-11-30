@@ -22,6 +22,22 @@ namespace
     static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
     static unsigned char rom[DIVMMC_ROM_SIZE];
 
+    static FILE* card_image = nullptr;
+    static bool card_selected = false;
+    static bool card_idle = true;
+    static bool app_command = false;
+    static unsigned char command[6];
+    static unsigned command_size = 0;
+    static unsigned char response[520];
+    static unsigned response_size = 0;
+    static unsigned response_pos = 0;
+    static unsigned char sector_buffer[512];
+    static unsigned sector_write_pos = 0;
+    static unsigned write_crc_bytes = 0;
+    static unsigned long write_sector = 0;
+    static bool awaiting_write_token = false;
+    static bool receiving_write_data = false;
+
     static bool mapped()
     {
         return enabled && (conmem || automapped);
@@ -45,6 +61,90 @@ namespace
 
         if (count != sizeof(rom) || extra != EOF)
             memset(rom, 0xFF, sizeof(rom));
+    }
+
+    static void queue_byte(unsigned char value)
+    {
+        if (response_size < sizeof(response))
+            response[response_size++] = value;
+    }
+
+    static void queue_r1(unsigned char value)
+    {
+        response_size = response_pos = 0;
+        queue_byte(value);
+    }
+
+    static bool seek_sector(unsigned long sector)
+    {
+        if (!card_image || _fseeki64(card_image, (__int64)sector * 512, SEEK_SET) != 0)
+            return false;
+        return true;
+    }
+
+    static void execute_command()
+    {
+        const unsigned char cmd = command[0] & 0x3F;
+        const unsigned long arg = ((unsigned long)command[1] << 24) |
+            ((unsigned long)command[2] << 16) |
+            ((unsigned long)command[3] << 8) | command[4];
+        response_size = response_pos = 0;
+
+        switch (cmd)
+        {
+        case 0: // CMD0: GO_IDLE_STATE
+            card_idle = true;
+            app_command = false;
+            queue_byte(0x01);
+            break;
+        case 8: // CMD8: SEND_IF_COND (SD v2)
+            queue_byte(card_idle ? 0x01 : 0x00);
+            queue_byte(0x00); queue_byte(0x00); queue_byte(0x01); queue_byte(0xAA);
+            break;
+        case 55: // CMD55: APP_CMD prefix
+            app_command = true;
+            queue_byte(card_idle ? 0x01 : 0x00);
+            break;
+        case 41: // ACMD41: initialise SD card
+            if (app_command) card_idle = false;
+            app_command = false;
+            queue_byte(card_idle ? 0x01 : 0x00);
+            break;
+        case 58: // CMD58: READ_OCR, SDHC/high-capacity
+            queue_byte(card_idle ? 0x01 : 0x00);
+            queue_byte(0x40); queue_byte(0xFF); queue_byte(0x80); queue_byte(0x00);
+            break;
+        case 16: // CMD16: SET_BLOCKLEN
+            queue_byte(arg == 512 ? 0x00 : 0x04);
+            break;
+        case 17: // CMD17: READ_SINGLE_BLOCK
+            if (card_idle || !seek_sector(arg) ||
+                fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
+            {
+                queue_byte(card_idle ? 0x01 : 0x04);
+                break;
+            }
+            queue_byte(0x00);
+            queue_byte(0xFF); queue_byte(0xFE);
+            for (unsigned i = 0; i < sizeof(sector_buffer); ++i) queue_byte(sector_buffer[i]);
+            queue_byte(0xFF); queue_byte(0xFF); // CRC (not validated by the card)
+            break;
+        case 24: // CMD24: WRITE_BLOCK
+            if (card_idle || !card_image)
+            {
+                queue_byte(card_idle ? 0x01 : 0x04);
+                break;
+            }
+            queue_byte(0x00);
+            write_sector = arg;
+            awaiting_write_token = true;
+            receiving_write_data = false;
+            sector_write_pos = write_crc_bytes = 0;
+            break;
+        default:
+            queue_byte((unsigned char)((card_idle ? 0x01 : 0x00) | 0x04));
+            break;
+        }
     }
 
     static bool automap_on_address(unsigned address)
@@ -75,6 +175,25 @@ void divmmc_reset()
     bank = 0;
     memset(ram, 0, sizeof(ram));
     load_rom();
+
+    if (card_image)
+    {
+        fclose(card_image);
+        card_image = nullptr;
+    }
+    char image_path[MAX_PATH] = "";
+    GetPrivateProfileString("DIVMMC", "Image", "", image_path,
+        sizeof(image_path), ininame);
+    image_path[sizeof(image_path) - 1] = 0;
+    if (enabled && image_path[0])
+        card_image = fopen(image_path, "r+b");
+
+    card_selected = false;
+    card_idle = true;
+    app_command = false;
+    command_size = response_size = response_pos = 0;
+    awaiting_write_token = receiving_write_data = false;
+    sector_write_pos = write_crc_bytes = 0;
 }
 
 bool divmmc_enabled()
@@ -157,4 +276,67 @@ void divmmc_m1_post_fetch()
     else if (pending_mapping == 2)
         automapped = false;
     pending_mapping = 0;
+}
+
+void divmmc_sd_select(unsigned char value)
+{
+    card_selected = (value & 0x01) == 0; // Standard DivMMC CS is active-low.
+    command_size = response_size = response_pos = 0;
+    awaiting_write_token = receiving_write_data = false;
+}
+
+void divmmc_sd_write(unsigned char value)
+{
+    if (!enabled || !card_selected || !card_image)
+        return;
+
+    if (receiving_write_data)
+    {
+        if (sector_write_pos < sizeof(sector_buffer))
+            sector_buffer[sector_write_pos++] = value;
+        else if (++write_crc_bytes >= 2)
+        {
+            if (seek_sector(write_sector) &&
+                fwrite(sector_buffer, 1, sizeof(sector_buffer), card_image) == sizeof(sector_buffer))
+                fflush(card_image);
+            response_size = response_pos = 0;
+            queue_byte(0x05); // data accepted
+            queue_byte(0x00); // short busy interval
+            queue_byte(0xFF); // ready
+            receiving_write_data = false;
+        }
+        return;
+    }
+
+    if (awaiting_write_token)
+    {
+        if (value == 0xFE)
+        {
+            awaiting_write_token = false;
+            receiving_write_data = true;
+            sector_write_pos = write_crc_bytes = 0;
+        }
+        return;
+    }
+
+    if (command_size == 0)
+    {
+        if ((value & 0xC0) == 0x40)
+            command[command_size++] = value;
+        return;
+    }
+
+    command[command_size++] = value;
+    if (command_size == sizeof(command))
+    {
+        execute_command();
+        command_size = 0;
+    }
+}
+
+unsigned char divmmc_sd_read()
+{
+    if (!enabled || !card_selected || response_pos >= response_size)
+        return 0xFF;
+    return response[response_pos++];
 }
