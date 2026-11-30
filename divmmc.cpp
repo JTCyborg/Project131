@@ -400,7 +400,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             divmmc_unmapped_peek_trace < 64) {
             const unsigned page = ram_bank(address);
             const unsigned char stored = ram[page][address & (DIVMMC_BANK_SIZE - 1)];
-            printf("[DIVMMC] UNMAPPED-SRAM-PEEK PC=%04X ADDR=%04X PAGE=%u VALUE=%02X BANK=%u CONMEM=%d AUTOMAP=%d\\n",
+            printf("[DIVMMC] UNMAPPED-SRAM-PEEK PC=%04X ADDR=%04X PAGE=%u VALUE=%02X BANK=%u CONMEM=%d AUTOMAP=%d\n",
                 pc, address & 0xFFFF, page, stored, (unsigned)bank,
                 conmem ? 1 : 0, automapped ? 1 : 0);
             ++divmmc_unmapped_peek_trace;
