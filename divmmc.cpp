@@ -12,7 +12,7 @@
 namespace
 {
     static const unsigned DIVMMC_BANK_SIZE = 0x2000;
-    static const unsigned DIVMMC_BANK_COUNT = 16;
+    static const unsigned DIVMMC_BANK_COUNT = 64;
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
     static bool enabled = false;
@@ -62,12 +62,11 @@ namespace
         return enabled && (conmem || automapped);
     }
 
-    // The microdrv EPM3256 reference board routes only bankout[0..3]
-    // to the SRAM. D4-D5 remain in the control latch but are not decoded
-    // by this board, so the effective SRAM bank is four bits wide.
+    // The EPM3256 reference design exposes all six bank bits on bankout[5:0].
+    // The selected SRAM bank is therefore the full 0..63 control value.
     static unsigned ram_bank()
     {
-        return bank & 0x0F;
+        return bank & 0x3F;
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
