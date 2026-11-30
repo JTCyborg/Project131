@@ -153,7 +153,7 @@ void wm(unsigned addr, unsigned char val)
        (cpu.pc & 0xFFFF) >= 0x1F00 && (cpu.pc & 0xFFFF) <= 0x1FFF) {
       static unsigned divmmc_mbr_write_trace = 0;
       if (divmmc_mbr_write_trace < 512) {
-         printf("[DIVMMC] MBR-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X BANKW=%p PHYS=%p\\n",
+         printf("[DIVMMC] MBR-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X BANKW=%p PHYS=%p\n",
             divmmc_mbr_write_trace, addr, val, cpu.pc & 0xFFFF,
             (void*)bankw[(addr >> 14) & 3], (void*)a);
          ++divmmc_mbr_write_trace;
