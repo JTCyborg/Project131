@@ -388,8 +388,25 @@ void divmmc_write_control(unsigned char value)
 
 bool divmmc_mem_read(unsigned address, unsigned char& value)
 {
-    if (!mapped() || address >= 0x4000)
+    if (address >= 0x4000)
         return false;
+    if (!mapped()) {
+        // Diagnostic peek only: compare the DivMMC MBR buffer retained in
+        // physical SRAM with the base-RAM byte the CPU will read after unmap.
+        static unsigned divmmc_unmapped_peek_trace = 0;
+        const unsigned pc = cpu.pc & 0xFFFF;
+        if (pc >= 0x0B80 && pc <= 0x0D80 &&
+            address >= 0x3FE0 && address <= 0x3FFF &&
+            divmmc_unmapped_peek_trace < 64) {
+            const unsigned page = ram_bank(address);
+            const unsigned char stored = ram[page][address & (DIVMMC_BANK_SIZE - 1)];
+            printf("[DIVMMC] UNMAPPED-SRAM-PEEK PC=%04X ADDR=%04X PAGE=%u VALUE=%02X BANK=%u CONMEM=%d AUTOMAP=%d\\n",
+                pc, address & 0xFFFF, page, stored, (unsigned)bank,
+                conmem ? 1 : 0, automapped ? 1 : 0);
+            ++divmmc_unmapped_peek_trace;
+        }
+        return false;
+    }
     // CONMEM has priority over MAPRAM: with CONMEM set the lower
     // 8 KiB remains the DivMMC ROM. MAPRAM substitutes RAM page 3 only
     // while automatic paging is active and CONMEM is clear.
