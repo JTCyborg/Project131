@@ -47,9 +47,16 @@ start:
     cmp byte [session_state], 3
     je .session_ready
     cmp byte [session_state], 2
-    jne .wait_session
+    jne .wait_for_peer
+    test byte [session_buffer + 11], 8
+    jnz .wait_for_peer
     call send_pc_confirm
     jc confirm_error
+    jmp .wait_session
+
+.wait_for_peer:
+    call check_escape
+    jc user_exit
     jmp .wait_session
 
 .session_ready:
