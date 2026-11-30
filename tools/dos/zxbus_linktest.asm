@@ -313,6 +313,7 @@ confirm_payload:
     times 5 db 0
 session_buffer:
     times 12 db 0
+session_state db 0
 command_opcode db 0
 tx_sequence db 1
 iteration db 0
