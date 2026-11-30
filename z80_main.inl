@@ -8,8 +8,21 @@ u8 xm(unsigned addr)
 {
    addr &= 0xFFFF;
    unsigned char vga_value;
-   if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
+   static unsigned divmmc_fetch_trace_count = 0;
+   const bool divmmc_trace_addr =
+       (addr >= 0x0070 && addr <= 0x0085) ||
+       (addr >= 0x0100 && addr <= 0x0115) ||
+       (addr >= 0x3400 && addr <= 0x3430);
+   if (isa_vga_adapter_mem_read(addr, vga_value)) {
+      if (divmmc_trace_addr && divmmc_fetch_trace_count < 512)
+         printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=VGA VALUE=%02X PC=%04X\\n",
+            addr, vga_value, cpu.pc & 0xFFFF), ++divmmc_fetch_trace_count;
+      return vga_value;
+   }
    if (divmmc_mem_read(addr, vga_value)) {
+      if (divmmc_trace_addr && divmmc_fetch_trace_count < 512)
+         printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=DIVMMC VALUE=%02X PC=%04X\\n",
+            addr, vga_value, cpu.pc & 0xFFFF), ++divmmc_fetch_trace_count;
       if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF) {
          static unsigned divmmc_partition_window_reads = 0;
          if (divmmc_partition_window_reads < 384) {
@@ -49,6 +62,12 @@ u8 xm(unsigned addr)
    }
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
+   if (divmmc_trace_addr && divmmc_fetch_trace_count < 512) {
+      printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=BASE-RAM VALUE=%02X PC=%04X BANKR=%p\\n",
+         addr, mapped_value, cpu.pc & 0xFFFF,
+         (void*)bankr[(addr >> 14) & 3]);
+      ++divmmc_fetch_trace_count;
+   }
    if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
        addr >= 0x50D0 && addr <= 0x5110) {
       static unsigned divmmc_partition_lookup_atm_reads = 0;
