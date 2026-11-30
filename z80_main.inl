@@ -14,7 +14,7 @@ u8 xm(unsigned addr)
       if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
           (addr >= 0x3DF4 && addr <= 0x3DFF)) {
          static unsigned target_read_count = 0;
-         if (target_read_count < 128) {
+         if (target_read_count < 512) {
             printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=DIVMMC\n", addr, vga_value);
             ++target_read_count;
          }
@@ -107,7 +107,7 @@ void wm(unsigned addr, unsigned char val)
       if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
           (addr >= 0x3DF4 && addr <= 0x3DFF)) {
          static unsigned target_write_count = 0;
-         if (target_write_count < 128) {
+         if (target_write_count < 512) {
             printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=DIVMMC\n", addr, val);
             ++target_write_count;
          }
@@ -228,7 +228,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
         (fetch_pc >= 0x3400 && fetch_pc <= 0x3430) ||
         (fetch_pc >= 0x3DF4 && fetch_pc <= 0x3DFF))) {
        static unsigned divmmc_target_m1_trace_count = 0;
-       if (divmmc_target_m1_trace_count < 256) {
+       if (divmmc_target_m1_trace_count < 2048) {
            printf("[DIVMMC] TARGET-M1 PC=%04X OP=%02X NEXT=%04X SP=%04X AF=%04X BC=%04X DE=%04X HL=%04X\n",
                fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->sp, cpu->af, cpu->bc, cpu->de, cpu->hl);
            divmmc_debug_trace_state(fetch_pc);
