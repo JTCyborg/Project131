@@ -128,6 +128,18 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
            ++divmmc_m1_trace_count;
        }
    }
+   // The initial ROM delay loop occupies 0107-010F. Trace its final
+   // iterations and the first instructions after it, independently of
+   // the bounded startup-loop trace above.
+   if (conf.mem_model == MM_ATM710 &&
+       ((fetch_pc == 0x0107 && cpu->bc <= 0x2A05) || fetch_pc > 0x010F)) {
+       static unsigned divmmc_tail_trace_count = 0;
+       if (divmmc_tail_trace_count < 96) {
+           printf("[DIVMMC] M1-TAIL PC=%04X OP=%02X NEXT=%04X AF=%04X BC=%04X\n",
+               fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->af, cpu->bc);
+           ++divmmc_tail_trace_count;
+       }
+   }
    divmmc_m1_post_fetch();
    return opcode;
 }
