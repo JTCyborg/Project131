@@ -192,7 +192,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
     static unsigned divmmc_partition_code_trace = 0;
     if (divmmc_trace_pc >= 0x0B80 && divmmc_trace_pc <= 0x0C40 &&
         divmmc_partition_code_trace < 256) {
-       printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\\n",
+       printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\n",
           divmmc_trace_pc, opcode, cpu->a, cpu->f,
           cpu->bc & 0xFFFF, cpu->de & 0xFFFF, cpu->hl & 0xFFFF,
           cpu->sp & 0xFFFF,
