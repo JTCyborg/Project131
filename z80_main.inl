@@ -41,9 +41,9 @@ u8 xm(unsigned addr)
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
    if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
-       addr >= 0x5000 && addr <= 0x5FFF) {
+       addr >= 0x50D0 && addr <= 0x5110) {
       static unsigned divmmc_partition_lookup_atm_reads = 0;
-      if (divmmc_partition_lookup_atm_reads < 256) {
+      if (divmmc_partition_lookup_atm_reads < 128) {
          printf("[DIVMMC] PARTITION-LOOKUP-READ SRC=RAM n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p PHYS=%p\n",
             divmmc_partition_lookup_atm_reads++, cpu.pc & 0xFFFF, addr,
             mapped_value, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
