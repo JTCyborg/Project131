@@ -12,7 +12,7 @@ u8 xm(unsigned addr)
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
    if (divmmc_mem_read(addr, vga_value)) {
       if (addr == 0x0111 || addr == 0x0112) {
-         printf("[DIVMMC] BOOT-CALLBYTE ADDR=%04X VALUE=%02X\\n", addr, vga_value);
+         printf("[DIVMMC] BOOT-CALLBYTE ADDR=%04X VALUE=%02X\n", addr, vga_value);
       }
       return vga_value;
    }
@@ -39,7 +39,7 @@ u8 xm(unsigned addr)
    if (addr >= 0xFEC8 && addr <= 0xFEFF) {
       static unsigned divmmc_ram_fetch_trace_count = 0;
       if (divmmc_ram_fetch_trace_count < 64) {
-         printf("[DIVMMC] RAM-FETCH ADDR=%04X VALUE=%02X BANK3=%p PHYS=%p\\n",
+         printf("[DIVMMC] RAM-FETCH ADDR=%04X VALUE=%02X BANK3=%p PHYS=%p\n",
             addr, mapped_value, (void*)bankr[3], (void*)mapped_address);
          ++divmmc_ram_fetch_trace_count;
       }
