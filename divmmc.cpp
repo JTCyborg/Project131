@@ -21,6 +21,7 @@ namespace
     static bool automapped = false;
     static unsigned char pending_mapping = 0;
     static unsigned char bank = 0;
+    static unsigned divmmc_debug_reads = 0;
 
     static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
     static unsigned char rom[DIVMMC_ROM_SIZE];
@@ -120,6 +121,7 @@ namespace
         const unsigned long arg = ((unsigned long)command[1] << 24) |
             ((unsigned long)command[2] << 16) |
             ((unsigned long)command[3] << 8) | command[4];
+        printf("[DIVMMC] SD CMD%u ARG=%08lX idle=%d selected=%d\n", (unsigned)cmd, arg, card_idle ? 1 : 0, card_selected ? 1 : 0);
         response_size = response_pos = 0;
 
         switch (cmd)
@@ -289,6 +291,7 @@ void divmmc_reset()
     automapped = false;
     pending_mapping = 0;
     bank = 0;
+    divmmc_debug_reads = 0;
     memset(ram, 0, sizeof(ram));
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
@@ -367,13 +370,21 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     if (!mapped() || address >= 0x4000)
         return false;
 
-    if (address < DIVMMC_ROM_SIZE && !mapram)
+    const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram;
+    if (rom_read)
         value = rom[address];
     else
     {
         const unsigned page = address < DIVMMC_ROM_SIZE ? 3 : bank;
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
+    }
+    if (divmmc_debug_reads < 48)
+    {
+        printf("[DIVMMC] MEM R%02u %04X=%02X src=%s bank=%u\n",
+            divmmc_debug_reads, address & 0xFFFF, value,
+            rom_read ? "ROM" : "RAM", (unsigned)bank);
+        ++divmmc_debug_reads;
     }
     return true;
 }
