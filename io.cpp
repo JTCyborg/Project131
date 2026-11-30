@@ -90,6 +90,8 @@ void out(unsigned port, unsigned char val)
    if (conf.mem_model == MM_ATM710 && spectrum_zxbus_port_write(port, val)) return;
    if (isa_vga_adapter_port_write(port, val)) return;
    if ((port & 0xFF) == 0xE3 && divmmc_enabled()) { divmmc_write_control(val); return; }
+   if ((port & 0xFF) == 0xE7 && divmmc_enabled()) { divmmc_sd_select(val); return; }
+   if ((port & 0xFF) == 0xEB && divmmc_enabled()) { divmmc_sd_write(val); return; }
    u8 p1 = (port & 0xFF);
    brk_port_out = port; brk_port_val = val;
 
@@ -779,6 +781,8 @@ __inline unsigned char in1(unsigned port)
    }
    if (isa_vga_adapter_port_read(port, vga_value)) return vga_value;
    if ((port & 0xFF) == 0xE3 && divmmc_enabled()) return divmmc_read_control();
+   if ((port & 0xFF) == 0xE7 && divmmc_enabled()) return 0xFF;
+   if ((port & 0xFF) == 0xEB && divmmc_enabled()) return divmmc_sd_read();
 
    u8 p1 = (port & 0xFF);
 
