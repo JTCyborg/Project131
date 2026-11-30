@@ -28,7 +28,6 @@ namespace
     static unsigned divmmc_debug_reads = 0;
     static unsigned divmmc_debug_ram_reads = 0;
     static unsigned divmmc_debug_ram_writes = 0;
-    static unsigned divmmc_debug_sd_bytes = 0;
     static unsigned divmmc_debug_sram_watch = 0;
     static unsigned divmmc_debug_bus_trace = 0;
     static bool divmmc_mbr_post_inir_trace = false;
@@ -324,7 +323,6 @@ void divmmc_reset()
     divmmc_debug_reads = 0;
     divmmc_debug_ram_reads = 0;
     divmmc_debug_ram_writes = 0;
-    divmmc_debug_sd_bytes = 0;
     divmmc_debug_sram_watch = 0;
     divmmc_debug_bus_trace = 0;
     divmmc_mbr_post_inir_trace = false;
@@ -416,7 +414,6 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
 {
     if (!mapped() || address >= 0x4000)
         return false;
-
     const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram;
     if (rom_read)
         value = rom[address];
@@ -425,48 +422,16 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
-        // MBR is staged by the ROM at 3E00-3FFF. Log its subsequent reads
-        // with the actual SRAM page and DivMMC mapping state.
         if (divmmc_mbr_post_inir_trace &&
-            address >= 0x3E00 && address <= 0x3FFF &&
-            divmmc_mbr_post_inir_reads < 512)
+            ((address >= 0x3FBE && address <= 0x3FC9) ||
+             address == 0x3FFE || address == 0x3FFF) &&
+            divmmc_mbr_post_inir_reads < 16)
         {
-            printf("[DIVMMC] MBR-POST-INIR-READ n=%u ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\n",
-                divmmc_mbr_post_inir_reads++, address & 0xFFFF,
-                page, offset, value, (unsigned)bank,
-                conmem ? 1 : 0, mapram ? 1 : 0,
-                automapped ? 1 : 0, mapcond ? 1 : 0);
-        }
-        if (address >= 0x3415 && address <= 0x3417 && divmmc_debug_sram_watch < 256)
-        {
-            printf("[DIVMMC] SRAM-WATCH READ addr=%04X page=%u offset=%04X value=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-                address, page, offset, value, (unsigned)bank, conmem ? 1 : 0,
+            printf("[DIVMMC] MBR-FIELD-READ ADDR=%04X PAGE=%u VALUE=%02X BANK=%u MAPRAM=%d AUTOMAP=%d\n",
+                address & 0xFFFF, page, value, (unsigned)bank,
                 mapram ? 1 : 0, automapped ? 1 : 0);
-            ++divmmc_debug_sram_watch;
+            ++divmmc_mbr_post_inir_reads;
         }
-        if (divmmc_debug_ram_reads < 64)
-        {
-            printf("[DIVMMC] SRAM READ addr=%04X page=%u offset=%04X value=%02X CONMEM=%d MAPRAM=%d BANK=%u\n",
-                address & 0xFFFF, page, offset, value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank);
-            ++divmmc_debug_ram_reads;
-        }
-    }
-    if (((address >= 0x0080 && address <= 0x0086) ||
-         (address >= 0x3415 && address <= 0x3417)) &&
-        divmmc_debug_bus_trace < 64)
-    {
-        printf("[DIVMMC] BUS-READ addr=%04X value=%02X src=%s page=%u bank=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-            address & 0xFFFF, value, rom_read ? "ROM" : "RAM",
-            rom_read ? 0U : (address < DIVMMC_ROM_SIZE ? 3U : ram_bank(address)),
-            (unsigned)bank, conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
-        ++divmmc_debug_bus_trace;
-    }
-    if (divmmc_debug_reads < 48)
-    {
-        printf("[DIVMMC] MEM R%02u %04X=%02X src=%s bank=%u\n",
-            divmmc_debug_reads, address & 0xFFFF, value,
-            rom_read ? "ROM" : "RAM", (unsigned)bank);
-        ++divmmc_debug_reads;
     }
     return true;
 }
@@ -475,56 +440,12 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 {
     if (!mapped() || address >= 0x4000)
         return false;
-
     if (address < DIVMMC_ROM_SIZE)
-    {
-        // The ROM window is read-only. In MAPRAM mode page 3 replaces the
-        // ROM, but remains write-protected by the DivMMC hardware.
         return true;
-    }
-    else
-    {
-        // MAPRAM also write-protects page 3 when selected in the upper window.
-        const unsigned page = ram_bank(address);
-        if (mapram && page == 3)
-            return true;
-        ram[page][address - DIVMMC_ROM_SIZE] = value;
-        if (address >= 0x3E00 && address <= 0x3FFF)
-        {
-            static unsigned mbr_write_count = 0;
-            if (mbr_write_count < 512)
-            {
-                printf("[DIVMMC] MBR-SRAM-WRITE n=%u ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\n",
-                    mbr_write_count++, address & 0xFFFF, page,
-                    address - DIVMMC_ROM_SIZE, value, (unsigned)bank,
-                    conmem ? 1 : 0, mapram ? 1 : 0,
-                    automapped ? 1 : 0, mapcond ? 1 : 0);
-            }
-        }
-        if (address >= 0x3415 && address <= 0x3417 && divmmc_debug_sram_watch < 256)
-        {
-            printf("[DIVMMC] SRAM-WATCH WRITE addr=%04X page=%u offset=%04X value=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-                address, page, address - DIVMMC_ROM_SIZE, value, (unsigned)bank,
-                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
-            ++divmmc_debug_sram_watch;
-        }
-    }
-    if (((address >= 0x0080 && address <= 0x0086) ||
-         (address >= 0x3415 && address <= 0x3417)) &&
-        divmmc_debug_bus_trace < 64)
-    {
-        printf("[DIVMMC] BUS-WRITE addr=%04X value=%02X page=%u bank=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-            address & 0xFFFF, value, ram_bank(address), (unsigned)bank,
-            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
-        ++divmmc_debug_bus_trace;
-    }
-    if (divmmc_debug_ram_writes < 64)
-    {
-        printf("[DIVMMC] SRAM WRITE addr=%04X value=%02X page=%u CONMEM=%d MAPRAM=%d BANK=%u\n",
-            address & 0xFFFF, value, ram_bank(address),
-            conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank);
-        ++divmmc_debug_ram_writes;
-    }
+    const unsigned page = ram_bank(address);
+    if (mapram && page == 3)
+        return true;
+    ram[page][address - DIVMMC_ROM_SIZE] = value;
     return true;
 }
 
@@ -690,11 +611,5 @@ unsigned char divmmc_sd_read()
     if (response_pos >= response_size)
         return 0xFF;
     const unsigned char value = response[response_pos++];
-    if (divmmc_debug_sd_bytes < 160)
-    {
-        printf("[DIVMMC] SD RX[%u]=%02X remaining=%u multi_read=%d\n",
-            divmmc_debug_sd_bytes, value, response_size - response_pos, multi_read_active ? 1 : 0);
-        ++divmmc_debug_sd_bytes;
-    }
     return value;
 }
