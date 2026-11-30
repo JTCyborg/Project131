@@ -233,7 +233,7 @@ namespace
                 fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
             {
                 queue_byte(card_idle ? 0x01 : 0x04);
-                printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX sectors=%lu\\n", arg, card_sectors);
+                printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX sectors=%lu\n", arg, card_sectors);
                 break;
             }
             queue_byte(0x00);
