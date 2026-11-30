@@ -3,11 +3,27 @@
 #include "emul.h"
 #include "vars.h"
 #include "memory.h"
+#include "divmmc.h"
 #include "util.h"
 
 // input: ports 7FFD,1FFD,DFFD,FFF7,FF77,EFF7, flags CF_TRDOS,CF_CACHEON
 void set_banks()
 {
+   static unsigned divmmc_map_trace = 0;
+   const bool trace_divmmc_map = conf.mem_model == MM_ATM710 &&
+       divmmc_enabled() && divmmc_map_trace < 48;
+   if (trace_divmmc_map)
+   {
+       ++divmmc_map_trace;
+       printf("[DIVMMC] ATM-MAP ENTER n=%u P7FFD=%02X P1FFD=%02X aFF77=%03X pFF77=%02X FLAGS=%08X FFF7=%03X,%03X,%03X,%03X,%03X,%03X,%03X,%03X\n",
+           divmmc_map_trace, comp.p7FFD, comp.p1FFD, comp.aFF77, comp.pFF77,
+           comp.flags, comp.pFFF7[0], comp.pFFF7[1], comp.pFFF7[2], comp.pFFF7[3],
+           comp.pFFF7[4], comp.pFFF7[5], comp.pFFF7[6], comp.pFFF7[7]);
+       printf("[DIVMMC] ATM-MAP ENTRY BANK0 R/W=%p/%p BANK1 R/W=%p/%p BANK2 R/W=%p/%p BANK3 R/W=%p/%p\n",
+           (void*)bankr[0], (void*)bankw[0], (void*)bankr[1], (void*)bankw[1],
+           (void*)bankr[2], (void*)bankw[2], (void*)bankr[3], (void*)bankw[3]);
+   }
+
    bankw[1] = bankr[1] = RAM_BASE_M + 5*PAGE;
    bankw[2] = bankr[2] = RAM_BASE_M + 2*PAGE;
 
@@ -72,9 +88,9 @@ void set_banks()
          bank3 = RAM_BASE_M + (bank & temp.ram_mask) * PAGE;
 
 /*
-         // îáðàáîòêà ïàìÿòè gmx (êîíôëèêòóåò ñî ñòàíäàðòíûì profrom)
-         // íóæíî ñäåëàòü ôëàã çàïèñè â ïîðò 7EFD, è åñëè áûëà õîòü îäíà çàïèñü
-         // òî îáðàáàòûâàòü rom ïî ñòàíäàðòó gmx
+         // Ã®Ã¡Ã°Ã Ã¡Ã®Ã²ÃªÃ  Ã¯Ã Ã¬Ã¿Ã²Ã¨ gmx (ÃªÃ®Ã­Ã´Ã«Ã¨ÃªÃ²Ã³Ã¥Ã² Ã±Ã® Ã±Ã²Ã Ã­Ã¤Ã Ã°Ã²Ã­Ã»Ã¬ profrom)
+         // Ã­Ã³Ã¦Ã­Ã® Ã±Ã¤Ã¥Ã«Ã Ã²Ã¼ Ã´Ã«Ã Ã£ Ã§Ã Ã¯Ã¨Ã±Ã¨ Ã¢ Ã¯Ã®Ã°Ã² 7EFD, Ã¨ Ã¥Ã±Ã«Ã¨ Ã¡Ã»Ã«Ã  ÃµÃ®Ã²Ã¼ Ã®Ã¤Ã­Ã  Ã§Ã Ã¯Ã¨Ã±Ã¼
+         // Ã²Ã® Ã®Ã¡Ã°Ã Ã¡Ã Ã²Ã»Ã¢Ã Ã²Ã¼ rom Ã¯Ã® Ã±Ã²Ã Ã­Ã¤Ã Ã°Ã²Ã³ gmx
          comp.profrom_bank = ((comp.p7EFD >> 4) & 3) & temp.profrom_mask;
          {
              unsigned char *base = ROM_BASE_M + (comp.profrom_bank * 64*1024);
@@ -85,7 +101,7 @@ void set_banks()
          }
 */
 
-         // Äîðàáîòêà èç êíèæêè gmx (âêëþ÷åíèå ïîðòîâ dos èç ÎÇÓ, ñäåëàíî íåìíîãî íå òàê êàê â ðåàëüíîé ñõåìå)
+         // Ã„Ã®Ã°Ã Ã¡Ã®Ã²ÃªÃ  Ã¨Ã§ ÃªÃ­Ã¨Ã¦ÃªÃ¨ gmx (Ã¢ÃªÃ«Ã¾Ã·Ã¥Ã­Ã¨Ã¥ Ã¯Ã®Ã°Ã²Ã®Ã¢ dos Ã¨Ã§ ÃŽÃ‡Ã“, Ã±Ã¤Ã¥Ã«Ã Ã­Ã® Ã­Ã¥Ã¬Ã­Ã®Ã£Ã® Ã­Ã¥ Ã²Ã Ãª ÃªÃ Ãª Ã¢ Ã°Ã¥Ã Ã«Ã¼Ã­Ã®Ã© Ã±ÃµÃ¥Ã¬Ã¥)
          if(comp.p1FFD & 4)
              comp.flags |= CF_TRDOS;
          if(comp.p1FFD & 2)
@@ -274,6 +290,15 @@ void set_banks()
    if (bankr[2] >= ROM_BASE_M) bankw[2] = TRASH_M;
    if (bankr[3] >= ROM_BASE_M) bankw[3] = TRASH_M;
 
+   if (trace_divmmc_map)
+   {
+       printf("[DIVMMC] ATM-MAP EXIT  n=%u P7FFD=%02X MAP=%u aFF77=%03X pFF77=%02X FLAGS=%08X\n",
+           divmmc_map_trace, comp.p7FFD, (comp.p7FFD & 0x10) ? 4 : 0,
+           comp.aFF77, comp.pFF77, comp.flags);
+       printf("[DIVMMC] ATM-MAP RESULT BANK0 R/W=%p/%p BANK1 R/W=%p/%p BANK2 R/W=%p/%p BANK3 R/W=%p/%p\n",
+           (void*)bankr[0], (void*)bankw[0], (void*)bankr[1], (void*)bankw[1],
+           (void*)bankr[2], (void*)bankw[2], (void*)bankr[3], (void*)bankw[3]);
+   }
 
    unsigned char dosflags = CF_LEAVEDOSRAM;
    if (conf.mem_model == MM_PENTAGON || conf.mem_model == MM_PROFI)
@@ -422,7 +447,7 @@ unsigned char cmos_read()
    if ((1 << reg) & ((1<<0)|(1<<2)|(1<<4)|(1<<6)|(1<<7)|(1<<8)|(1<<9)|(1<<12)))
    {
       unsigned long long tsc = rdtsc();
-      // [vv] ×àñû ÷èòàþòñÿ íå ÷àùå äâóõ ðàç â ñåêóíäó
+      // [vv] Ã—Ã Ã±Ã» Ã·Ã¨Ã²Ã Ã¾Ã²Ã±Ã¿ Ã­Ã¥ Ã·Ã Ã¹Ã¥ Ã¤Ã¢Ã³Ãµ Ã°Ã Ã§ Ã¢ Ã±Ã¥ÃªÃ³Ã­Ã¤Ã³
       if ((tsc-last_tsc) >= 25 * temp.ticks_frame)
       {
           GetLocalTime(&st);
