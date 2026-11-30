@@ -22,6 +22,9 @@ namespace
     static unsigned char pending_mapping = 0;
     static unsigned char bank = 0;
     static unsigned divmmc_debug_reads = 0;
+    static unsigned divmmc_debug_ram_reads = 0;
+    static unsigned divmmc_debug_ram_writes = 0;
+    static unsigned divmmc_debug_sd_bytes = 0;
 
     static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
     static unsigned char rom[DIVMMC_ROM_SIZE];
@@ -292,6 +295,9 @@ void divmmc_reset()
     pending_mapping = 0;
     bank = 0;
     divmmc_debug_reads = 0;
+    divmmc_debug_ram_reads = 0;
+    divmmc_debug_ram_writes = 0;
+    divmmc_debug_sd_bytes = 0;
     memset(ram, 0, sizeof(ram));
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
@@ -360,9 +366,15 @@ void divmmc_write_control(unsigned char value)
     if (!enabled)
         return;
 
+    const bool old_conmem = conmem;
+    const bool old_mapram = mapram;
+    const unsigned char old_bank = bank;
     conmem = (value & 0x80) != 0;
     mapram = (value & 0x40) != 0;
     bank = value & 0x0F;
+    if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
+        printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
+            value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, mapped() ? 1 : 0);
 }
 
 bool divmmc_mem_read(unsigned address, unsigned char& value)
@@ -378,6 +390,12 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned page = address < DIVMMC_ROM_SIZE ? 3 : bank;
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
+        if (divmmc_debug_ram_reads < 64)
+        {
+            printf("[DIVMMC] SRAM READ addr=%04X page=%u offset=%04X value=%02X CONMEM=%d MAPRAM=%d BANK=%u\n",
+                address & 0xFFFF, page, offset, value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank);
+            ++divmmc_debug_ram_reads;
+        }
     }
     if (divmmc_debug_reads < 48)
     {
@@ -403,6 +421,13 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     else
     {
         ram[bank][address - DIVMMC_ROM_SIZE] = value;
+    }
+    if (divmmc_debug_ram_writes < 64)
+    {
+        printf("[DIVMMC] SRAM WRITE addr=%04X value=%02X page=%u CONMEM=%d MAPRAM=%d BANK=%u\n",
+            address & 0xFFFF, value, address < DIVMMC_ROM_SIZE ? 3U : (unsigned)bank,
+            conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank);
+        ++divmmc_debug_ram_writes;
     }
     return true;
 }
@@ -454,6 +479,8 @@ void divmmc_sd_select(unsigned char value)
         return;
 
     card_selected = selected;
+    printf("[DIVMMC] SD CS=%d value=%02X idle=%d sectors=%lu\n",
+        card_selected ? 1 : 0, value, card_idle ? 1 : 0, card_sectors);
     command_size = response_size = response_pos = 0;
     awaiting_write_token = receiving_write_data = false;
     multi_read_active = multi_write_active = false;
@@ -540,5 +567,12 @@ unsigned char divmmc_sd_read()
     }
     if (response_pos >= response_size)
         return 0xFF;
-    return response[response_pos++];
+    const unsigned char value = response[response_pos++];
+    if (divmmc_debug_sd_bytes < 160)
+    {
+        printf("[DIVMMC] SD RX[%u]=%02X remaining=%u multi_read=%d\n",
+            divmmc_debug_sd_bytes, value, response_size - response_pos, multi_read_active ? 1 : 0);
+        ++divmmc_debug_sd_bytes;
+    }
+    return value;
 }
