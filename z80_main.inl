@@ -71,6 +71,21 @@ u8 xm(unsigned addr)
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
 
+   // Focus only on the ESXDOS scan buffer observed at 50E0-50F7.
+   // Keep this counter independent from the broad 5000-5FFF trace, which
+   // is consumed earlier by stack accesses around 5E00.
+   if (addr >= 0x50D0 && addr <= 0x5110) {
+      static unsigned divmmc_esxdos_scan_read_count = 0;
+      if (divmmc_esxdos_scan_read_count < 256) {
+         printf("[DIVMMC] ESXDOS-SCAN-READ n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKR=%p PHYS=%p\\n",
+            divmmc_esxdos_scan_read_count, addr, mapped_value,
+            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+            cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
+         ++divmmc_esxdos_scan_read_count;
+      }
+   }
+
    // Trace the RAM bytes consumed by the ESXDOS routine called at 0B03.
    // The previous trace showed HL advancing through 50xx, but did not expose
    // the actual byte returned by the memory subsystem.
@@ -204,6 +219,18 @@ void wm(unsigned addr, unsigned char val)
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
             (void*)bankw[(addr >> 14) & 3]);
          ++divmmc_partition_data_write_count;
+      }
+   }
+
+   if (addr >= 0x50D0 && addr <= 0x5110) {
+      static unsigned divmmc_esxdos_scan_write_count = 0;
+      if (divmmc_esxdos_scan_write_count < 256) {
+         printf("[DIVMMC] ESXDOS-SCAN-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X BANKW=%p\\n",
+            divmmc_esxdos_scan_write_count, addr, val,
+            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+            cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            (void*)bankw[(addr >> 14) & 3]);
+         ++divmmc_esxdos_scan_write_count;
       }
    }
 
