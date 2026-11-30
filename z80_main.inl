@@ -11,6 +11,17 @@ u8 xm(unsigned addr)
    unsigned char vga_value;
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
    if (divmmc_mem_read(addr, vga_value)) {
+      // Trace every DivMMC read from the complete MBR staging window.
+      // This reveals whether ESXDOS actually inspects the sector it just loaded.
+      if (addr >= 0x3E00 && addr <= 0x3FFF) {
+         static unsigned divmmc_mbr_buffer_read_count = 0;
+         if (divmmc_mbr_buffer_read_count < 1024) {
+            printf("[DIVMMC] MBR-BUFFER-READ n=%u ADDR=%04X VALUE=%02X PC=%04X BANKR=%p\n",
+               divmmc_mbr_buffer_read_count, addr, vga_value,
+               cpu.pc & 0xFFFF, (void*)bankr[(addr >> 14) & 3]);
+            ++divmmc_mbr_buffer_read_count;
+         }
+      }
       if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
           (addr >= 0x3DF4 && addr <= 0x3DFF) ||
 
