@@ -118,7 +118,16 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    divmmc_m1_pre_fetch(cpu->pc);
    cpu->r_low++;// = (cpu->r & 0x80) + ((cpu->r+1) & 0x7F);
    cpu->t += 4;
+   unsigned fetch_pc = cpu->pc & 0xFFFF;
    unsigned char opcode = xm(cpu->pc++);
+   if (conf.mem_model == MM_ATM710 && fetch_pc >= 0x0100 && fetch_pc <= 0x0110) {
+       static unsigned divmmc_m1_trace_count = 0;
+       if (divmmc_m1_trace_count < 160) {
+           printf("[DIVMMC] M1 PC=%04X OP=%02X NEXT=%04X AF=%04X BC=%04X\n",
+               fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->af, cpu->bc);
+           ++divmmc_m1_trace_count;
+       }
+   }
    divmmc_m1_post_fetch();
    return opcode;
 }
