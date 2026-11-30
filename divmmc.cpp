@@ -417,7 +417,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         value = rom[address];
         // Unbounded ROM access trace: record every CPU read served by the
         // DivMMC ROM overlay, including opcode fetches and ordinary data reads.
-        printf("[DIVMMC] ROM-READ PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d BANK=%u\\n",
+        printf("[DIVMMC] ROM-READ PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d BANK=%u\n",
             cpu.pc & 0xFFFF, address & 0xFFFF, value,
             conmem ? 1 : 0, automapped ? 1 : 0, (unsigned)bank);
     }
@@ -446,7 +446,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         return false;
     // The lower window is ROM, or MAPRAM page 3; both are read-only.
     if (address < DIVMMC_ROM_SIZE) {
-        printf("[DIVMMC] ROM-WRITE-IGNORED PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\\n",
+        printf("[DIVMMC] ROM-WRITE-IGNORED PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\n",
             cpu.pc & 0xFFFF, address & 0xFFFF, value,
             conmem ? 1 : 0, automapped ? 1 : 0, mapram ? 1 : 0,
             (unsigned)bank);
