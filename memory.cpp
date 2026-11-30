@@ -398,7 +398,8 @@ void set_mode(ROM_MODE mode)
    comp.pDFFD &= ~0x10;
    comp.flags &= ~CF_CACHEON;
 
-   // comp.aFF77 |= 0x100; // enable ATM memory
+   if (conf.mem_model == MM_ATM710 || conf.mem_model == MM_ATM3)
+      comp.aFF77 |= 0x100; // enable ATM memory (pen=1) before rebuilding the map
 
    switch (mode)
    {
