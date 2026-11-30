@@ -488,7 +488,7 @@ void divmmc_m1_post_fetch()
 
 void divmmc_sd_select(unsigned char value)
 {
-    const bool selected = (value & 0x01) == 0; // Standard DivMMC CS is active-low.
+    const bool selected = (value & 0x03) == 0x02; // Card select is encoded as %10 in A1:A0.
     if (selected == card_selected)
         return;
 
