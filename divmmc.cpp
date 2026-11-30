@@ -449,7 +449,12 @@ void divmmc_sd_write(unsigned char value)
             queue_byte(0x00); // busy
             queue_byte(0xFF); // ready
             receiving_write_data = false;
-            if (multi_write_active) ++write_sector;
+            if (multi_write_active)
+            {
+                ++write_sector;
+                awaiting_write_token = write_sector < card_sectors;
+                if (!awaiting_write_token) multi_write_active = false;
+            }
             else awaiting_write_token = false;
         }
         return;
