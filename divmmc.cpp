@@ -277,7 +277,7 @@ namespace
         }
     }
 
-
+}
 
 void divmmc_reset()
 {
@@ -442,7 +442,7 @@ void divmmc_m1_pre_fetch(unsigned address)
          address == 0x04C6 || address == 0x0562))
     {
         map_after_fetch = true;
-        printf("[DIVMMC] AUTOMAP-ARM PC=%04X TIMING=POST-FETCH\\n", address);
+        printf("[DIVMMC] AUTOMAP-ARM PC=%04X TIMING=POST-FETCH\n", address);
     }
 
     // 3D00-3DFF is the one immediate automap area: switch before
@@ -450,14 +450,14 @@ void divmmc_m1_pre_fetch(unsigned address)
     if (!automapped && address >= 0x3D00 && address <= 0x3DFF)
     {
         automapped = true;
-        printf("[DIVMMC] AUTOMAP-IMMEDIATE PC=%04X TIMING=PRE-FETCH\\n", address);
+        printf("[DIVMMC] AUTOMAP-IMMEDIATE PC=%04X TIMING=PRE-FETCH\n", address);
     }
 
     // ESXDOS off-area: unmap only after fetching the opcode at 1FF8-1FFF.
     if (automapped && address >= 0x1FF8 && address <= 0x1FFF)
     {
         unmap_after_fetch = true;
-        printf("[DIVMMC] AUTOMAP-EXIT-ARM PC=%04X TIMING=POST-FETCH\\n", address);
+        printf("[DIVMMC] AUTOMAP-EXIT-ARM PC=%04X TIMING=POST-FETCH\n", address);
     }
 }
 
@@ -482,12 +482,12 @@ void divmmc_m1_post_fetch()
     if (map_after_fetch)
     {
         automapped = true;
-        printf("[DIVMMC] AUTOMAP-SET POST-FETCH\\n");
+        printf("[DIVMMC] AUTOMAP-SET POST-FETCH\n");
     }
     if (unmap_after_fetch)
     {
         automapped = false;
-        printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH\\n");
+        printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH\n");
     }
     map_after_fetch = false;
     unmap_after_fetch = false;
