@@ -99,10 +99,10 @@ void out(unsigned port, unsigned char val)
        divmmc_write_control(val); return;
    }
    if ((port & 0xFF) == 0xE7 && divmmc_enabled()) {
-       divmmc_sd_select(val); return;
+       divmmc_sd_select(val, cpu.pc); return;
    }
    if ((port & 0xFF) == 0xEB && divmmc_enabled()) {
-       divmmc_sd_write(val); return;
+       divmmc_sd_write(val, cpu.pc); return;
    }
    u8 p1 = (port & 0xFF);
    brk_port_out = port; brk_port_val = val;
@@ -799,7 +799,7 @@ __inline unsigned char in1(unsigned port)
    if ((port & 0xFF) == 0xE7 && divmmc_enabled())
        return 0xFF;
    if ((port & 0xFF) == 0xEB && divmmc_enabled())
-       return divmmc_sd_read();
+       return divmmc_sd_read(cpu.pc);
 
    u8 p1 = (port & 0xFF);
 
