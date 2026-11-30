@@ -26,6 +26,16 @@ u8 xm(unsigned addr)
    }
    if (divmmc_mem_read(addr, vga_value)) {
        divmmc_last_fetch_source = 1;
+      if ((cpu.pc & 0xFFFF) >= 0x0B80 && (cpu.pc & 0xFFFF) <= 0x0D80 &&
+          addr >= 0x3FE0 && addr <= 0x4013) {
+         static unsigned divmmc_buffer_source_trace = 0;
+         if (divmmc_buffer_source_trace < 128) {
+            printf("[DIVMMC] BUFFER-READ SRC=DIVMMC PC=%04X ADDR=%04X VALUE=%02X BANKR=%p\\n",
+               cpu.pc & 0xFFFF, addr, vga_value,
+               (void*)bankr[(addr >> 14) & 3]);
+            ++divmmc_buffer_source_trace;
+         }
+      }
       if (divmmc_trace_addr && divmmc_fetch_trace_count < 512)
          printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=DIVMMC VALUE=%02X PC=%04X\n",
             addr, vga_value, cpu.pc & 0xFFFF), ++divmmc_fetch_trace_count;
@@ -68,6 +78,16 @@ u8 xm(unsigned addr)
    }
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
+   if ((cpu.pc & 0xFFFF) >= 0x0B80 && (cpu.pc & 0xFFFF) <= 0x0D80 &&
+       addr >= 0x3FE0 && addr <= 0x4013) {
+      static unsigned divmmc_buffer_base_trace = 0;
+      if (divmmc_buffer_base_trace < 128) {
+         printf("[DIVMMC] BUFFER-READ SRC=BASE-RAM PC=%04X ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p\\n",
+            cpu.pc & 0xFFFF, addr, mapped_value,
+            (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
+         ++divmmc_buffer_base_trace;
+      }
+   }
    if (divmmc_trace_addr && divmmc_fetch_trace_count < 512) {
       printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=BASE-RAM VALUE=%02X PC=%04X BANKR=%p\n",
          addr, mapped_value, cpu.pc & 0xFFFF,
