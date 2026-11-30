@@ -481,7 +481,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (divmmc_debug_ram_writes < 64)
     {
         printf("[DIVMMC] SRAM WRITE addr=%04X value=%02X page=%u CONMEM=%d MAPRAM=%d BANK=%u\n",
-            address & 0xFFFF, value, address < DIVMMC_ROM_SIZE ? 3U : ram_bank(),
+            address & 0xFFFF, value, ram_bank(address),
             conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank);
         ++divmmc_debug_ram_writes;
     }
