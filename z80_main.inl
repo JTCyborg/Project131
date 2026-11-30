@@ -193,11 +193,21 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    cpu->r_low++;
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
-    // Bounded instruction trace around the ESXDOS partition lookup consumer.
-    // Log the opcode already fetched above; do not perform a second memory read.
+    // Arm on the actual partition-lookup helper. Earlier PCs in this range
+    // include the generic ESXDOS string printer and consume the trace budget
+    // before the MBR/partition lookup code is reached.
+    static bool divmmc_partition_code_trace_armed = false;
     static unsigned divmmc_partition_code_trace = 0;
-    if (divmmc_trace_pc >= 0x0B80 && divmmc_trace_pc <= 0x0D80 &&
-        divmmc_partition_code_trace < 768) {
+    if (!divmmc_partition_code_trace_armed && divmmc_trace_pc == 0x0BB9) {
+       divmmc_partition_code_trace_armed = true;
+       printf("[DIVMMC] PARTITION-CODE-ARM PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+          divmmc_trace_pc, cpu->a, cpu->f, cpu->bc & 0xFFFF,
+          cpu->de & 0xFFFF, cpu->hl & 0xFFFF, cpu->sp & 0xFFFF);
+    }
+    // Log the opcode already fetched above; do not perform a second memory read.
+    if (divmmc_partition_code_trace_armed &&
+        divmmc_trace_pc >= 0x0B80 && divmmc_trace_pc <= 0x0D80 &&
+        divmmc_partition_code_trace < 1024) {
        printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X SRC=%s A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\n",
           divmmc_trace_pc, opcode,
           divmmc_last_fetch_source == 1 ? "DIVMMC" :
