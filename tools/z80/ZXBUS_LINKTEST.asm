@@ -128,10 +128,17 @@ BUILD_ATM_LOOP:
         JP NZ,FAIL_WRITE
         CALL ACK
 
+        ; Heartbeat via border colour: never print per-cycle characters.
+        ; This keeps the Spectrum screen fixed during an unlimited run.
+        LD A,(ITERATION)
+        AND 1
+        JR Z,HEARTBEAT_GREEN
+        LD A,1
+        JR HEARTBEAT_SET
+HEARTBEAT_GREEN:
         LD A,4
+HEARTBEAT_SET:
         OUT (254),A
-        LD A,'.'
-        RST $10
         JP LINK_LOOP
 
 ; A=opcode, B=payload length, HL=payload.
