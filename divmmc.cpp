@@ -306,8 +306,11 @@ namespace
 
 void divmmc_reset()
 {
-    enabled = conf.mem_model == MM_ATM710 &&
-        GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
+    // DivMMC is an external ZX bus device; allow it on standard Spectrum
+    // models (including Pentagon) as well as ATM. The memory/M1 overlay
+    // handlers below are model-independent; ATM-specific diagnostics remain
+    // guarded at their call sites.
+    enabled = GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     conmem = false;
     mapram = false;
     automapped = false;
