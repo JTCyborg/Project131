@@ -550,7 +550,21 @@ static Z80OPCODE ope_B1(Z80 *cpu) { // cpir
 static Z80OPCODE ope_B2(Z80 *cpu) { // inir | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | BC==0 M:4 T:16 (4, 5, 3, 4)
     cpu->t += 8;
     cpu->memptr = cpu->bc + 1;
-    cpu->MemIf->wm(cpu->hl++, cpu->in(cpu->bc));
+    {
+        const unsigned short dst = cpu->hl;
+        const unsigned char value = cpu->in(cpu->bc);
+        static unsigned divmmc_inir_write_trace = 0;
+        if ((cpu->pc & 0xFFFF) >= 0x1F00 &&
+            (cpu->pc & 0xFFFF) <= 0x1FFF &&
+            divmmc_inir_write_trace < 512) {
+            printf("[DIVMMC] INIR-WRITE n=%u PC=%04X BC=%04X HL=%04X VALUE=%02X\\n",
+                divmmc_inir_write_trace, cpu->pc & 0xFFFF,
+                cpu->bc & 0xFFFF, dst, value);
+            ++divmmc_inir_write_trace;
+        }
+        cpu->MemIf->wm(dst, value);
+        cpu->hl++;
+    }
     dec8(cpu, cpu->b);
     if(cpu->b)
     {
