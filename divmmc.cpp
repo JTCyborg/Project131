@@ -62,11 +62,17 @@ namespace
         return enabled && (conmem || automapped);
     }
 
-    // The EPM3256 reference design exposes all six bank bits on bankout[5:0].
-    // The selected SRAM bank is therefore the full 0..63 control value.
-    static unsigned ram_bank()
+    // Match the EPM3256 bankout equations exactly:
+    // bankout[1:0] = bank[1:0] OR ~A13
+    // bankout[5:2] = bank[5:2] AND A13
+    // Thus the lower 8K window (A13=0, MAPRAM) is always SRAM bank 3,
+    // while the upper 8K window (A13=1) selects the full 0..63 bank.
+    static unsigned ram_bank(unsigned address)
     {
-        return bank & 0x3F;
+        const unsigned a13 = (address & 0x2000) ? 1U : 0U;
+        const unsigned low = (bank & 0x03U) | (a13 ? 0U : 0x03U);
+        const unsigned high = (bank & 0x3CU) & (a13 ? 0x3CU : 0U);
+        return (high | low) & 0x3FU;
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
@@ -400,7 +406,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         value = rom[address];
     else
     {
-        const unsigned page = address < DIVMMC_ROM_SIZE ? 3 : ram_bank();
+        const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
         if (address >= 0x3415 && address <= 0x3417 && divmmc_debug_sram_watch < 256)
@@ -423,7 +429,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     {
         printf("[DIVMMC] BUS-READ addr=%04X value=%02X src=%s page=%u bank=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
             address & 0xFFFF, value, rom_read ? "ROM" : "RAM",
-            rom_read ? 0U : (address < DIVMMC_ROM_SIZE ? 3U : ram_bank()),
+            rom_read ? 0U : (address < DIVMMC_ROM_SIZE ? 3U : ram_bank(address)),
             (unsigned)bank, conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
         ++divmmc_debug_bus_trace;
     }
@@ -451,7 +457,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     else
     {
         // MAPRAM also write-protects page 3 when selected in the upper window.
-        const unsigned page = ram_bank();
+        const unsigned page = ram_bank(address);
         if (mapram && page == 3)
             return true;
         ram[page][address - DIVMMC_ROM_SIZE] = value;
@@ -468,7 +474,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         divmmc_debug_bus_trace < 64)
     {
         printf("[DIVMMC] BUS-WRITE addr=%04X value=%02X page=%u bank=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-            address & 0xFFFF, value, ram_bank(), (unsigned)bank,
+            address & 0xFFFF, value, ram_bank(address), (unsigned)bank,
             conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
         ++divmmc_debug_bus_trace;
     }
