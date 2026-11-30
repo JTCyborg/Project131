@@ -19,7 +19,11 @@ namespace
     static bool conmem = false;
     static bool mapram = false;
     static bool automapped = false;
-    static unsigned char pending_mapping = 0;
+    // Mirrors the EPM3256 mapcond/automap flip-flops.
+    static bool mapcond = false;
+    static bool pending_mapcond = false;
+    static bool pending_automapped = false;
+    static bool pending_m1_update = false;
     static unsigned char bank = 0;
     static unsigned divmmc_debug_reads = 0;
     static unsigned divmmc_debug_ram_reads = 0;
@@ -301,7 +305,10 @@ void divmmc_reset()
     conmem = false;
     mapram = false;
     automapped = false;
-    pending_mapping = 0;
+    mapcond = false;
+    pending_mapcond = false;
+    pending_automapped = false;
+    pending_m1_update = false;
     bank = 0;
     divmmc_debug_reads = 0;
     divmmc_debug_ram_reads = 0;
@@ -457,33 +464,28 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
 void divmmc_m1_pre_fetch(unsigned address)
 {
-    pending_mapping = 0;
-    if (!enabled || conmem)
+    pending_m1_update = false;
+    if (!enabled)
         return;
 
     address &= 0xFFFF;
 
-    // The 3Dxx automap window is asserted before the opcode fetch.
-    // The other esxDOS triggers take effect after their triggering M1 cycle.
-    if ((address & 0xFF00) == 0x3D00)
-    {
-        automapped = true;
-        return;
-    }
+    // EPM3256 reference logic (microdrv/DivMMC/3256/divmmc.vhd):
+    //   mapcond <= mapterm or map3DXX or (mapcond and map1F00);
+    //   automap <= mapcond or map3DXX;
+    // Both assignments use OLD flip-flop values. Stage the next state
+    // before opcode fetch; publish it only after the current M1 cycle.
+    const bool map3dxx = (address & 0xFF00) == 0x3D00;
+    const bool mapterm = automap_on_address(address);
+    const bool map1f00 = !(address >= 0x1FF8 && address <= 0x1FFF);
 
-    if (automapped)
-    {
-        if (address >= 0x1FF8 && address <= 0x1FFF)
-            pending_mapping = 2;
-        return;
-    }
+    pending_mapcond = mapterm || map3dxx || (mapcond && map1f00);
+    pending_automapped = mapcond || map3dxx;
+    pending_m1_update = true;
 
-    if (automap_on_address(address))
-    {
-        pending_mapping = 1;
-        if (address == 0x0000)
-            printf("[DIVMMC] AUTOMAP trigger PC=0000 ROM_READY\n");
-    }
+    if (address == 0x0000 && mapterm && !mapcond)
+        printf("[DIVMMC] AUTOMAP trigger PC=0000 MAPCOND_NEXT=1 AUTOMAP_NEXT=%d\\n",
+            pending_automapped ? 1 : 0);
 }
 
 void divmmc_debug_trace_state(unsigned address)
@@ -504,11 +506,12 @@ void divmmc_debug_trace_state(unsigned address)
 
 void divmmc_m1_post_fetch()
 {
-    if (pending_mapping == 1)
-        automapped = true;
-    else if (pending_mapping == 2)
-        automapped = false;
-    pending_mapping = 0;
+    if (!pending_m1_update)
+        return;
+
+    mapcond = pending_mapcond;
+    automapped = pending_automapped;
+    pending_m1_update = false;
 }
 
 void divmmc_sd_select(unsigned char value)
