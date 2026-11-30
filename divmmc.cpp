@@ -453,7 +453,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         printf(
             "[DIVMMC] ROM-WRITE-IGNORED "
             "PC=%04X ADDR=%04X VALUE=%02X "
-            "CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\\n",
+            "CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\n",
             pc,
             address & 0xFFFF,
             value,
@@ -474,7 +474,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         printf(
             "[DIVMMC] SRAM-WRITE-BLOCKED "
             "PC=%04X ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X "
-            "BANK=%u CONMEM=%d AUTOMAP=%d MAPRAM=%d\\n",
+            "BANK=%u CONMEM=%d AUTOMAP=%d MAPRAM=%d\n",
             pc,
             address & 0xFFFF,
             page,
@@ -496,7 +496,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         "[DIVMMC] SRAM-WRITE "
         "PC=%04X ADDR=%04X PAGE=%u OFFSET=%04X "
         "OLD=%02X NEW=%02X BANK=%u "
-        "CONMEM=%d AUTOMAP=%d MAPRAM=%d\\n",
+        "CONMEM=%d AUTOMAP=%d MAPRAM=%d\n",
         pc,
         address & 0xFFFF,
         page,
