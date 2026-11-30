@@ -413,8 +413,14 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     const bool mapram_window =
         address < DIVMMC_ROM_SIZE && !conmem && automapped && mapram;
     const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram_window;
-    if (rom_read)
+    if (rom_read) {
         value = rom[address];
+        // Unbounded ROM access trace: record every CPU read served by the
+        // DivMMC ROM overlay, including opcode fetches and ordinary data reads.
+        printf("[DIVMMC] ROM-READ PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d BANK=%u\\n",
+            cpu.pc & 0xFFFF, address & 0xFFFF, value,
+            conmem ? 1 : 0, automapped ? 1 : 0, (unsigned)bank);
+    }
     else
     {
         const unsigned page = ram_bank(address);
@@ -439,8 +445,13 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (!mapped() || address >= 0x4000)
         return false;
     // The lower window is ROM, or MAPRAM page 3; both are read-only.
-    if (address < DIVMMC_ROM_SIZE)
+    if (address < DIVMMC_ROM_SIZE) {
+        printf("[DIVMMC] ROM-WRITE-IGNORED PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\\n",
+            cpu.pc & 0xFFFF, address & 0xFFFF, value,
+            conmem ? 1 : 0, automapped ? 1 : 0, mapram ? 1 : 0,
+            (unsigned)bank);
         return true;
+    }
     const unsigned page = ram_bank(address);
     // MAPRAM protects page 3 only in automatic mode with CONMEM clear.
     // CONMEM leaves the selected upper RAM bank writable, even if it is 3.
