@@ -43,6 +43,9 @@ namespace
     static unsigned long write_sector = 0;
     static bool awaiting_write_token = false;
     static bool receiving_write_data = false;
+    static bool multi_read_active = false;
+    static bool multi_write_active = false;
+    static unsigned long multi_read_sector = 0;
 
     static bool mapped()
     {
@@ -90,6 +93,16 @@ namespace
 #else
         return fseeko(card_image, (off_t)sector * 512, SEEK_SET) == 0;
 #endif
+    }
+
+    static bool queue_read_block(unsigned long sector)
+    {
+        if (!seek_sector(sector) || fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
+            return false;
+        queue_byte(0xFE);
+        for (unsigned i = 0; i < sizeof(sector_buffer); ++i) queue_byte(sector_buffer[i]);
+        queue_byte(0xFF); queue_byte(0xFF);
+        return true;
     }
 
     static void execute_command()
@@ -184,6 +197,11 @@ namespace
             queue_byte(card_idle ? 0x01 : 0x00);
             queue_byte(0x00);
             break;
+        case 12: // CMD12: STOP_TRANSMISSION
+            multi_read_active = false;
+            queue_byte(0xFF); // stuff byte
+            queue_byte(0x00);
+            break;
         case 17: // CMD17: READ_SINGLE_BLOCK
             if (card_idle || !seek_sector(arg) ||
                 fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
@@ -192,9 +210,30 @@ namespace
                 break;
             }
             queue_byte(0x00);
-            queue_byte(0xFF); queue_byte(0xFE);
-            for (unsigned i = 0; i < sizeof(sector_buffer); ++i) queue_byte(sector_buffer[i]);
-            queue_byte(0xFF); queue_byte(0xFF); // CRC (not validated by the card)
+            queue_read_block(arg);
+            break;
+        case 18: // CMD18: READ_MULTIPLE_BLOCK
+            if (card_idle || arg >= card_sectors || !seek_sector(arg))
+            {
+                queue_byte(card_idle ? 0x01 : 0x04);
+                break;
+            }
+            queue_byte(0x00);
+            multi_read_sector = arg;
+            multi_read_active = queue_read_block(multi_read_sector++);
+            break;
+        case 25: // CMD25: WRITE_MULTIPLE_BLOCK
+            if (card_idle || !card_image || arg >= card_sectors)
+            {
+                queue_byte(card_idle ? 0x01 : 0x04);
+                break;
+            }
+            queue_byte(0x00);
+            write_sector = arg;
+            multi_write_active = true;
+            awaiting_write_token = true;
+            receiving_write_data = false;
+            sector_write_pos = write_crc_bytes = 0;
             break;
         case 24: // CMD24: WRITE_BLOCK
             if (card_idle || !card_image || arg >= card_sectors)
@@ -204,6 +243,7 @@ namespace
             }
             queue_byte(0x00);
             write_sector = arg;
+            multi_write_active = false;
             awaiting_write_token = true;
             receiving_write_data = false;
             sector_write_pos = write_crc_bytes = 0;
@@ -282,6 +322,8 @@ void divmmc_reset()
     acmd41_attempts = 0;
     command_size = response_size = response_pos = 0;
     awaiting_write_token = receiving_write_data = false;
+    multi_read_active = multi_write_active = false;
+    multi_read_sector = 0;
     sector_write_pos = write_crc_bytes = 0;
 }
 
@@ -385,6 +427,7 @@ void divmmc_sd_select(unsigned char value)
     card_selected = selected;
     command_size = response_size = response_pos = 0;
     awaiting_write_token = receiving_write_data = false;
+    multi_read_active = multi_write_active = false;
 }
 
 void divmmc_sd_write(unsigned char value)
@@ -403,16 +446,26 @@ void divmmc_sd_write(unsigned char value)
                 fflush(card_image);
             response_size = response_pos = 0;
             queue_byte(0x05); // data accepted
-            queue_byte(0x00); // short busy interval
+            queue_byte(0x00); // busy
             queue_byte(0xFF); // ready
             receiving_write_data = false;
+            if (multi_write_active) ++write_sector;
+            else awaiting_write_token = false;
         }
         return;
     }
 
     if (awaiting_write_token)
     {
-        if (value == 0xFE)
+        if (multi_write_active && value == 0xFD)
+        {
+            multi_write_active = false;
+            awaiting_write_token = false;
+            response_size = response_pos = 0;
+            queue_byte(0xFF);
+            return;
+        }
+        if (value == 0xFE || (multi_write_active && value == 0xFC))
         {
             awaiting_write_token = false;
             receiving_write_data = true;
@@ -438,7 +491,20 @@ void divmmc_sd_write(unsigned char value)
 
 unsigned char divmmc_sd_read()
 {
-    if (!enabled || !card_selected || response_pos >= response_size)
+    if (!enabled || !card_selected)
+        return 0xFF;
+    if (response_pos >= response_size)
+    {
+        response_size = response_pos = 0;
+        if (multi_read_active)
+        {
+            if (multi_read_sector < card_sectors && queue_read_block(multi_read_sector++))
+                ;
+            else
+                multi_read_active = false;
+        }
+    }
+    if (response_pos >= response_size)
         return 0xFF;
     return response[response_pos++];
 }
