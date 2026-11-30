@@ -25,11 +25,6 @@ namespace
     static bool pending_automapped = false;
     static bool pending_m1_update = false;
     static unsigned char bank = 0;
-    static unsigned divmmc_debug_reads = 0;
-    static unsigned divmmc_debug_ram_reads = 0;
-    static unsigned divmmc_debug_ram_writes = 0;
-    static unsigned divmmc_debug_sram_watch = 0;
-    static unsigned divmmc_debug_bus_trace = 0;
     static bool divmmc_mbr_post_inir_trace = false;
     static unsigned divmmc_mbr_post_inir_reads = 0;
 
@@ -320,11 +315,6 @@ void divmmc_reset()
     pending_automapped = false;
     pending_m1_update = false;
     bank = 0;
-    divmmc_debug_reads = 0;
-    divmmc_debug_ram_reads = 0;
-    divmmc_debug_ram_writes = 0;
-    divmmc_debug_sram_watch = 0;
-    divmmc_debug_bus_trace = 0;
     divmmc_mbr_post_inir_trace = false;
     divmmc_mbr_post_inir_reads = 0;
     memset(ram, 0, sizeof(ram));
