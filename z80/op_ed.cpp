@@ -2,6 +2,7 @@
 #include "tables.h"
 #include "op_noprefix.h"
 #include "op_ed.h"
+#include <stdio.h>
 
 static void divmmc_trace_ed_out(Z80 *cpu, unsigned port, unsigned char value)
 {
