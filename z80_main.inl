@@ -147,7 +147,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    if (conf.mem_model == MM_ATM710 && fetch_pc >= 0x00D0 && fetch_pc <= 0x0100) {
        static unsigned divmmc_rom_routine_trace_count = 0;
        if (divmmc_rom_routine_trace_count < 96) {
-           printf("[DIVMMC] M1-ROM-ROUTINE PC=%04X OP=%02X NEXT=%04X SP=%04X AF=%04X BC=%04X DE=%04X HL=%04X\\n",
+           printf("[DIVMMC] M1-ROM-ROUTINE PC=%04X OP=%02X NEXT=%04X SP=%04X AF=%04X BC=%04X DE=%04X HL=%04X\n",
                fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->sp, cpu->af, cpu->bc, cpu->de, cpu->hl);
            ++divmmc_rom_routine_trace_count;
        }
@@ -219,7 +219,7 @@ void Z80FAST step()
    unsigned char opcode = m1_cycle(&cpu);
    (normal_opcode[opcode])(&cpu);
    if (conf.mem_model == MM_ATM710 && instruction_pc == 0x0110 && opcode == 0xCD) {
-       printf("[DIVMMC] BOOT-CALL-STATE TARGET=%04X SP=%04X RETURN=0113 STACK_LO=%02X STACK_HI=%02X\\n",
+       printf("[DIVMMC] BOOT-CALL-STATE TARGET=%04X SP=%04X RETURN=0113 STACK_LO=%02X STACK_HI=%02X\n",
            cpu.pc & 0xFFFF, cpu.sp & 0xFFFF,
            rm(cpu.sp), rm((cpu.sp + 1) & 0xFFFF));
    }
