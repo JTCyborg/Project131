@@ -282,9 +282,6 @@ namespace
 
     static bool automap_trigger(unsigned address, bool basic48_paged, bool mask_nmi_hook)
     {
-        // These entry points page the DivMMC ROM after the current opcode
-        // fetch. The 3Dxx trap is deliberately handled separately because
-        // it pages immediately, before the opcode is fetched.
         if (address == 0x0000)
             return true;
         if ((address == 0x0008 || address == 0x0038 ||
@@ -292,6 +289,9 @@ namespace
             (basic48_paged || !rom_m1_access))
             return true;
         if (address == 0x0066 && !mask_nmi_hook)
+            return true;
+        if ((address & 0xFF00) == 0x3D00 &&
+            (basic48_paged || !rom_m1_access))
             return true;
         return false;
     }
