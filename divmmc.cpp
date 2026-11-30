@@ -355,12 +355,6 @@ bool divmmc_enabled()
     return enabled;
 }
 
-unsigned char divmmc_read_control()
-{
-    return (unsigned char)((conmem ? 0x80 : 0) |
-        (mapram ? 0x40 : 0) | (bank & 0x0F));
-}
-
 void divmmc_write_control(unsigned char value)
 {
     if (!enabled)
