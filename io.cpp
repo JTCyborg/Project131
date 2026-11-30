@@ -90,15 +90,22 @@ void out(unsigned port, unsigned char val)
    if (conf.mem_model == MM_ATM710 && spectrum_zxbus_port_write(port, val)) return;
    if (isa_vga_adapter_port_write(port, val)) return;
    if ((port & 0xFF) == 0xE3 && divmmc_enabled()) {
-       printf("[DIVMMC] OUT E3=%02X PC=%04X\\n", val, cpu.pc & 0xFFFF);
+       static unsigned divmmc_e3_log_count = 0;
+       if (divmmc_e3_log_count < 64) {
+           printf("[DIVMMC] OUT E3 port=%04X value=%02X PC=%04X\\n",
+               port, val, cpu.pc & 0xFFFF);
+           ++divmmc_e3_log_count;
+       }
        divmmc_write_control(val); return;
    }
    if ((port & 0xFF) == 0xE7 && divmmc_enabled()) {
-       printf("[DIVMMC] OUT E7=%02X PC=%04X\\n", val, cpu.pc & 0xFFFF);
+       printf("[DIVMMC] OUT E7 port=%04X value=%02X PC=%04X\\n",
+           port, val, cpu.pc & 0xFFFF);
        divmmc_sd_select(val); return;
    }
    if ((port & 0xFF) == 0xEB && divmmc_enabled()) {
-       printf("[DIVMMC] OUT EB=%02X PC=%04X\\n", val, cpu.pc & 0xFFFF);
+       printf("[DIVMMC] OUT EB port=%04X value=%02X PC=%04X\\n",
+           port, val, cpu.pc & 0xFFFF);
        divmmc_sd_write(val); return;
    }
    u8 p1 = (port & 0xFF);
