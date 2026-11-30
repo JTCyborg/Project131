@@ -12,7 +12,7 @@
 namespace
 {
     static const unsigned DIVMMC_BANK_SIZE = 0x2000;
-    static const unsigned DIVMMC_BANK_COUNT = 16;
+    static const unsigned DIVMMC_BANK_COUNT = 64;
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
     static bool enabled = false;
@@ -366,7 +366,7 @@ void divmmc_write_control(unsigned char value)
     conmem = (value & 0x80) != 0;
     // MAPRAM is a hardware latch: software may set it, but only reset clears it.
     mapram = mapram || ((value & 0x40) != 0);
-    bank = value & 0x0F;
+    bank = value & 0x3F;
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, mapped() ? 1 : 0);
