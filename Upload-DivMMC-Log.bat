@@ -29,7 +29,8 @@ if errorlevel 1 (
 )
 
 echo Updating local branch from origin/%BRANCH%...
-git pull --rebase origin "%BRANCH%"
+echo Git will temporarily preserve local tracked changes using autostash.
+git pull --rebase --autostash origin "%BRANCH%"
 if errorlevel 1 goto :error
 
 echo.
@@ -68,6 +69,7 @@ exit /b 0
 echo.
 echo ERROR: Git operation failed. Review the message above.
 echo Only divmmc_console.txt was explicitly staged by this script.
+echo If autostash reported a conflict, resolve it before retrying.
 popd
 pause
 exit /b 1
