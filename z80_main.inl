@@ -176,7 +176,7 @@ void wm(unsigned addr, unsigned char val)
        (cpu.pc & 0xFFFF) >= 0x1F00 && (cpu.pc & 0xFFFF) <= 0x1FFF) {
       static unsigned divmmc_mbr_fallback_write_count = 0;
       if (divmmc_mbr_fallback_write_count < 1024) {
-         printf("[DIVMMC] MBR-BUFFER-ATM-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X BANKW=%p DIVMMC_DST=REJECTED\\n",
+         printf("[DIVMMC] MBR-BUFFER-ATM-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X BANKW=%p DIVMMC_DST=REJECTED\n",
             divmmc_mbr_fallback_write_count, addr, val,
             cpu.pc & 0xFFFF, (void*)bankw[(addr >> 14) & 3]);
          ++divmmc_mbr_fallback_write_count;
