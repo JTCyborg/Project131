@@ -39,7 +39,7 @@ WAIT_SESSION:
         JP NZ,WAIT_SESSION
         LD HL,MSG_READY
         CALL PRINT
-        LD A,1
+        XOR A
         LD (ITERATION),A
 
 LINK_LOOP:
@@ -53,10 +53,18 @@ WAIT_PC_READY:
         LD (MARKER),A
         CALL ACK
         LD A,(MARKER)
+        OR A
+        JR NZ,MARKER_NONZERO
+        XOR A
+        LD (ITERATION),A
+        JP WAIT_PC_READY
+MARKER_NONZERO:
         LD C,A
         LD A,(ITERATION)
         CP C
-        JP NZ,WAIT_PC_READY
+        JP Z,WAIT_PC_READY
+        LD A,C
+        LD (ITERATION),A
 
         LD A,$20
         LD B,4
@@ -122,12 +130,6 @@ BUILD_ATM_LOOP:
         OUT (254),A
         LD A,'.'
         RST $10
-        LD A,(ITERATION)
-        INC A
-        JR NZ,ITERATION_OK
-        LD A,1
-ITERATION_OK:
-        LD (ITERATION),A
         JP LINK_LOOP
 
 ; A=opcode, B=payload length, HL=payload.
