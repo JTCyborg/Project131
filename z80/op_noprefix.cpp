@@ -6,8 +6,7 @@
 
 static void divmmc_trace_z80_out(Z80 *cpu, unsigned port, unsigned char value)
 {
-   if (conf.mem_model == MM_ATM710 &&
-       ((port & 0xFF) == 0xE3 || (port & 0xFF) == 0xE7 || (port & 0xFF) == 0xEB))
+   if ((port & 0xFF) == 0xE3 || (port & 0xFF) == 0xE7 || (port & 0xFF) == 0xEB)
    {
       static unsigned trace_count = 0;
       if (trace_count < 128) {
