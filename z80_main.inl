@@ -24,6 +24,20 @@ u8 xm(unsigned addr)
    unsigned char vga_value;
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
    if (divmmc_mem_read(addr, vga_value)) {
+      // Capture data accesses made by ESXDOS partition-selection code.
+      // Keep this counter separate from the broad MBR trace, which fills on
+      // earlier buffer probes before the ROM inspects the loaded sector.
+      if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
+          addr >= 0x3E00 && addr <= 0x3FFF) {
+         static unsigned divmmc_partition_lookup_sram_reads = 0;
+         if (divmmc_partition_lookup_sram_reads < 512) {
+            printf("[DIVMMC] PARTITION-LOOKUP-READ SRC=DIVMMC n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p\n",
+               divmmc_partition_lookup_sram_reads++, cpu.pc & 0xFFFF, addr,
+               vga_value, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+               cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
+               (void*)bankr[(addr >> 14) & 3]);
+         }
+      }
       // Trace every DivMMC read from the complete MBR staging window.
       // This reveals whether ESXDOS actually inspects the sector it just loaded.
       if (addr >= 0x3E00 && addr <= 0x3FFF) {
@@ -70,6 +84,20 @@ u8 xm(unsigned addr)
 
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
+
+   // Capture ATM-RAM data accesses made by the ESXDOS partition-selection
+   // routines, independently of the broad 5000-5FFF trace (mostly stack).
+   if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
+       addr >= 0x5000 && addr <= 0x5FFF) {
+      static unsigned divmmc_partition_lookup_atm_reads = 0;
+      if (divmmc_partition_lookup_atm_reads < 512) {
+         printf("[DIVMMC] PARTITION-LOOKUP-READ SRC=ATM n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p PHYS=%p\n",
+            divmmc_partition_lookup_atm_reads++, cpu.pc & 0xFFFF, addr,
+            mapped_value, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+            cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
+            (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
+      }
+   }
 
    // Focus only on the ESXDOS scan buffer observed at 50E0-50F7.
    // Keep this counter independent from the broad 5000-5FFF trace, which
