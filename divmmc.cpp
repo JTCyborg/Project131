@@ -364,7 +364,8 @@ void divmmc_write_control(unsigned char value)
     const bool old_mapram = mapram;
     const unsigned char old_bank = bank;
     conmem = (value & 0x80) != 0;
-    mapram = (value & 0x40) != 0;
+    // MAPRAM is a hardware latch: software may set it, but only reset clears it.
+    mapram = mapram || ((value & 0x40) != 0);
     bank = value & 0x0F;
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
@@ -408,12 +409,15 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
     if (address < DIVMMC_ROM_SIZE)
     {
-        if (!mapram)
-            return true; // esxDOS ROM is read-only unless MAPRAM is active
-        ram[3][address] = value;
+        // The ROM window is read-only. In MAPRAM mode page 3 replaces the
+        // ROM, but remains write-protected by the DivMMC hardware.
+        return true;
     }
     else
     {
+        // MAPRAM also write-protects page 3 when selected in the upper window.
+        if (mapram && bank == 3)
+            return true;
         ram[bank][address - DIVMMC_ROM_SIZE] = value;
     }
     if (divmmc_debug_ram_writes < 64)
