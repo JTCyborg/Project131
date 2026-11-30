@@ -187,6 +187,22 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    cpu->r_low++;
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
+    // Bounded instruction trace around the ESXDOS partition lookup consumer.
+    // Log the opcode already fetched above; do not perform a second memory read.
+    static unsigned divmmc_partition_code_trace = 0;
+    if (divmmc_trace_pc >= 0x0B80 && divmmc_trace_pc <= 0x0C40 &&
+        divmmc_partition_code_trace < 256) {
+       printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\\n",
+          divmmc_trace_pc, opcode, cpu->a, cpu->f,
+          cpu->bc & 0xFFFF, cpu->de & 0xFFFF, cpu->hl & 0xFFFF,
+          cpu->sp & 0xFFFF,
+          (void*)bankr[0], (void*)bankw[0],
+          (void*)bankr[1], (void*)bankw[1],
+          (void*)bankr[2], (void*)bankw[2],
+          (void*)bankr[3], (void*)bankw[3]);
+       ++divmmc_partition_code_trace;
+    }
+
    if (divmmc_trace_boundary && divmmc_irq_boundary_trace < 160) {
       printf("[DIVMMC] IRQ-BOUNDARY POST PC=%04X OPCODE=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
          divmmc_trace_pc, opcode, cpu->pc & 0xFFFF, cpu->a, cpu->f,
