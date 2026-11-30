@@ -62,11 +62,10 @@ No claim of successful build or hardware validation is made until the local emul
 - Added #E3 CONMEM/MAPRAM/bank control.
 - Added a reversible memory overlay for 0000-3FFF: 8 KiB ROM or MAPRAM bank 3 at 0000-1FFF, selected 8 KiB RAM bank at 2000-3FFF.
 - Added pre/post M1 hooks so automap state changes after the triggering opcode fetch, not before it. Trigger addresses: 0000, 0008, 0038, 0066, 04C6, 0562 and 3D00-3DFF; unmap addresses: 1FF8-1FFF.
-- Added basic SPI handling on #E7/#EB and raw-image commands CMD0, CMD8, CMD55/ACMD41, CMD58, CMD16, CMD17 and CMD24. Sector writes are bounded to the existing image size.
+- Added basic SPI handling on #E7/#EB and raw-image commands CMD0, CMD8, CMD55/ACMD41, CMD58, CMD9/CMD10, CMD13, CMD16, CMD17 and CMD24. Sector writes are bounded to the existing image size.
 
 ## Current limitations — not yet a complete esxDOS-compatible card
 
-- CMD9/CMD10 CSD/CID responses are not implemented yet.
 - Multi-block CMD18/CMD25 and several optional SD commands are not implemented.
 - CRC is ignored; write busy timing is simplified.
 - No local MSVC build or runtime validation has been performed yet.
