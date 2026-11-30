@@ -444,20 +444,71 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 {
     if (!mapped() || address >= 0x4000)
         return false;
-    // The lower window is ROM, or MAPRAM page 3; both are read-only.
-    if (address < DIVMMC_ROM_SIZE) {
-        printf("[DIVMMC] ROM-WRITE-IGNORED PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\n",
-            cpu.pc & 0xFFFF, address & 0xFFFF, value,
-            conmem ? 1 : 0, automapped ? 1 : 0, mapram ? 1 : 0,
-            (unsigned)bank);
+
+    const unsigned pc = cpu.pc & 0xFFFF;
+
+    // Нижние 8 KiB: ROM либо MAPRAM.
+    if (address < DIVMMC_ROM_SIZE)
+    {
+        printf(
+            "[DIVMMC] ROM-WRITE-IGNORED "
+            "PC=%04X ADDR=%04X VALUE=%02X "
+            "CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\\n",
+            pc,
+            address & 0xFFFF,
+            value,
+            conmem ? 1 : 0,
+            automapped ? 1 : 0,
+            mapram ? 1 : 0,
+            (unsigned)bank
+        );
         return true;
     }
+
     const unsigned page = ram_bank(address);
-    // MAPRAM protects page 3 only in automatic mode with CONMEM clear.
-    // CONMEM leaves the selected upper RAM bank writable, even if it is 3.
+    const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
+
+    // MAPRAM protects physical page 3 while automapped with CONMEM clear.
     if (!conmem && automapped && mapram && page == 3)
+    {
+        printf(
+            "[DIVMMC] SRAM-WRITE-BLOCKED "
+            "PC=%04X ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X "
+            "BANK=%u CONMEM=%d AUTOMAP=%d MAPRAM=%d\\n",
+            pc,
+            address & 0xFFFF,
+            page,
+            offset,
+            value,
+            (unsigned)bank,
+            conmem ? 1 : 0,
+            automapped ? 1 : 0,
+            mapram ? 1 : 0
+        );
         return true;
-    ram[page][address & (DIVMMC_BANK_SIZE - 1)] = value;
+    }
+
+    const unsigned char old_value = ram[page][offset];
+    ram[page][offset] = value;
+
+    // Log every write reaching the DivMMC SRAM overlay.
+    printf(
+        "[DIVMMC] SRAM-WRITE "
+        "PC=%04X ADDR=%04X PAGE=%u OFFSET=%04X "
+        "OLD=%02X NEW=%02X BANK=%u "
+        "CONMEM=%d AUTOMAP=%d MAPRAM=%d\\n",
+        pc,
+        address & 0xFFFF,
+        page,
+        offset,
+        old_value,
+        value,
+        (unsigned)bank,
+        conmem ? 1 : 0,
+        automapped ? 1 : 0,
+        mapram ? 1 : 0
+    );
+
     return true;
 }
 
