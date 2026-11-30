@@ -648,11 +648,39 @@ set1FFD:
                 return;
          }
 
+         if (conf.mem_model == MM_ATM710 && divmmc_enabled())
+         {
+             static unsigned trace_before = 0;
+             if (trace_before < 96)
+             {
+                 printf("[DIVMMC] ATM-PAGING BEFORE PORT=%04X VALUE=%02X P7FFD=%02X MAP=%u FFF7=%03X,%03X,%03X,%03X,%03X,%03X,%03X,%03X BANK1_R=%p BANK1_W=%p\n",
+                     port, val, comp.p7FFD, (comp.p7FFD & 0x10) ? 4 : 0,
+                     comp.pFFF7[0], comp.pFFF7[1], comp.pFFF7[2], comp.pFFF7[3],
+                     comp.pFFF7[4], comp.pFFF7[5], comp.pFFF7[6], comp.pFFF7[7],
+                     (void*)bankr[1], (void*)bankw[1]);
+                 ++trace_before;
+             }
+         }
+
          if ((comp.p7FFD ^ val) & 0x08)
              update_screen();
 
          comp.p7FFD = val;
          set_banks();
+
+         if (conf.mem_model == MM_ATM710 && divmmc_enabled())
+         {
+             static unsigned trace_after = 0;
+             if (trace_after < 96)
+             {
+                 printf("[DIVMMC] ATM-PAGING AFTER  PORT=%04X VALUE=%02X P7FFD=%02X MAP=%u FFF7=%03X,%03X,%03X,%03X,%03X,%03X,%03X,%03X BANK1_R=%p BANK1_W=%p\n",
+                     port, val, comp.p7FFD, (comp.p7FFD & 0x10) ? 4 : 0,
+                     comp.pFFF7[0], comp.pFFF7[1], comp.pFFF7[2], comp.pFFF7[3],
+                     comp.pFFF7[4], comp.pFFF7[5], comp.pFFF7[6], comp.pFFF7[7],
+                     (void*)bankr[1], (void*)bankw[1]);
+                 ++trace_after;
+             }
+         }
          return;
       }
 
