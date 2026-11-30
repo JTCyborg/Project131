@@ -3,6 +3,8 @@
 
 // Source of the most recent xm() read; consumed immediately after opcode fetch.
 static int divmmc_last_fetch_source = 0; // 0=base RAM, 1=DivMMC, 2=VGA
+static bool divmmc_post_partition_trace = false;
+static unsigned divmmc_post_partition_trace_count = 0;
 
 
 // Адрес может превышать 0xFFFF
@@ -99,6 +101,13 @@ void wm(unsigned addr, unsigned char val)
             cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
             (void*)bankw[(addr >> 14) & 3], (void*)a);
       }
+      if (!divmmc_post_partition_trace && (cpu.pc & 0xFFFF) == 0x0BBD) {
+         divmmc_post_partition_trace = true;
+         divmmc_post_partition_trace_count = 0;
+         printf("[DIVMMC] POST-PARTITION-TRACE-BEGIN PC=%04X OPCODE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+            cpu.pc & 0xFFFF, rm(cpu.pc), cpu.a, cpu.f,
+            cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+      }
    }
    if ((unsigned)(a - temp.base_2) < 0x1B00)
    {
@@ -169,7 +178,20 @@ void Z80FAST step()
 //[vv]   unsigned oldt=cpu.t; //0.37
    unsigned instruction_pc = cpu.pc & 0xFFFF;
    unsigned char opcode = m1_cycle(&cpu);
+   const unsigned trace_a = cpu.a, trace_f = cpu.f;
+   const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
+   const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
    (normal_opcode[opcode])(&cpu);
+   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 384) {
+       printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+           divmmc_post_partition_trace_count++, instruction_pc, opcode, cpu.pc & 0xFFFF,
+           trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
+           cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+       if (divmmc_post_partition_trace_count == 384) {
+           divmmc_post_partition_trace = false;
+           printf("[DIVMMC] POST-PARTITION-TRACE-END\n");
+       }
+   }
    if (conf.mem_model == MM_ATM710 && instruction_pc == 0x0110 && opcode == 0xCD) {
        printf("[DIVMMC] BOOT-CALL-STATE TARGET=%04X SP=%04X RETURN=0113 STACK_LO=%02X STACK_HI=%02X\n",
            cpu.pc & 0xFFFF, cpu.sp & 0xFFFF,
