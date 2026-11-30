@@ -113,9 +113,14 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    if ((conf.mem_model == MM_PENTAGON) &&
       ((comp.pEFF7 & (EFF7_384 | EFF7_4BPP)) == (EFF7_384 | EFF7_4BPP)))
        temp.offset_hscroll++;
+   // DivMMC automapping is tied to Z80 M1 opcode fetches. This local
+   // m1_cycle() is used by both the fast and debug execution cores.
+   divmmc_m1_pre_fetch(cpu->pc);
    cpu->r_low++;// = (cpu->r & 0x80) + ((cpu->r+1) & 0x7F);
    cpu->t += 4;
-   return xm(cpu->pc++);
+   unsigned char opcode = xm(cpu->pc++);
+   divmmc_m1_post_fetch();
+   return opcode;
 }
 
 //#include "z80/cmd.cpp"
