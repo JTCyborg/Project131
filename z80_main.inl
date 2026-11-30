@@ -10,57 +10,11 @@ static int divmmc_last_fetch_source = 0; // 0=base RAM, 1=DivMMC, 2=VGA
 u8 xm(unsigned addr)
 {
    addr &= 0xFFFF;
-   divmmc_last_fetch_source = 0;
    unsigned char vga_value;
-   static unsigned divmmc_fetch_trace_count = 0;
-   const bool divmmc_trace_addr =
-       (addr >= 0x0070 && addr <= 0x0085) ||
-       (addr >= 0x0100 && addr <= 0x0115) ||
-       (addr >= 0x3400 && addr <= 0x3430);
-   if (isa_vga_adapter_mem_read(addr, vga_value)) {
-       divmmc_last_fetch_source = 2;
-      if (divmmc_trace_addr && divmmc_fetch_trace_count < 512)
-         printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=VGA VALUE=%02X PC=%04X\n",
-            addr, vga_value, cpu.pc & 0xFFFF), ++divmmc_fetch_trace_count;
-      return vga_value;
-   }
-   if (divmmc_mem_read(addr, vga_value)) {
-       divmmc_last_fetch_source = 1;
-      if ((cpu.pc & 0xFFFF) >= 0x0B80 && (cpu.pc & 0xFFFF) <= 0x0D80 &&
-          addr >= 0x3FE0 && addr <= 0x4013) {
-         static unsigned divmmc_buffer_source_trace = 0;
-         if (divmmc_buffer_source_trace < 128) {
-            printf("[DIVMMC] BUFFER-READ SRC=DIVMMC PC=%04X ADDR=%04X VALUE=%02X BANKR=%p\n",
-               cpu.pc & 0xFFFF, addr, vga_value,
-               (void*)bankr[(addr >> 14) & 3]);
-            ++divmmc_buffer_source_trace;
-         }
-      }
-      if (divmmc_trace_addr && divmmc_fetch_trace_count < 512)
-         printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=DIVMMC VALUE=%02X PC=%04X\n",
-            addr, vga_value, cpu.pc & 0xFFFF), ++divmmc_fetch_trace_count;
-      if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF) {
-         static unsigned divmmc_partition_window_reads = 0;
-         if (divmmc_partition_window_reads < 384) {
-            printf("[DIVMMC] PARTITION-WINDOW-READ n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X \n",
-               divmmc_partition_window_reads++, cpu.pc & 0xFFFF, addr,
-               vga_value, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-               cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
-         }
-      }
-      if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
-          addr >= 0x3E00 && addr <= 0x3FFF) {
-         static unsigned divmmc_partition_lookup_sram_reads = 0;
-         if (divmmc_partition_lookup_sram_reads < 256) {
-            printf("[DIVMMC] PARTITION-LOOKUP-READ SRC=DIVMMC n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p\n",
-               divmmc_partition_lookup_sram_reads++, cpu.pc & 0xFFFF, addr,
-               vga_value, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-               cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
-               (void*)bankr[(addr >> 14) & 3]);
-         }
-      }
-      return vga_value;
-   }
+   if (isa_vga_adapter_mem_read(addr, vga_value))
+       return vga_value;
+   if (divmmc_mem_read(addr, vga_value))
+       return vga_value;
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
     {
@@ -76,40 +30,9 @@ u8 xm(unsigned addr)
        unsigned idx = (addr >> 3) | ((addr & 7) << 8);
        return fontatm2[idx];
    }
-   u8 *mapped_address = am_r(addr);
-   const unsigned char mapped_value = *mapped_address;
-   if ((cpu.pc & 0xFFFF) >= 0x0B80 && (cpu.pc & 0xFFFF) <= 0x0D80 &&
-       addr >= 0x3FE0 && addr <= 0x4013) {
-      static unsigned divmmc_buffer_base_trace = 0;
-      if (divmmc_buffer_base_trace < 128) {
-         printf("[DIVMMC] BUFFER-READ SRC=BASE-RAM PC=%04X ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p\n",
-            cpu.pc & 0xFFFF, addr, mapped_value,
-            (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
-         ++divmmc_buffer_base_trace;
-      }
-   }
-   if (divmmc_trace_addr && divmmc_fetch_trace_count < 512) {
-      printf("[DIVMMC] FETCH-TRACE ADDR=%04X SOURCE=BASE-RAM VALUE=%02X PC=%04X BANKR=%p\n",
-         addr, mapped_value, cpu.pc & 0xFFFF,
-         (void*)bankr[(addr >> 14) & 3]);
-      ++divmmc_fetch_trace_count;
-   }
-   if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
-       addr >= 0x50D0 && addr <= 0x5110) {
-      static unsigned divmmc_partition_lookup_atm_reads = 0;
-      if (divmmc_partition_lookup_atm_reads < 128) {
-         printf("[DIVMMC] PARTITION-LOOKUP-READ SRC=RAM n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p PHYS=%p\n",
-            divmmc_partition_lookup_atm_reads++, cpu.pc & 0xFFFF, addr,
-            mapped_value, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-            cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
-            (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
-      }
-   }
-   return mapped_value;
+   return *am_r(addr);
 }
 
-// Àäðåñ ìîæåò ïðåâûøàòü 0xFFFF
-// (÷òîáû â êàæäîé êîìàíäå ðàáîòû ñ ðåãèñòðàìè íå äåëàòü &= 0xFFFF)
 unsigned char rm(unsigned addr)
 {
    addr &= 0xFFFF;
@@ -188,21 +111,6 @@ void wm(unsigned addr, unsigned char val)
 
 Z80INLINE unsigned char m1_cycle(Z80 *cpu)
 {
-   // Bounded trace of the ESXDOS RST 38 / DivMMC automap boundary.
-   // Captures CPU state before and after the opcode fetch so we can
-   // distinguish a real IRQ loop from incorrect ROM/RAM mapping.
-   static unsigned divmmc_irq_boundary_trace = 0;
-   const unsigned divmmc_trace_pc = cpu->pc & 0xFFFF;
-   const bool divmmc_trace_boundary =
-      (divmmc_trace_pc == 0x0038) ||
-      (divmmc_trace_pc >= 0x1FF8 && divmmc_trace_pc <= 0x1FFF);
-   if (divmmc_trace_boundary && divmmc_irq_boundary_trace < 160) {
-      printf("[DIVMMC] IRQ-BOUNDARY PRE PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p BANKW=%p\n",
-         divmmc_trace_pc, cpu->a, cpu->f, cpu->bc & 0xFFFF,
-         cpu->de & 0xFFFF, cpu->hl & 0xFFFF, cpu->sp & 0xFFFF,
-         (void*)bankr[(divmmc_trace_pc >> 14) & 3],
-         (void*)bankw[(divmmc_trace_pc >> 14) & 3]);
-   }
    if ((conf.mem_model == MM_PENTAGON) &&
        ((comp.pEFF7 & (EFF7_CMOS | EFF7_4BPP)) == (EFF7_CMOS | EFF7_4BPP)))
        temp.offset_vscroll++;
@@ -213,41 +121,6 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    cpu->r_low++;
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
-    // Arm on the actual partition-lookup helper. Earlier PCs in this range
-    // include the generic ESXDOS string printer and consume the trace budget
-    // before the MBR/partition lookup code is reached.
-    static bool divmmc_partition_code_trace_armed = false;
-    static unsigned divmmc_partition_code_trace = 0;
-    if (!divmmc_partition_code_trace_armed && divmmc_trace_pc == 0x0BB9) {
-       divmmc_partition_code_trace_armed = true;
-       printf("[DIVMMC] PARTITION-CODE-ARM PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-          divmmc_trace_pc, cpu->a, cpu->f, cpu->bc & 0xFFFF,
-          cpu->de & 0xFFFF, cpu->hl & 0xFFFF, cpu->sp & 0xFFFF);
-    }
-    // Log the opcode already fetched above; do not perform a second memory read.
-    if (divmmc_partition_code_trace_armed &&
-        divmmc_partition_code_trace < 1024) {
-       printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X SRC=%s A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\n",
-          divmmc_trace_pc, opcode,
-          divmmc_last_fetch_source == 1 ? "DIVMMC" :
-             (divmmc_last_fetch_source == 2 ? "VGA" : "BASE-RAM"),
-          cpu->a, cpu->f,
-          cpu->bc & 0xFFFF, cpu->de & 0xFFFF, cpu->hl & 0xFFFF,
-          cpu->sp & 0xFFFF,
-          (void*)bankr[0], (void*)bankw[0],
-          (void*)bankr[1], (void*)bankw[1],
-          (void*)bankr[2], (void*)bankw[2],
-          (void*)bankr[3], (void*)bankw[3]);
-       ++divmmc_partition_code_trace;
-    }
-
-   if (divmmc_trace_boundary && divmmc_irq_boundary_trace < 160) {
-      printf("[DIVMMC] IRQ-BOUNDARY POST PC=%04X OPCODE=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-         divmmc_trace_pc, opcode, cpu->pc & 0xFFFF, cpu->a, cpu->f,
-         cpu->bc & 0xFFFF, cpu->de & 0xFFFF, cpu->hl & 0xFFFF,
-         cpu->sp & 0xFFFF);
-      ++divmmc_irq_boundary_trace;
-   }
    divmmc_m1_post_fetch();
    return opcode;
 }
