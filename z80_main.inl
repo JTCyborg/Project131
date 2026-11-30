@@ -10,6 +10,17 @@ u8 xm(unsigned addr)
    unsigned char vga_value;
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
    if (divmmc_mem_read(addr, vga_value)) {
+      if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF) {
+         static unsigned divmmc_partition_window_reads = 0;
+         if (divmmc_partition_window_reads < 384) {
+            printf("[DIVMMC] PARTITION-WINDOW-READ n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANK=%u CONMEM=%u MAPRAM=%u AUTO=%u MAPCOND=%u\\n",
+               divmmc_partition_window_reads++, cpu.pc & 0xFFFF, addr,
+               vga_value, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+               cpu.hl & 0xFFFF, cpu.sp & 0xFFFF, divmmc_bank(),
+               divmmc_conmem(), divmmc_mapram(), divmmc_automapped(),
+               divmmc_mapcond());
+         }
+      }
       if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
           addr >= 0x3E00 && addr <= 0x3FFF) {
          static unsigned divmmc_partition_lookup_sram_reads = 0;
