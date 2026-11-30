@@ -52,3 +52,33 @@ ROMSET=ATM2
 - esxDOS: boot from the selected DivMMC or DivIDE medium and verify directory/file operations.
 
 No claim of successful build or hardware validation is made until the local emulator is built and these tests are run.
+
+## Implemented in the first code pass
+
+- Added `divmmc.cpp/.h` as a standalone device module.
+- Added ATM710-only enable switch: `[DIVMMC] Enabled=1`.
+- Added optional esxDOS ROM path: `[DIVMMC] ROM=esxdos.rom` (exactly 8 KiB; invalid/missing ROM reads as 0xFF).
+- Added optional raw SD image path: `[DIVMMC] Image=esxdos.mmc`.
+- Added #E3 CONMEM/MAPRAM/bank control.
+- Added a reversible memory overlay for 0000-3FFF: 8 KiB ROM or MAPRAM bank 3 at 0000-1FFF, selected 8 KiB RAM bank at 2000-3FFF.
+- Added pre/post M1 hooks so automap state changes after the triggering opcode fetch, not before it. Trigger addresses: 0000, 0008, 0038, 0066, 04C6, 0562 and 3D00-3DFF; unmap addresses: 1FF8-1FFF.
+- Added basic SPI handling on #E7/#EB and raw-image commands CMD0, CMD8, CMD55/ACMD41, CMD58, CMD16, CMD17 and CMD24. Sector writes are bounded to the existing image size.
+
+## Current limitations — not yet a complete esxDOS-compatible card
+
+- CMD9/CMD10 CSD/CID responses are not implemented yet.
+- Multi-block CMD18/CMD25 and several optional SD commands are not implemented.
+- CRC is ignored; write busy timing is simplified.
+- No local MSVC build or runtime validation has been performed yet.
+- DivIDE remains the existing ATA implementation selected through `[HDD] SCHEME=DIVIDE`; it has not yet been changed in this pass.
+
+Suggested initial configuration for an isolated test (paths are relative to the emulator working directory unless absolute paths are supplied):
+
+```ini
+[DIVMMC]
+Enabled=1
+ROM=esxdos.rom
+Image=esxdos.mmc
+```
+
+Keep the existing ATM profile unchanged. Do not enable this on the primary working branch until the new branch builds and the ZXBus regression tests pass.
