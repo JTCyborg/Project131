@@ -8,6 +8,19 @@ u8 xm(unsigned addr)
 {
    addr &= 0xFFFF;
 
+   // Focused ESXDOS partition-loader trace. Capture CPU state while the ROM
+   // executes the failure/partition-selection area around 09F0-0A00.
+   if ((cpu.pc & 0xFFFF) >= 0x09E0 && (cpu.pc & 0xFFFF) <= 0x0A10) {
+      static unsigned divmmc_partition_flow_trace = 0;
+      if (divmmc_partition_flow_trace < 512) {
+         printf("[DIVMMC] PARTITION-FLOW PC=%04X READ=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+            cpu.pc & 0xFFFF, addr, cpu.a, cpu.f,
+            cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            cpu.sp & 0xFFFF);
+         ++divmmc_partition_flow_trace;
+      }
+   }
+
    unsigned char vga_value;
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
    if (divmmc_mem_read(addr, vga_value)) {
