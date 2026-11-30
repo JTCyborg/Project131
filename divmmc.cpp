@@ -412,20 +412,6 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     if (address >= 0x4000)
         return false;
     if (!mapped()) {
-        // Diagnostic peek only: compare the DivMMC MBR buffer retained in
-        // physical SRAM with the base-RAM byte the CPU will read after unmap.
-        static unsigned divmmc_unmapped_peek_trace = 0;
-        const unsigned pc = cpu.pc & 0xFFFF;
-        if (pc >= 0x0B80 && pc <= 0x0D80 &&
-            address >= 0x3FE0 && address <= 0x3FFF &&
-            divmmc_unmapped_peek_trace < 64) {
-            const unsigned page = ram_bank(address);
-            const unsigned char stored = ram[page][address & (DIVMMC_BANK_SIZE - 1)];
-            printf("[DIVMMC] UNMAPPED-SRAM-PEEK PC=%04X ADDR=%04X PAGE=%u VALUE=%02X BANK=%u CONMEM=%d AUTOMAP=%d\n",
-                pc, address & 0xFFFF, page, stored, (unsigned)bank,
-                conmem ? 1 : 0, automapped ? 1 : 0);
-            ++divmmc_unmapped_peek_trace;
-        }
         return false;
     }
     // CONMEM has priority over MAPRAM: with CONMEM set the lower
@@ -506,7 +492,6 @@ void divmmc_m1_pre_fetch(unsigned address)
          address == 0x04C6 || address == 0x0562))
     {
         map_after_fetch = true;
-        printf("[DIVMMC] AUTOMAP-ARM PC=%04X TIMING=POST-FETCH\n", address);
     }
 
     // 3D00-3DFF is the one immediate automap area: switch before
@@ -521,24 +506,12 @@ void divmmc_m1_pre_fetch(unsigned address)
     if (automapped && address >= 0x1FF8 && address <= 0x1FFF)
     {
         unmap_after_fetch = true;
-        printf("[DIVMMC] AUTOMAP-EXIT-ARM PC=%04X TIMING=POST-FETCH\n", address);
     }
 }
 
 void divmmc_debug_trace_state(unsigned address)
 {
-    static unsigned trace_count = 0;
-    address &= 0xFFFF;
-    if (trace_count >= 256)
-        return;
-    if (!((address >= 0x0070 && address <= 0x0085) ||
-          (address >= 0x3400 && address <= 0x3430) ||
-          (address >= 0x3DF4 && address <= 0x3DFF)))
-        return;
-    printf("[DIVMMC] TRACE-STATE PC=%04X CONMEM=%d MAPRAM=%d AUTOMAPPED=%d BANK=%u MAPPED=%d\n",
-        address, conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
-        bank, mapped() ? 1 : 0);
-    ++trace_count;
+    (void)address;
 }
 
 void divmmc_m1_post_fetch()
