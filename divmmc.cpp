@@ -318,6 +318,15 @@ void divmmc_m1_pre_fetch(unsigned address)
         return;
 
     address &= 0xFFFF;
+
+    // The 3Dxx automap window is asserted before the opcode fetch.
+    // The other esxDOS triggers take effect after their triggering M1 cycle.
+    if ((address & 0xFF00) == 0x3D00)
+    {
+        automapped = true;
+        return;
+    }
+
     if (automapped)
     {
         if (address >= 0x1FF8 && address <= 0x1FFF)
