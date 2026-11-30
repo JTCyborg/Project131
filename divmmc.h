@@ -3,6 +3,7 @@
 // DivMMC first-stage memory/control interface.
 // SD/MMC SPI transport is deliberately implemented in a separate stage.
 void divmmc_reset();
+void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl, unsigned bank_value);
 bool divmmc_enabled();
 void divmmc_write_control(unsigned char value);
 bool divmmc_mem_read(unsigned address, unsigned char& value);
