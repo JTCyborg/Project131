@@ -20,9 +20,11 @@ namespace
     static bool conmem = false;
     static bool mapram = false;
     static bool automapped = false;
-    // Mirrors the EPM3256 mapcond/automap flip-flops.
-    static bool mapcond = false;
-    static bool pending_mapcond = false;
+    // Sizif RTL keeps the previous ROM M1 state separately from the
+    // current M1 address. The emulator commits automap_next at the end
+    // of each emulated M1 fetch.
+    static bool rom_m1_access = false;
+    static bool rom_m1_access0 = false;
     static bool pending_automapped = false;
     static bool pending_m1_update = false;
     static unsigned char bank = 0;
@@ -278,20 +280,20 @@ namespace
         }
     }
 
-    static bool automap_on_address(unsigned address)
+    static bool automap_trigger(unsigned address, bool basic48_paged, bool mask_nmi_hook)
     {
-        switch (address & 0xFFFF)
-        {
-        case 0x0000:
-        case 0x0008:
-        case 0x0038:
-        case 0x0066:
-        case 0x04C6:
-        case 0x0562:
+        if (address == 0x0000)
             return true;
-        default:
-            return (address & 0xFF00) == 0x3D00;
-        }
+        if ((address == 0x0008 || address == 0x0038 ||
+             address == 0x04C6 || address == 0x0562) &&
+            (basic48_paged || !rom_m1_access))
+            return true;
+        if (address == 0x0066 && !mask_nmi_hook)
+            return true;
+        if ((address & 0xFF00) == 0x3D00 &&
+            (basic48_paged || !rom_m1_access))
+            return true;
+        return false;
     }
 }
 
@@ -305,8 +307,8 @@ void divmmc_reset()
     conmem = false;
     mapram = false;
     automapped = false;
-    mapcond = false;
-    pending_mapcond = false;
+    rom_m1_access = false;
+    rom_m1_access0 = false;
     pending_automapped = false;
     pending_m1_update = false;
     bank = 0;
@@ -368,9 +370,9 @@ void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
 {
     divmmc_mbr_post_inir_reads = 0;
     divmmc_mbr_post_inir_trace = true;
-    printf("[DIVMMC] MBR-POST-INIR-BEGIN PC=%04X HL=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\n",
+    printf("[DIVMMC] MBR-POST-INIR-BEGIN PC=%04X HL=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
         pc & 0xFFFF, hl & 0xFFFF, (unsigned)bank,
-        conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0, mapcond ? 1 : 0);
+        conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
 }
 
 bool divmmc_enabled()
@@ -442,23 +444,49 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
-    // EPM3256 reference logic (microdrv/DivMMC/3256/divmmc.vhd):
-    //   mapcond <= mapterm or map3DXX or (mapcond and map1F00);
-    //   automap <= mapcond or map3DXX;
-    // Both assignments use OLD flip-flop values. Stage the next state here;
-    // z80_main.inl commits it at the MREQ falling-edge point, before xm()
-    // resolves the opcode read in this M1 cycle.
-    const bool map3dxx = (address & 0xFF00) == 0x3D00;
-    const bool mapterm = automap_on_address(address);
-    const bool map1f00 = !(address >= 0x1FF8 && address <= 0x1FFF);
+    // Signals supplied by the current emulator integration. Sizif's
+    // magic-map / RAMMAP modes have no equivalent in this DivMMC-only
+    // path, so hooks are unmasked and RAMMAP is inactive here.
+    const bool en_hooks = true;
+    const bool mask_hooks = false;
+    const bool mask_nmi_hook = false;
+    const bool rammap = false;
 
-    pending_mapcond = mapterm || map3dxx || (mapcond && map1f00);
-    pending_automapped = mapcond || map3dxx;
-    pending_m1_update = true;
+    // The emulator does not expose Sizif's basic48_paged signal. Keep it
+    // false rather than treating every Pentagon ROM configuration as 48K.
+    const bool basic48_paged = false;
 
-    if (address == 0x0000 && mapterm && !mapcond)
-        printf("[DIVMMC] AUTOMAP trigger PC=0000 MAPCOND_NEXT=1 AUTOMAP_NEXT=%d\n",
-            pending_automapped ? 1 : 0);
+    // In the RTL rom_m1_access is updated on a non-M1 phase from the
+    // value sampled at the preceding M1. At entry to this function the
+    // saved value therefore describes the previous opcode fetch.
+    rom_m1_access = rom_m1_access0;
+    rom_m1_access0 = address < 0x4000;
+
+    if (!mask_hooks)
+    {
+        if (!en_hooks || !enabled || rammap)
+        {
+            pending_automapped = false;
+        }
+        else if (address >= 0x1FF8 && address <= 0x1FFF)
+        {
+            // ESXDOS exit vectors.
+            pending_automapped = false;
+        }
+        else if (automap_trigger(address, basic48_paged, mask_nmi_hook))
+        {
+            pending_automapped = true;
+        }
+        else
+        {
+            pending_automapped = automapped;
+        }
+        pending_m1_update = true;
+    }
+
+    if (address == 0x0000 && !automapped)
+        printf("[DIVMMC] AUTOMAP trigger PC=0000 AUTOMAP_NEXT=1 ROM_M1=%d\n",
+            rom_m1_access ? 1 : 0);
 }
 
 void divmmc_debug_trace_state(unsigned address)
@@ -482,7 +510,6 @@ void divmmc_m1_post_fetch()
     if (!pending_m1_update)
         return;
 
-    mapcond = pending_mapcond;
     automapped = pending_automapped;
     pending_m1_update = false;
 }
