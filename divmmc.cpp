@@ -16,6 +16,7 @@ namespace
     static bool conmem = false;
     static bool mapram = false;
     static bool automapped = false;
+    static unsigned char pending_mapping = 0;
     static unsigned char bank = 0;
 
     static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
@@ -70,6 +71,7 @@ void divmmc_reset()
     conmem = false;
     mapram = false;
     automapped = false;
+    pending_mapping = 0;
     bank = 0;
     memset(ram, 0, sizeof(ram));
     load_rom();
@@ -130,8 +132,9 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     return true;
 }
 
-void divmmc_m1_fetch(unsigned address)
+void divmmc_m1_pre_fetch(unsigned address)
 {
+    pending_mapping = 0;
     if (!enabled || conmem)
         return;
 
@@ -139,10 +142,19 @@ void divmmc_m1_fetch(unsigned address)
     if (automapped)
     {
         if (address >= 0x1FF8 && address <= 0x1FFF)
-            automapped = false;
+            pending_mapping = 2;
         return;
     }
 
     if (automap_on_address(address))
+        pending_mapping = 1;
+}
+
+void divmmc_m1_post_fetch()
+{
+    if (pending_mapping == 1)
         automapped = true;
+    else if (pending_mapping == 2)
+        automapped = false;
+    pending_mapping = 0;
 }
