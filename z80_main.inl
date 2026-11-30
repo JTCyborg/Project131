@@ -112,6 +112,17 @@ void wm(unsigned addr, unsigned char val)
        return;
 #endif
    a += (addr & (PAGE-1));
+   if ((cpu.pc & 0xFFFF) >= 0x0900 && (cpu.pc & 0xFFFF) <= 0x0BFF &&
+       addr >= 0x50D0 && addr <= 0x5110) {
+      static unsigned divmmc_partition_lookup_atm_writes = 0;
+      if (divmmc_partition_lookup_atm_writes < 128) {
+         printf("[DIVMMC] PARTITION-LOOKUP-WRITE n=%u PC=%04X ADDR=%04X OLD=%02X NEW=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKW=%p PHYS=%p\\n",
+            divmmc_partition_lookup_atm_writes++, cpu.pc & 0xFFFF, addr,
+            *a, val, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+            cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
+            (void*)bankw[(addr >> 14) & 3], (void*)a);
+      }
+   }
    if ((unsigned)(a - temp.base_2) < 0x1B00)
    {
       if (*a == val)
