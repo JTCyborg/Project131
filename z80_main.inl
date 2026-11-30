@@ -36,6 +36,15 @@ u8 xm(unsigned addr)
 
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
+   if (conf.mem_model == MM_ATM710 && (addr == 0x5DFE || addr == 0x5DFF)) {
+      static unsigned divmmc_stack_read_trace_count = 0;
+      if (divmmc_stack_read_trace_count < 32) {
+         unsigned slot = (addr >> 14) & 3;
+         printf("[DIVMMC] STACK-READ ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p SLOT=%u\\n",
+            addr, mapped_value, (void*)bankr[slot], (void*)mapped_address, slot);
+         ++divmmc_stack_read_trace_count;
+      }
+   }
    if (addr >= 0xFEC8 && addr <= 0xFEFF) {
       static unsigned divmmc_ram_fetch_trace_count = 0;
       if (divmmc_ram_fetch_trace_count < 64) {
@@ -111,6 +120,15 @@ void wm(unsigned addr, unsigned char val)
        return;
 #endif
    a += (addr & (PAGE-1));
+   if (conf.mem_model == MM_ATM710 && (addr == 0x5DFE || addr == 0x5DFF)) {
+      static unsigned divmmc_stack_write_trace_count = 0;
+      if (divmmc_stack_write_trace_count < 32) {
+         unsigned slot = (addr >> 14) & 3;
+         printf("[DIVMMC] STACK-WRITE ADDR=%04X VALUE=%02X BANKW=%p PHYS=%p SLOT=%u\\n",
+            addr, val, (void*)bankw[slot], (void*)a, slot);
+         ++divmmc_stack_write_trace_count;
+      }
+   }
    if ((unsigned)(a - temp.base_2) < 0x1B00)
    {
       if (*a == val)
