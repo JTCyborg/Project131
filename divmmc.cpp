@@ -27,6 +27,7 @@ namespace
     static bool card_selected = false;
     static bool card_idle = true;
     static bool app_command = false;
+    static unsigned acmd41_attempts = 0;
     static unsigned char command[6];
     static unsigned command_size = 0;
     static unsigned char response[520];
@@ -79,9 +80,13 @@ namespace
 
     static bool seek_sector(unsigned long sector)
     {
-        if (!card_image || _fseeki64(card_image, (__int64)sector * 512, SEEK_SET) != 0)
+        if (!card_image || sector >= card_sectors)
             return false;
-        return true;
+#ifdef _MSC_VER
+        return _fseeki64(card_image, (__int64)sector * 512, SEEK_SET) == 0;
+#else
+        return fseeko(card_image, (off_t)sector * 512, SEEK_SET) == 0;
+#endif
     }
 
     static void execute_command()
@@ -97,6 +102,7 @@ namespace
         case 0: // CMD0: GO_IDLE_STATE
             card_idle = true;
             app_command = false;
+            acmd41_attempts = 0;
             queue_byte(0x01);
             break;
         case 8: // CMD8: SEND_IF_COND (SD v2)
@@ -107,8 +113,14 @@ namespace
             app_command = true;
             queue_byte(card_idle ? 0x01 : 0x00);
             break;
-        case 41: // ACMD41: initialise SD card
-            if (app_command) card_idle = false;
+        case 41: // ACMD41: initialise SDHC card
+            if (app_command)
+            {
+                // Keep the card idle for the first two polls so software which
+                // follows the SD initialisation loop sees a realistic transition.
+                if (++acmd41_attempts >= 2)
+                    card_idle = false;
+            }
             app_command = false;
             queue_byte(card_idle ? 0x01 : 0x00);
             break;
@@ -240,17 +252,31 @@ void divmmc_reset()
     if (enabled && image_path[0])
         card_image = fopen(image_path, "r+b");
     card_sectors = 0;
-    if (card_image && _fseeki64(card_image, 0, SEEK_END) == 0)
+    if (card_image)
     {
-        const __int64 image_bytes = _ftelli64(card_image);
-        if (image_bytes > 0)
-            card_sectors = (unsigned long)(image_bytes / 512);
-        _fseeki64(card_image, 0, SEEK_SET);
+#ifdef _MSC_VER
+        if (_fseeki64(card_image, 0, SEEK_END) == 0)
+        {
+            const __int64 image_bytes = _ftelli64(card_image);
+            if (image_bytes > 0)
+                card_sectors = (unsigned long)(image_bytes / 512);
+            _fseeki64(card_image, 0, SEEK_SET);
+        }
+#else
+        if (fseeko(card_image, 0, SEEK_END) == 0)
+        {
+            const off_t image_bytes = ftello(card_image);
+            if (image_bytes > 0)
+                card_sectors = (unsigned long)(image_bytes / 512);
+            fseeko(card_image, 0, SEEK_SET);
+        }
+#endif
     }
 
     card_selected = false;
     card_idle = true;
     app_command = false;
+    acmd41_attempts = 0;
     command_size = response_size = response_pos = 0;
     awaiting_write_token = receiving_write_data = false;
     sector_write_pos = write_crc_bytes = 0;
