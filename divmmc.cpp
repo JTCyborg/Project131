@@ -446,9 +446,18 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
 void divmmc_m1_pre_fetch(unsigned address)
 {
+    // RTL updates automap_next on the M1 edge, but the visible automap
+    // state changes during the following non-M1 phase.  m1_cycle() is the
+    // only M1 hook exposed by this emulator, so commit the PREVIOUS M1's
+    // pending value here, before evaluating the current fetch.
+    if (pending_m1_update)
+    {
+        automapped = pending_automapped;
+        pending_m1_update = false;
+    }
+
     if (!enabled)
     {
-        pending_m1_update = false;
         pending_automapped = false;
         return;
     }
@@ -462,60 +471,43 @@ void divmmc_m1_pre_fetch(unsigned address)
     const bool mask_hooks = false;
     const bool mask_nmi_hook = false;
     const bool rammap = false;
+
+    // The emulator does not expose Sizif's basic48_paged signal. Keep it
+    // false rather than treating every Pentagon ROM configuration as 48K.
     const bool basic48_paged = false;
 
-    // Match the two-stage ROM M1 history used by Sizif RTL.
+    // In the RTL rom_m1_access is updated on a non-M1 phase from the
+    // value sampled at the preceding M1. At entry to this function the
+    // saved value therefore describes the previous opcode fetch.
     rom_m1_access = rom_m1_access0;
     rom_m1_access0 = address < 0x4000;
 
-    if (mask_hooks)
+    if (!mask_hooks)
     {
-        pending_m1_update = false;
-        return;
-    }
-
-    if (!en_hooks || !enabled || rammap)
-    {
-        pending_automapped = false;
+        if (!en_hooks || !enabled || rammap)
+        {
+            pending_automapped = false;
+        }
+        else if (address >= 0x1FF8 && address <= 0x1FFF)
+        {
+            // ESXDOS exit vectors.
+            pending_automapped = false;
+        }
+        else if (automap_trigger(address, basic48_paged, mask_nmi_hook))
+        {
+            pending_automapped = true;
+        }
+        else
+        {
+            pending_automapped = automapped;
+        }
         pending_m1_update = true;
-        return;
-    }
-
-    // ZEsarUX and DivMMC RTL both distinguish this immediate 3Dxx
-    // mapping from the normal entry points below.
-    if ((address & 0xFF00) == 0x3D00 &&
-        (basic48_paged || !rom_m1_access))
-    {
-        automapped = true;
-        pending_automapped = true;
-        pending_m1_update = false;
-        return;
-    }
-
-    // The off-area is unmapped after fetching the opcode at 1FF8-1FFF.
-    if (address >= 0x1FF8 && address <= 0x1FFF)
-    {
-        pending_automapped = false;
-        pending_m1_update = true;
-        return;
-    }
-
-    // Standard DivMMC entry points become visible after this opcode fetch.
-    if (automap_trigger(address, basic48_paged, mask_nmi_hook))
-    {
-        pending_automapped = true;
-        pending_m1_update = true;
-    }
-    else
-    {
-        pending_m1_update = false;
     }
 
     if (address == 0x0000 && !automapped)
         printf("[DIVMMC] AUTOMAP trigger PC=0000 AUTOMAP_NEXT=1 ROM_M1=%d\n",
             rom_m1_access ? 1 : 0);
 }
-
 
 void divmmc_debug_trace_state(unsigned address)
 {
@@ -535,14 +527,9 @@ void divmmc_debug_trace_state(unsigned address)
 
 void divmmc_m1_post_fetch()
 {
-    // This hook runs immediately after the opcode byte has actually been
-    // read. Normal entry points and the 1FF8-1FFF off-area take effect here.
-    // The 3Dxx entry point was already applied in pre_fetch().
-    if (pending_m1_update)
-    {
-        automapped = pending_automapped;
-        pending_m1_update = false;
-    }
+    // Intentionally deferred until the next M1 hook.  The hardware RTL
+    // changes automap on the non-M1 phase after the triggering M1 cycle;
+    // committing here would expose the overlay one bus phase too early.
 }
 
 void divmmc_sd_select(unsigned char value)
