@@ -12,7 +12,8 @@
 namespace
 {
     static const unsigned DIVMMC_BANK_SIZE = 0x2000;
-    static const unsigned DIVMMC_BANK_COUNT = 64;
+    // Sizif-512 reserves 128 KiB for DivMMC: 16 physical 8 KiB pages.
+    static const unsigned DIVMMC_BANK_COUNT = 16;
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
     static bool enabled = false;
@@ -58,17 +59,11 @@ namespace
         return enabled && (conmem || automapped);
     }
 
-    // Match the EPM3256 bankout equations exactly:
-    // bankout[1:0] = bank[1:0] OR ~A13
-    // bankout[5:2] = bank[5:2] AND A13
-    // Thus the lower 8K window (A13=0, MAPRAM) is always SRAM bank 3,
-    // while the upper 8K window (A13=1) selects the full 0..63 bank.
+    // Match Sizif-512 mem.sv: the lower 8 KiB MAPRAM window is
+    // fixed to physical page 3; the upper 8 KiB selects page[3:0].
     static unsigned ram_bank(unsigned address)
     {
-        const unsigned a13 = (address & 0x2000) ? 1U : 0U;
-        const unsigned low = (bank & 0x03U) | (a13 ? 0U : 0x03U);
-        const unsigned high = (bank & 0x3CU) & (a13 ? 0x3CU : 0U);
-        return (high | low) & 0x3FU;
+        return (address & 0x2000) ? (bank & 0x0FU) : 3U;
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
@@ -394,7 +389,7 @@ void divmmc_write_control(unsigned char value)
     conmem = (value & 0x80) != 0;
     // MAPRAM is a hardware latch: software may set it, but only reset clears it.
     mapram = mapram || ((value & 0x40) != 0);
-    bank = value & 0x3F;
+    bank = value & 0x0F;
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, mapped() ? 1 : 0);
@@ -494,7 +489,8 @@ void divmmc_m1_post_fetch()
 
 void divmmc_sd_select(unsigned char value)
 {
-    const bool selected = (value & 0x03) == 0x02; // Card select is encoded as %10 in A1:A0.
+    // Sizif-512 RTL: sd_cs <= bus.d[0]. SD CS is active-low.
+    const bool selected = (value & 0x01) == 0;
     if (selected == card_selected)
         return;
 
