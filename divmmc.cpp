@@ -473,8 +473,9 @@ void divmmc_m1_pre_fetch(unsigned address)
     // EPM3256 reference logic (microdrv/DivMMC/3256/divmmc.vhd):
     //   mapcond <= mapterm or map3DXX or (mapcond and map1F00);
     //   automap <= mapcond or map3DXX;
-    // Both assignments use OLD flip-flop values. Stage the next state
-    // before opcode fetch; publish it only after the current M1 cycle.
+    // Both assignments use OLD flip-flop values. Stage the next state here;
+    // z80_main.inl commits it at the MREQ falling-edge point, before xm()
+    // resolves the opcode read in this M1 cycle.
     const bool map3dxx = (address & 0xFF00) == 0x3D00;
     const bool mapterm = automap_on_address(address);
     const bool map1f00 = !(address >= 0x1FF8 && address <= 0x1FFF);
