@@ -4,7 +4,6 @@
 // SD/MMC SPI transport is deliberately implemented in a separate stage.
 void divmmc_reset();
 bool divmmc_enabled();
-unsigned char divmmc_read_control();
 void divmmc_write_control(unsigned char value);
 bool divmmc_mem_read(unsigned address, unsigned char& value);
 bool divmmc_mem_write(unsigned address, unsigned char value);
