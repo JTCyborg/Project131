@@ -38,7 +38,7 @@ namespace
         if (rom_read_count || sram_write_count ||
             rom_write_ignored_count || sram_write_blocked_count)
         {
-            printf("[DIVMMC] BUS-SUMMARY reason=%s ROM-READ=%llu SRAM-WRITE=%llu ROM-WRITE-IGNORED=%llu SRAM-WRITE-BLOCKED=%llu\\n",
+            printf("[DIVMMC] BUS-SUMMARY reason=%s ROM-READ=%llu SRAM-WRITE=%llu ROM-WRITE-IGNORED=%llu SRAM-WRITE-BLOCKED=%llu\n",
                 reason, rom_read_count, sram_write_count,
                 rom_write_ignored_count, sram_write_blocked_count);
             rom_read_count = sram_write_count = 0;
@@ -463,8 +463,6 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (!mapped() || address >= 0x4000)
         return false;
 
-    const unsigned pc = cpu.pc & 0xFFFF;
-
     // Нижние 8 KiB: ROM либо MAPRAM.
     if (address < DIVMMC_ROM_SIZE)
     {
@@ -482,7 +480,6 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         return true;
     }
 
-    const unsigned char old_value = ram[page][offset];
     ram[page][offset] = value;
 
     // SRAM writes remain functional; only per-byte logging is suppressed.
@@ -554,7 +551,7 @@ void divmmc_m1_post_fetch()
     if (unmap_after_fetch)
     {
         automapped = false;
-        printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH\\n");
+        printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH\n");
         report_bus_trace("AUTOMAP-EXIT");
     }
     map_after_fetch = false;
