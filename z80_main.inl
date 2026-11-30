@@ -169,10 +169,10 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
       ((comp.pEFF7 & (EFF7_384 | EFF7_4BPP)) == (EFF7_384 | EFF7_4BPP)))
        temp.offset_hscroll++;
    divmmc_m1_pre_fetch(cpu->pc);
-   divmmc_m1_post_fetch();
    cpu->r_low++;
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
+   divmmc_m1_post_fetch();
    return opcode;
 }
 
