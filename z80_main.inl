@@ -171,7 +171,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
       (divmmc_trace_pc == 0x0038) ||
       (divmmc_trace_pc >= 0x1FF8 && divmmc_trace_pc <= 0x1FFF);
    if (divmmc_trace_boundary && divmmc_irq_boundary_trace < 160) {
-      printf("[DIVMMC] IRQ-BOUNDARY PRE PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p BANKW=%p\\n",
+      printf("[DIVMMC] IRQ-BOUNDARY PRE PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p BANKW=%p\n",
          divmmc_trace_pc, cpu->a, cpu->f, cpu->bc & 0xFFFF,
          cpu->de & 0xFFFF, cpu->hl & 0xFFFF, cpu->sp & 0xFFFF,
          (void*)bankr[(divmmc_trace_pc >> 14) & 3],
@@ -188,7 +188,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
    if (divmmc_trace_boundary && divmmc_irq_boundary_trace < 160) {
-      printf("[DIVMMC] IRQ-BOUNDARY POST PC=%04X OPCODE=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+      printf("[DIVMMC] IRQ-BOUNDARY POST PC=%04X OPCODE=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
          divmmc_trace_pc, opcode, cpu->pc & 0xFFFF, cpu->a, cpu->f,
          cpu->bc & 0xFFFF, cpu->de & 0xFFFF, cpu->hl & 0xFFFF,
          cpu->sp & 0xFFFF);
