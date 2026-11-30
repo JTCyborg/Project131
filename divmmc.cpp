@@ -340,7 +340,11 @@ void divmmc_m1_post_fetch()
 
 void divmmc_sd_select(unsigned char value)
 {
-    card_selected = (value & 0x01) == 0; // Standard DivMMC CS is active-low.
+    const bool selected = (value & 0x01) == 0; // Standard DivMMC CS is active-low.
+    if (selected == card_selected)
+        return;
+
+    card_selected = selected;
     command_size = response_size = response_pos = 0;
     awaiting_write_token = receiving_write_data = false;
 }
