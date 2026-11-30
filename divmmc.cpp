@@ -416,6 +416,16 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             ++divmmc_debug_ram_reads;
         }
     }
+    if (((address >= 0x0080 && address <= 0x0086) ||
+         (address >= 0x3415 && address <= 0x3417)) &&
+        divmmc_debug_sram_watch < 512)
+    {
+        printf("[DIVMMC] BUS-READ addr=%04X value=%02X src=%s page=%u bank=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+            address & 0xFFFF, value, rom_read ? "ROM" : "RAM",
+            rom_read ? 0U : (address < DIVMMC_ROM_SIZE ? 3U : ram_bank()),
+            (unsigned)bank, conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
+        ++divmmc_debug_sram_watch;
+    }
     if (divmmc_debug_reads < 48)
     {
         printf("[DIVMMC] MEM R%02u %04X=%02X src=%s bank=%u\n",
@@ -451,6 +461,15 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
                 conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
             ++divmmc_debug_sram_watch;
         }
+    }
+    if (((address >= 0x0080 && address <= 0x0086) ||
+         (address >= 0x3415 && address <= 0x3417)) &&
+        divmmc_debug_sram_watch < 512)
+    {
+        printf("[DIVMMC] BUS-WRITE addr=%04X value=%02X page=%u bank=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+            address & 0xFFFF, value, ram_bank(), (unsigned)bank,
+            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
+        ++divmmc_debug_sram_watch;
     }
     if (divmmc_debug_ram_writes < 64)
     {
