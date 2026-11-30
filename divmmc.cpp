@@ -242,7 +242,7 @@ namespace
                 queue_byte(sector_buffer[i]);
             queue_byte(0xFF);
             queue_byte(0xFF);
-            printf("[DIVMMC] SD CMD17-DATA ARG=%08lX bytes=512\\n", arg);
+            printf("[DIVMMC] SD CMD17-DATA ARG=%08lX bytes=512\n", arg);
             break;
         case 18: // CMD18: READ_MULTIPLE_BLOCK
             if (card_idle || arg >= card_sectors || !seek_sector(arg))
