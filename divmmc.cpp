@@ -57,6 +57,10 @@ namespace
     static unsigned acmd41_attempts = 0;
     static unsigned char command[6];
     static unsigned command_size = 0;
+    static unsigned command_start_pc = 0;
+    static unsigned last_sd_io_pc = 0;
+    static unsigned response_first_read_pc = 0;
+    static unsigned response_last_read_pc = 0;
     static unsigned char response[520];
     static unsigned response_size = 0;
     static unsigned response_pos = 0;
@@ -531,7 +535,7 @@ void divmmc_m1_post_fetch()
     unmap_after_fetch = false;
 }
 
-void divmmc_sd_select(unsigned char value)
+void divmmc_sd_select(unsigned char value, unsigned pc)
 {
     // Sizif-512 RTL: sd_cs <= bus.d[0]. SD CS is active-low.
     const bool selected = (value & 0x01) == 0;
@@ -553,13 +557,13 @@ void divmmc_sd_select(unsigned char value)
 
     card_selected = selected;
     printf("[DIVMMC] SD CS=%d value=%02X idle=%d sectors=%lu\n",
-        card_selected ? 1 : 0, value, card_idle ? 1 : 0, card_sectors);
+        card_selected ? 1 : 0, value, pc & 0xFFFF, card_idle ? 1 : 0, card_sectors);
     command_size = response_size = response_pos = 0;
     awaiting_write_token = receiving_write_data = false;
     multi_read_active = multi_write_active = false;
 }
 
-void divmmc_sd_write(unsigned char value)
+void divmmc_sd_write(unsigned char value, unsigned pc)
 {
     if (!enabled || !card_selected || !card_image)
         return;
@@ -623,7 +627,7 @@ void divmmc_sd_write(unsigned char value)
     }
 }
 
-unsigned char divmmc_sd_read()
+unsigned char divmmc_sd_read(unsigned pc)
 {
     if (!enabled || !card_selected)
         return 0xFF;
