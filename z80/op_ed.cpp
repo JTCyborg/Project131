@@ -557,7 +557,7 @@ static Z80OPCODE ope_B2(Z80 *cpu) { // inir | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | B
         if ((cpu->pc & 0xFFFF) >= 0x1F00 &&
             (cpu->pc & 0xFFFF) <= 0x1FFF &&
             divmmc_inir_write_trace < 512) {
-            printf("[DIVMMC] INIR-WRITE n=%u PC=%04X BC=%04X HL=%04X VALUE=%02X\\n",
+            printf("[DIVMMC] INIR-WRITE n=%u PC=%04X BC=%04X HL=%04X VALUE=%02X\n",
                 divmmc_inir_write_trace, cpu->pc & 0xFFFF,
                 cpu->bc & 0xFFFF, dst, value);
             ++divmmc_inir_write_trace;
