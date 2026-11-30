@@ -225,7 +225,8 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    }
    if (conf.mem_model == MM_ATM710 &&
        ((fetch_pc >= 0x0070 && fetch_pc <= 0x0085) ||
-        (fetch_pc >= 0x3400 && fetch_pc <= 0x3430) ||
+        (fetch_pc >= 0x3400 && fetch_pc <= 0x3450) ||
+        (fetch_pc >= 0x3AC0 && fetch_pc <= 0x3AC2) ||
         (fetch_pc >= 0x3DF4 && fetch_pc <= 0x3DFF))) {
        static unsigned divmmc_target_m1_trace_count = 0;
        if (divmmc_target_m1_trace_count < 2048) {
