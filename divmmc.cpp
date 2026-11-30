@@ -155,7 +155,7 @@ namespace
         const unsigned long arg = ((unsigned long)command[1] << 24) |
             ((unsigned long)command[2] << 16) |
             ((unsigned long)command[3] << 8) | command[4];
-        printf("[DIVMMC] SD CMD%u ARG=%08lX idle=%d selected=%d\n", (unsigned)cmd, arg, card_idle ? 1 : 0, card_selected ? 1 : 0);
+        printf("[DIVMMC] SD CMD%u ARG=%08lX PC=%04X idle=%d selected=%d\n", (unsigned)cmd, arg, command_start_pc & 0xFFFF, card_idle ? 1 : 0, card_selected ? 1 : 0);
         response_size = response_pos = 0;
 
         switch (cmd)
@@ -255,7 +255,7 @@ namespace
                 fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
             {
                 queue_byte(card_idle ? 0x01 : 0x04);
-                printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX sectors=%lu\n", arg, card_sectors);
+                printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX PC=%04X sectors=%lu\n", arg, command_start_pc & 0xFFFF, card_sectors);
                 break;
             }
             queue_byte(0x00);
@@ -264,7 +264,7 @@ namespace
                 queue_byte(sector_buffer[i]);
             queue_byte(0xFF);
             queue_byte(0xFF);
-            printf("[DIVMMC] SD CMD17-DATA ARG=%08lX bytes=512\n", arg);
+            printf("[DIVMMC] SD CMD17-DATA ARG=%08lX PC=%04X bytes=512\n", arg, command_start_pc & 0xFFFF);
             break;
         case 18: // CMD18: READ_MULTIPLE_BLOCK
             if (card_idle || arg >= card_sectors || !seek_sector(arg))
@@ -548,8 +548,8 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     // consumed before raising CS.
     if (!selected)
     {
-        printf("[DIVMMC] SD DESELECT value=%02X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
-            value, command_size, response_pos, response_size,
+        printf("[DIVMMC] SD DESELECT value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
+            value, pc & 0xFFFF, last_sd_io_pc & 0xFFFF, response_first_read_pc & 0xFFFF, response_last_read_pc & 0xFFFF, command_size, response_pos, response_size,
             response_size >= response_pos ? response_size - response_pos : 0,
             multi_read_active ? 1 : 0, multi_read_sector,
             receiving_write_data ? 1 : 0);
