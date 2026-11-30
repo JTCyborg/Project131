@@ -484,7 +484,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     pending_m1_update = true;
 
     if (address == 0x0000 && mapterm && !mapcond)
-        printf("[DIVMMC] AUTOMAP trigger PC=0000 MAPCOND_NEXT=1 AUTOMAP_NEXT=%d\\n",
+        printf("[DIVMMC] AUTOMAP trigger PC=0000 MAPCOND_NEXT=1 AUTOMAP_NEXT=%d\n",
             pending_automapped ? 1 : 0);
 }
 
