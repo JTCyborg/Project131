@@ -40,7 +40,7 @@ u8 xm(unsigned addr)
       static unsigned divmmc_stack_read_trace_count = 0;
       if (divmmc_stack_read_trace_count < 32) {
          unsigned slot = (addr >> 14) & 3;
-         printf("[DIVMMC] STACK-READ ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p SLOT=%u\\n",
+         printf("[DIVMMC] STACK-READ ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p SLOT=%u\n",
             addr, mapped_value, (void*)bankr[slot], (void*)mapped_address, slot);
          ++divmmc_stack_read_trace_count;
       }
@@ -124,7 +124,7 @@ void wm(unsigned addr, unsigned char val)
       static unsigned divmmc_stack_write_trace_count = 0;
       if (divmmc_stack_write_trace_count < 32) {
          unsigned slot = (addr >> 14) & 3;
-         printf("[DIVMMC] STACK-WRITE ADDR=%04X VALUE=%02X BANKW=%p PHYS=%p SLOT=%u\\n",
+         printf("[DIVMMC] STACK-WRITE ADDR=%04X VALUE=%02X BANKW=%p PHYS=%p SLOT=%u\n",
             addr, val, (void*)bankw[slot], (void*)a, slot);
          ++divmmc_stack_write_trace_count;
       }
