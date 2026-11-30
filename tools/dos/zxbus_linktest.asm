@@ -313,15 +313,7 @@ pc_pattern:
 atm_pattern:
     db 167,160,169,178,187,132,141,150,159,152,225,234,243,252,197,206
 no_device_message db 'Project131: ISA ZXBus device/version not found.',13,10,'$'
-bank_message db 'Project131: cannot select bridge aperture bank zero.',13,10,',13,10,'$'
-hello_message db 'Project131: PC HELLO failed.',13,10,'$'
-session_message db 'Project131: SESSION_STATUS failed.',13,10,'$'
-confirm_message db 'Project131: PC ROLE_CONFIRM failed.',13,10,'$'
-ready_message db 'Project131: SESSION_READY; continuous transfer test running. ESC stops.',13,10,'$'
-data_message db 13,10,'Project131: ATM-to-PC data verification FAILED.',13,10,'$'
-dot_message db '.', '$'
-stop_message db 13,10,'Project131: link test stopped by user.',13,10,'$'
-
+bank_message db 'Project131: cannot select bridge aperture bank zero.',13,10,'$'
 mailbox_message db 'Project131: PC mailbox is not READY.',13,10,'$'
 hello_message db 'Project131: PC HELLO failed.',13,10,'$'
 session_message db 'Project131: SESSION_STATUS failed.',13,10,'$'
