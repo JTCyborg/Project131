@@ -824,7 +824,6 @@ __inline unsigned char in1(unsigned port)
       if (zxbus_handled) return vga_value;
    }
    if (isa_vga_adapter_port_read(port, vga_value)) return vga_value;
-   if ((port & 0xFF) == 0xE3 && divmmc_enabled()) return divmmc_read_control();
    if ((port & 0xFF) == 0xE7 && divmmc_enabled()) return 0xFF;
    if ((port & 0xFF) == 0xEB && divmmc_enabled()) return divmmc_sd_read();
 
