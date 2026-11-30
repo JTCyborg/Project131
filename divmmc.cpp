@@ -27,6 +27,24 @@ namespace
     static unsigned char bank = 0;
     static bool divmmc_mbr_post_inir_trace = false;
     static unsigned divmmc_mbr_post_inir_reads = 0;
+    // Aggregate hot-path bus traffic instead of printing every byte.
+    static unsigned long long rom_read_count = 0;
+    static unsigned long long sram_write_count = 0;
+    static unsigned long long rom_write_ignored_count = 0;
+    static unsigned long long sram_write_blocked_count = 0;
+
+    static void report_bus_trace(const char* reason)
+    {
+        if (rom_read_count || sram_write_count ||
+            rom_write_ignored_count || sram_write_blocked_count)
+        {
+            printf("[DIVMMC] BUS-SUMMARY reason=%s ROM-READ=%llu SRAM-WRITE=%llu ROM-WRITE-IGNORED=%llu SRAM-WRITE-BLOCKED=%llu\\n",
+                reason, rom_read_count, sram_write_count,
+                rom_write_ignored_count, sram_write_blocked_count);
+            rom_read_count = sram_write_count = 0;
+            rom_write_ignored_count = sram_write_blocked_count = 0;
+        }
+    }
 
     static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
     static unsigned char rom[DIVMMC_ROM_SIZE];
@@ -302,6 +320,9 @@ void divmmc_reset()
     unmap_after_fetch = false;
     bank = 0;
     divmmc_mbr_post_inir_trace = false;
+    report_bus_trace("RESET");
+    rom_read_count = sram_write_count = 0;
+    rom_write_ignored_count = sram_write_blocked_count = 0;
     divmmc_mbr_post_inir_reads = 0;
     memset(ram, 0, sizeof(ram));
     char rom_path[MAX_PATH] = "";
@@ -415,11 +436,8 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram_window;
     if (rom_read) {
         value = rom[address];
-        // Unbounded ROM access trace: record every CPU read served by the
-        // DivMMC ROM overlay, including opcode fetches and ordinary data reads.
-        printf("[DIVMMC] ROM-READ PC=%04X ADDR=%04X VALUE=%02X CONMEM=%d AUTOMAP=%d BANK=%u\n",
-            cpu.pc & 0xFFFF, address & 0xFFFF, value,
-            conmem ? 1 : 0, automapped ? 1 : 0, (unsigned)bank);
+        // Count hot-path reads; summarize at automap exit/reset.
+        ++rom_read_count;
     }
     else
     {
@@ -450,18 +468,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     // Нижние 8 KiB: ROM либо MAPRAM.
     if (address < DIVMMC_ROM_SIZE)
     {
-        printf(
-            "[DIVMMC] ROM-WRITE-IGNORED "
-            "PC=%04X ADDR=%04X VALUE=%02X "
-            "CONMEM=%d AUTOMAP=%d MAPRAM=%d BANK=%u\n",
-            pc,
-            address & 0xFFFF,
-            value,
-            conmem ? 1 : 0,
-            automapped ? 1 : 0,
-            mapram ? 1 : 0,
-            (unsigned)bank
-        );
+        ++rom_write_ignored_count;
         return true;
     }
 
@@ -471,43 +478,15 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     // MAPRAM protects physical page 3 while automapped with CONMEM clear.
     if (!conmem && automapped && mapram && page == 3)
     {
-        printf(
-            "[DIVMMC] SRAM-WRITE-BLOCKED "
-            "PC=%04X ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X "
-            "BANK=%u CONMEM=%d AUTOMAP=%d MAPRAM=%d\n",
-            pc,
-            address & 0xFFFF,
-            page,
-            offset,
-            value,
-            (unsigned)bank,
-            conmem ? 1 : 0,
-            automapped ? 1 : 0,
-            mapram ? 1 : 0
-        );
+        ++sram_write_blocked_count;
         return true;
     }
 
     const unsigned char old_value = ram[page][offset];
     ram[page][offset] = value;
 
-    // Log every write reaching the DivMMC SRAM overlay.
-    printf(
-        "[DIVMMC] SRAM-WRITE "
-        "PC=%04X ADDR=%04X PAGE=%u OFFSET=%04X "
-        "OLD=%02X NEW=%02X BANK=%u "
-        "CONMEM=%d AUTOMAP=%d MAPRAM=%d\n",
-        pc,
-        address & 0xFFFF,
-        page,
-        offset,
-        old_value,
-        value,
-        (unsigned)bank,
-        conmem ? 1 : 0,
-        automapped ? 1 : 0,
-        mapram ? 1 : 0
-    );
+    // SRAM writes remain functional; only per-byte logging is suppressed.
+    ++sram_write_count;
 
     return true;
 }
@@ -575,7 +554,8 @@ void divmmc_m1_post_fetch()
     if (unmap_after_fetch)
     {
         automapped = false;
-        printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH\n");
+        printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH\\n");
+        report_bus_trace("AUTOMAP-EXIT");
     }
     map_after_fetch = false;
     unmap_after_fetch = false;
