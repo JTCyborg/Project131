@@ -438,9 +438,21 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
 void divmmc_m1_pre_fetch(unsigned address)
 {
-    pending_m1_update = false;
+    // RTL updates automap_next on the M1 edge, but the visible automap
+    // state changes during the following non-M1 phase.  m1_cycle() is the
+    // only M1 hook exposed by this emulator, so commit the PREVIOUS M1's
+    // pending value here, before evaluating the current fetch.
+    if (pending_m1_update)
+    {
+        automapped = pending_automapped;
+        pending_m1_update = false;
+    }
+
     if (!enabled)
+    {
+        pending_automapped = false;
         return;
+    }
 
     address &= 0xFFFF;
 
@@ -507,11 +519,9 @@ void divmmc_debug_trace_state(unsigned address)
 
 void divmmc_m1_post_fetch()
 {
-    if (!pending_m1_update)
-        return;
-
-    automapped = pending_automapped;
-    pending_m1_update = false;
+    // Intentionally deferred until the next M1 hook.  The hardware RTL
+    // changes automap on the non-M1 phase after the triggering M1 cycle;
+    // committing here would expose the overlay one bus phase too early.
 }
 
 void divmmc_sd_select(unsigned char value)
