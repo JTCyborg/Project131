@@ -23,6 +23,7 @@ namespace
     static unsigned char rom[DIVMMC_ROM_SIZE];
 
     static FILE* card_image = nullptr;
+    static unsigned long card_sectors = 0;
     static bool card_selected = false;
     static bool card_idle = true;
     static bool app_command = false;
@@ -130,7 +131,7 @@ namespace
             queue_byte(0xFF); queue_byte(0xFF); // CRC (not validated by the card)
             break;
         case 24: // CMD24: WRITE_BLOCK
-            if (card_idle || !card_image)
+            if (card_idle || !card_image || arg >= card_sectors)
             {
                 queue_byte(card_idle ? 0x01 : 0x04);
                 break;
@@ -187,6 +188,14 @@ void divmmc_reset()
     image_path[sizeof(image_path) - 1] = 0;
     if (enabled && image_path[0])
         card_image = fopen(image_path, "r+b");
+    card_sectors = 0;
+    if (card_image && _fseeki64(card_image, 0, SEEK_END) == 0)
+    {
+        const __int64 image_bytes = _ftelli64(card_image);
+        if (image_bytes > 0)
+            card_sectors = (unsigned long)(image_bytes / 512);
+        _fseeki64(card_image, 0, SEEK_SET);
+    }
 
     card_selected = false;
     card_idle = true;
