@@ -25,6 +25,7 @@ def main() -> None:
     header = bytearray(HEADER_SIZE)
     header[19] = 0
     header[20] = 0
+    struct.pack_into("<H", header, 17, 0x5C3A)  # ROM system-variable base for RST 10h printing
     struct.pack_into("<H", header, 23, STACK_ADDRESS)
     header[25] = 1
     header[26] = 0
