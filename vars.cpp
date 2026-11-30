@@ -39,8 +39,11 @@ unsigned char in(unsigned port);
 
 Z80INLINE unsigned char m1_cycle(Z80 *cpu)
 {
+   divmmc_m1_pre_fetch(cpu->pc);
    cpu->r_low++; cpu->t += 4;
-   return cpu->MemIf->xm(cpu->pc++);
+   unsigned char opcode = cpu->MemIf->xm(cpu->pc++);
+   divmmc_m1_post_fetch();
+   return opcode;
 }
 
 /*
