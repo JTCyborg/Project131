@@ -4,6 +4,7 @@
 #include "vars.h"
 #include "debug.h"
 #include "memory.h"
+#include "divmmc.h"
 #include "gsz80.h"
 #include "z80.h"
 #include "util.h"
@@ -231,7 +232,7 @@ unsigned char exitflag = 0; // avoid call exit() twice
 
 // beta128 vars
 unsigned trd_toload = 0; // drive to load
-unsigned DefaultDrive = -1U; // Дисковод по умолчанию в который грузятся образы дисков при старте
+unsigned DefaultDrive = -1U; // Г„ГЁГ±ГЄГ®ГўГ®Г¤ ГЇГ® ГіГ¬Г®Г«Г·Г Г­ГЁГѕ Гў ГЄГ®ГІГ®Г°Г»Г© ГЈГ°ГіГ§ГїГІГ±Гї Г®ГЎГ°Г Г§Г» Г¤ГЁГ±ГЄГ®Гў ГЇГ°ГЁ Г±ГІГ Г°ГІГҐ
 
 char trd_loaded[4]; // used to get first free drive with no account of autoloaded images
 char ininame[0x200];
@@ -651,7 +652,7 @@ char *setptr = presetbuf;
 #include "fontatm2.cpp"
 */
 
-// Порядок строк в этом массиве должен соответствовать enum AY_SCHEME
+// ГЏГ®Г°ГїГ¤Г®ГЄ Г±ГІГ°Г®ГЄ Гў ГЅГІГ®Г¬ Г¬Г Г±Г±ГЁГўГҐ Г¤Г®Г«Г¦ГҐГ­ Г±Г®Г®ГІГўГҐГІГ±ГІГўГ®ГўГ ГІГј enum AY_SCHEME
 const char * const ay_schemes[] = 
 {
     "no soundchip",
