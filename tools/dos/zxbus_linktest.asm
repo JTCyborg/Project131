@@ -19,6 +19,8 @@ ATM_DATA_OFF equ 06000h
 start:
     push cs
     pop ds
+    push cs
+    pop es
     call check_device
     jc device_error
     mov dx, IO_BASE + REG_CONTROL
