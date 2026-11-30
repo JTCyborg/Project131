@@ -412,6 +412,21 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
+        // MBR is staged by the ROM at 3E00-3FFF. Log its subsequent reads
+        // with the actual SRAM page and DivMMC mapping state.
+        if (address >= 0x3E00 && address <= 0x3FFF)
+        {
+            static unsigned divmmc_mbr_buffer_sram_read_count = 0;
+            if (divmmc_mbr_buffer_sram_read_count < 1024)
+            {
+                printf("[DIVMMC] MBR-BUFFER-SRAM-READ n=%u ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d\n",
+                    divmmc_mbr_buffer_sram_read_count, address & 0xFFFF,
+                    page, offset, value, (unsigned)bank,
+                    conmem ? 1 : 0, mapram ? 1 : 0,
+                    automapped ? 1 : 0, mapcond ? 1 : 0);
+                ++divmmc_mbr_buffer_sram_read_count;
+            }
+        }
         if (address >= 0x3415 && address <= 0x3417 && divmmc_debug_sram_watch < 256)
         {
             printf("[DIVMMC] SRAM-WATCH READ addr=%04X page=%u offset=%04X value=%02X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
