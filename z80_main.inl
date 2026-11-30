@@ -12,7 +12,9 @@ u8 xm(unsigned addr)
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
    if (divmmc_mem_read(addr, vga_value)) {
       if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
-          (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+          (addr >= 0x3DF4 && addr <= 0x3DFF) ||
+
+          (addr >= 0x3FBE && addr <= 0x3FCD)) {
          static unsigned target_read_count = 0;
          if (target_read_count < 512) {
             printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=DIVMMC PC=%04X\n", addr, vga_value, cpu.pc & 0xFFFF);
@@ -45,7 +47,9 @@ u8 xm(unsigned addr)
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
    if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
-       (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+       (addr >= 0x3DF4 && addr <= 0x3DFF) ||
+
+       (addr >= 0x3FBE && addr <= 0x3FCD)) {
       static unsigned target_read_count = 0;
       if (target_read_count < 512) {
          printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=ATM BANKR=%p PHYS=%p\n",
@@ -68,6 +72,15 @@ u8 xm(unsigned addr)
          printf("[DIVMMC] RAM-FETCH ADDR=%04X VALUE=%02X BANK3=%p PHYS=%p\n",
             addr, mapped_value, (void*)bankr[3], (void*)mapped_address);
          ++divmmc_ram_fetch_trace_count;
+      }
+   }
+   if (addr >= 0x0900 && addr <= 0x0A00) {
+      static unsigned divmmc_rom_flow_read_count = 0;
+      if (divmmc_rom_flow_read_count < 256) {
+         printf("[DIVMMC] ROM-FLOW-MEM-READ ADDR=%04X VALUE=%02X PC=%04X BANKR=%p\\n",
+            addr, mapped_value, cpu.pc & 0xFFFF,
+            (void*)bankr[(addr >> 14) & 3]);
+         ++divmmc_rom_flow_read_count;
       }
    }
    return mapped_value;
@@ -105,7 +118,9 @@ void wm(unsigned addr, unsigned char val)
    if (isa_vga_adapter_mem_write(addr, val)) return;
    if (divmmc_mem_write(addr, val)) {
       if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
-          (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+          (addr >= 0x3DF4 && addr <= 0x3DFF) ||
+
+          (addr >= 0x3FBE && addr <= 0x3FCD)) {
          static unsigned target_write_count = 0;
          if (target_write_count < 512) {
             printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=DIVMMC PC=%04X\n", addr, val, cpu.pc & 0xFFFF);
@@ -160,7 +175,9 @@ void wm(unsigned addr, unsigned char val)
       }
    }
    if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
-       (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+       (addr >= 0x3DF4 && addr <= 0x3DFF) ||
+
+       (addr >= 0x3FBE && addr <= 0x3FCD)) {
       static unsigned target_write_count = 0;
       if (target_write_count < 512) {
          printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=ATM BANKW=%p PHYS=%p\n",
