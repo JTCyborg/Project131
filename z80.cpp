@@ -81,6 +81,7 @@ void __fastcall DbgWm(u32 addr, u8 val)
 
 void reset(ROM_MODE mode)
 {
+   divmmc_reset();
    comp.pEFF7 &= conf.EFF7_mask;
    comp.pEFF7 |= EFF7_GIGASCREEN; // [vv] disable turbo
    {
