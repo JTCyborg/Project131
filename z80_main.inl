@@ -48,16 +48,20 @@ unsigned char rm(unsigned addr)
 
    unsigned char value = xm(addr);
    unsigned pc = cpu.pc & 0xFFFF;
-   if (((pc >= 0x0BB0 && pc <= 0x0BD8) ||
-        (pc >= 0x0B00 && pc <= 0x0B30)) &&
-       ((addr >= 0x3FF0 && addr <= 0x401F) ||
+   // Trace the actual MBR partition-table fields, its signature and the
+   // ESXDOS scratch buffer while the ROM performs its partition lookup.
+   if (pc >= 0x0900 && pc <= 0x0C50 &&
+       (((addr >= 0x3FBE && addr <= 0x3FCF) ||
+         addr == 0x3FFE || addr == 0x3FFF) ||
         (addr >= 0x50E0 && addr <= 0x50FF))) {
       static unsigned divmmc_partition_check_read_count = 0;
-      if (divmmc_partition_check_read_count < 192) {
+      if (divmmc_partition_check_read_count < 256) {
          unsigned slot = (addr >> 14) & 3;
          unsigned char *mapped = am_r(addr);
-         printf("[DIVMMC] PARTITION-CHECK-READ n=%u PC=%04X ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p\\n",
+         printf("[DIVMMC] PARTITION-CHECK-READ n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p PHYS=%p\\n",
             divmmc_partition_check_read_count++, pc, addr, value,
+            cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+            cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
             (void*)bankr[slot], (void*)mapped);
       }
    }
