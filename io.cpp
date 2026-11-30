@@ -15,6 +15,7 @@
 #include "tape.h"
 #include "upd765.h"
 #include "vga_adapter.h"
+#include "divmmc.h"
 #include "i486/spectrum_zxbus.h"
 
 
@@ -88,6 +89,7 @@ void out(unsigned port, unsigned char val)
 
    if (conf.mem_model == MM_ATM710 && spectrum_zxbus_port_write(port, val)) return;
    if (isa_vga_adapter_port_write(port, val)) return;
+   if ((port & 0xFF) == 0xE3 && divmmc_enabled()) { divmmc_write_control(val); return; }
    u8 p1 = (port & 0xFF);
    brk_port_out = port; brk_port_val = val;
 
@@ -776,6 +778,7 @@ __inline unsigned char in1(unsigned port)
       if (zxbus_handled) return vga_value;
    }
    if (isa_vga_adapter_port_read(port, vga_value)) return vga_value;
+   if ((port & 0xFF) == 0xE3 && divmmc_enabled()) return divmmc_read_control();
 
    u8 p1 = (port & 0xFF);
 
