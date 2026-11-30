@@ -15,7 +15,7 @@ u8 xm(unsigned addr)
           (addr >= 0x3DF4 && addr <= 0x3DFF)) {
          static unsigned target_read_count = 0;
          if (target_read_count < 512) {
-            printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=DIVMMC\n", addr, vga_value);
+            printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=DIVMMC PC=%04X\n", addr, vga_value, cpu.pc & 0xFFFF);
             ++target_read_count;
          }
       }
@@ -108,7 +108,7 @@ void wm(unsigned addr, unsigned char val)
           (addr >= 0x3DF4 && addr <= 0x3DFF)) {
          static unsigned target_write_count = 0;
          if (target_write_count < 512) {
-            printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=DIVMMC\n", addr, val);
+            printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=DIVMMC PC=%04X\n", addr, val, cpu.pc & 0xFFFF);
             ++target_write_count;
          }
       }
