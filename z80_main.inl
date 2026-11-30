@@ -46,7 +46,19 @@ unsigned char rm(unsigned addr)
    cpu.dbgbreak |= (*membit & MEMBITS_BPR);
 #endif
 
-   return xm(addr);
+   unsigned char value = xm(addr);
+   if (addr >= 0x3FF8 && addr <= 0x4013 &&
+       (cpu.pc & 0xFFFF) >= 0x0BB0 && (cpu.pc & 0xFFFF) <= 0x0BD8) {
+      static unsigned divmmc_boundary_read_count = 0;
+      if (divmmc_boundary_read_count < 96) {
+         unsigned slot = (addr >> 14) & 3;
+         unsigned char *mapped = am_r(addr);
+         printf("[DIVMMC] PARTITION-SOURCE-READ n=%u PC=%04X ADDR=%04X VALUE=%02X BANKR=%p PHYS=%p\n",
+            divmmc_boundary_read_count++, cpu.pc & 0xFFFF, addr, value,
+            (void*)bankr[slot], (void*)mapped);
+      }
+   }
+   return value;
 }
 
 // Àäðåñ ìîæåò ïðåâûøàòü 0xFFFF
