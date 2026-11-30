@@ -556,7 +556,9 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     }
 
     card_selected = selected;
-    printf("[DIVMMC] SD CS=%d value=%02X idle=%d sectors=%lu\n",
+    last_sd_io_pc = pc;
+    response_first_read_pc = response_last_read_pc = 0;
+    printf("[DIVMMC] SD CS=%d value=%02X PC=%04X idle=%d sectors=%lu\n",
         card_selected ? 1 : 0, value, pc & 0xFFFF, card_idle ? 1 : 0, card_sectors);
     command_size = response_size = response_pos = 0;
     awaiting_write_token = receiving_write_data = false;
@@ -567,6 +569,7 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
 {
     if (!enabled || !card_selected || !card_image)
         return;
+    last_sd_io_pc = pc;
 
     if (receiving_write_data)
     {
@@ -615,7 +618,10 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
     if (command_size == 0)
     {
         if ((value & 0xC0) == 0x40)
+        {
+            command_start_pc = pc;
             command[command_size++] = value;
+        }
         return;
     }
 
@@ -631,6 +637,9 @@ unsigned char divmmc_sd_read(unsigned pc)
 {
     if (!enabled || !card_selected)
         return 0xFF;
+    last_sd_io_pc = pc;
+    if (response_pos == 0 && response_size) response_first_read_pc = pc;
+    if (response_size) response_last_read_pc = pc;
     if (response_pos >= response_size)
     {
         response_size = response_pos = 0;
