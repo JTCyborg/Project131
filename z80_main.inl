@@ -4,6 +4,7 @@
 // Source of the most recent xm() read; consumed immediately after opcode fetch.
 static int divmmc_last_fetch_source = 0; // 0=base RAM, 1=DivMMC, 2=VGA
 static bool divmmc_post_partition_trace = false;
+static bool divmmc_post_partition_trace_started = false;
 static unsigned divmmc_post_partition_trace_count = 0;
 
 
@@ -120,7 +121,8 @@ void wm(unsigned addr, unsigned char val)
             cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
             (void*)bankw[(addr >> 14) & 3], (void*)a);
       }
-      if (!divmmc_post_partition_trace && (cpu.pc & 0xFFFF) == 0x0BBD) {
+      if (!divmmc_post_partition_trace_started && !divmmc_post_partition_trace && (cpu.pc & 0xFFFF) == 0x0BBD) {
+         divmmc_post_partition_trace_started = true;
          divmmc_post_partition_trace = true;
          divmmc_post_partition_trace_count = 0;
          printf("[DIVMMC] POST-PARTITION-TRACE-BEGIN PC=%04X OPCODE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
@@ -201,12 +203,12 @@ void Z80FAST step()
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
    (normal_opcode[opcode])(&cpu);
-   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 384) {
+   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 4096) {
        printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
            divmmc_post_partition_trace_count++, instruction_pc, opcode, cpu.pc & 0xFFFF,
            trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
            cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
-       if (divmmc_post_partition_trace_count == 384) {
+       if (divmmc_post_partition_trace_count == 4096) {
            divmmc_post_partition_trace = false;
            printf("[DIVMMC] POST-PARTITION-TRACE-END\n");
        }
