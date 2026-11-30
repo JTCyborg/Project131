@@ -2,6 +2,21 @@
 #include "tables.h"
 #include "op_system.h"
 #include "op_noprefix.h"
+
+static void divmmc_trace_z80_out(Z80 *cpu, unsigned port, unsigned char value)
+{
+   if (conf.mem_model == MM_ATM710 &&
+       ((port & 0xFF) == 0xE3 || (port & 0xFF) == 0xE7 || (port & 0xFF) == 0xEB))
+   {
+      static unsigned trace_count = 0;
+      if (trace_count < 128) {
+         printf("[DIVMMC] Z80-OUT PC=%04X PORT=%04X VALUE=%02X A=%02X BC=%04X\n",
+            cpu->pc & 0xFFFF, port & 0xFFFF, value, cpu->a, cpu->bc);
+         ++trace_count;
+      }
+   }
+   cpu->out(port, value);
+}
 #include "daa_tabs.h"
 #include <stdio.h>
 /*  not prefixed opcodes */
@@ -1067,7 +1082,7 @@ Z80OPCODE op_D3(Z80 *cpu) { // out (nn),a | M:3 T:11 (4, 3, 4)
    unsigned port = cpu->MemIf->xm(cpu->pc++);
    cpu->t += 7;
    cpu->memptr = ((port+1) & 0xFF) + unsigned(cpu->a << 8);
-   cpu->out(port + unsigned(cpu->a << 8), cpu->a);
+   divmmc_trace_z80_out(cpu, port + unsigned(cpu->a << 8), cpu->a);
 }
 Z80OPCODE op_D4(Z80 *cpu) { // call nc,nnnn | cc==true M:5 T:17 (4, 3, 4, 3, 3) | cc==false M:3 T:10 (4, 3, 3)
    cpu->pc += 2;
