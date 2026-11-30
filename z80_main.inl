@@ -206,7 +206,6 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
     }
     // Log the opcode already fetched above; do not perform a second memory read.
     if (divmmc_partition_code_trace_armed &&
-        divmmc_trace_pc >= 0x0B80 && divmmc_trace_pc <= 0x0D80 &&
         divmmc_partition_code_trace < 1024) {
        printf("[DIVMMC] PARTITION-CODE PC=%04X OP=%02X SRC=%s A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X B0R=%p B0W=%p B1R=%p B1W=%p B2R=%p B2W=%p B3R=%p B3W=%p\n",
           divmmc_trace_pc, opcode,
