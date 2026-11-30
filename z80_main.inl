@@ -11,6 +11,14 @@ u8 xm(unsigned addr)
    unsigned char vga_value;
    if (isa_vga_adapter_mem_read(addr, vga_value)) return vga_value;
    if (divmmc_mem_read(addr, vga_value)) {
+      if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
+          (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+         static unsigned target_read_count = 0;
+         if (target_read_count < 128) {
+            printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=DIVMMC\n", addr, vga_value);
+            ++target_read_count;
+         }
+      }
       if (addr == 0x0111 || addr == 0x0112) {
          printf("[DIVMMC] BOOT-CALLBYTE ADDR=%04X VALUE=%02X\n", addr, vga_value);
       }
@@ -36,6 +44,15 @@ u8 xm(unsigned addr)
 
    u8 *mapped_address = am_r(addr);
    const unsigned char mapped_value = *mapped_address;
+   if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
+       (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+      static unsigned target_read_count = 0;
+      if (target_read_count < 128) {
+         printf("[DIVMMC] TARGET-READ ADDR=%04X VALUE=%02X SRC=ATM BANKR=%p PHYS=%p\n",
+            addr, mapped_value, (void*)bankr[(addr >> 14) & 3], (void*)mapped_address);
+         ++target_read_count;
+      }
+   }
    if (conf.mem_model == MM_ATM710 && (addr == 0x5DFE || addr == 0x5DFF)) {
       static unsigned divmmc_stack_read_trace_count = 0;
       if (divmmc_stack_read_trace_count < 32) {
@@ -86,7 +103,17 @@ void wm(unsigned addr, unsigned char val)
 #endif
 
    if (isa_vga_adapter_mem_write(addr, val)) return;
-   if (divmmc_mem_write(addr, val)) return;
+   if (divmmc_mem_write(addr, val)) {
+      if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
+          (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+         static unsigned target_write_count = 0;
+         if (target_write_count < 128) {
+            printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=DIVMMC\n", addr, val);
+            ++target_write_count;
+         }
+      }
+      return;
+   }
 
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
@@ -120,6 +147,15 @@ void wm(unsigned addr, unsigned char val)
        return;
 #endif
    a += (addr & (PAGE-1));
+   if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
+       (addr >= 0x3DF4 && addr <= 0x3DFF)) {
+      static unsigned target_write_count = 0;
+      if (target_write_count < 128) {
+         printf("[DIVMMC] TARGET-WRITE ADDR=%04X VALUE=%02X DST=ATM BANKW=%p PHYS=%p\n",
+            addr, val, (void*)bankw[(addr >> 14) & 3], (void*)a);
+         ++target_write_count;
+      }
+   }
    if (conf.mem_model == MM_ATM710 && (addr == 0x5DFE || addr == 0x5DFF)) {
       static unsigned divmmc_stack_write_trace_count = 0;
       if (divmmc_stack_write_trace_count < 32) {
@@ -185,6 +221,18 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
            printf("[DIVMMC] M1-POST-LOOP CPU=%p PC=%04X OP=%02X NEXT=%04X AF=%04X BC=%04X\n",
                (void*)cpu, fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->af, cpu->bc);
            ++divmmc_post_loop_trace_count;
+       }
+   }
+   if (conf.mem_model == MM_ATM710 &&
+       ((fetch_pc >= 0x0070 && fetch_pc <= 0x0085) ||
+        (fetch_pc >= 0x3400 && fetch_pc <= 0x3430) ||
+        (fetch_pc >= 0x3DF4 && fetch_pc <= 0x3DFF))) {
+       static unsigned divmmc_target_m1_trace_count = 0;
+       if (divmmc_target_m1_trace_count < 256) {
+           printf("[DIVMMC] TARGET-M1 PC=%04X OP=%02X NEXT=%04X SP=%04X AF=%04X BC=%04X DE=%04X HL=%04X\n",
+               fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->sp, cpu->af, cpu->bc, cpu->de, cpu->hl);
+           divmmc_debug_trace_state(fetch_pc);
+           ++divmmc_target_m1_trace_count;
        }
    }
    divmmc_m1_post_fetch();
