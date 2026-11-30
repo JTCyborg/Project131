@@ -261,6 +261,9 @@ namespace
                 printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX PC=%04X sectors=%lu\n", arg, command_start_pc & 0xFFFF, card_sectors);
                 break;
             }
+            // ZEsarUX MMC SPI timing: one NCR/dummy byte precedes R1.
+            // The host sees FF, then R1=00, data token FE, payload and CRC.
+            queue_byte(0xFF);
             queue_byte(0x00);
             queue_byte(0xFE);
             for (unsigned i = 0; i < sizeof(sector_buffer); ++i)
@@ -275,6 +278,8 @@ namespace
                 queue_byte(card_idle ? 0x01 : 0x04);
                 break;
             }
+            // Match the single-block SPI response timing: NCR before R1.
+            queue_byte(0xFF);
             queue_byte(0x00);
             multi_read_sector = arg;
             multi_read_active = queue_read_block(multi_read_sector++);
