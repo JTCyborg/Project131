@@ -17,6 +17,7 @@
 #include "sdcard.h"
 #include "zc.h"
 #include "vga_adapter.h"
+#include "divmmc.h"
 #include "z80.h"
 
 #include "util.h"
