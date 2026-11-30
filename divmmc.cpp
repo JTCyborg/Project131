@@ -326,7 +326,7 @@ void divmmc_reset()
 #endif
     }
 
-    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d Image=%s image_open=%d sectors=%lu\\n",
+    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d Image=%s image_open=%d sectors=%lu\n",
         (int)conf.mem_model, enabled ? 1 : 0, rom_path, rom_loaded ? 1 : 0,
         image_path, card_image ? 1 : 0, card_sectors);
 
@@ -423,7 +423,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     {
         pending_mapping = 1;
         if (address == 0x0000)
-            printf("[DIVMMC] AUTOMAP trigger PC=0000 ROM_READY\\n");
+            printf("[DIVMMC] AUTOMAP trigger PC=0000 ROM_READY\n");
     }
 }
 
