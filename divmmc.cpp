@@ -5,6 +5,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifndef _MSC_VER
+#include <sys/types.h>
+#endif
 
 namespace
 {
