@@ -24,6 +24,9 @@ namespace
     // after the current opcode fetch; 3Dxx changes it before the fetch.
     static bool map_after_fetch = false;
     static bool unmap_after_fetch = false;
+    static unsigned map_trigger_address = 0;
+    static unsigned unmap_trigger_address = 0;
+    static unsigned automap_transition_log_count = 0;
     static unsigned char bank = 0;
     static bool divmmc_mbr_post_inir_trace = false;
     static unsigned divmmc_mbr_post_inir_reads = 0;
@@ -322,6 +325,8 @@ void divmmc_reset()
     automapped = false;
     map_after_fetch = false;
     unmap_after_fetch = false;
+    map_trigger_address = unmap_trigger_address = 0;
+    automap_transition_log_count = 0;
     bank = 0;
     divmmc_mbr_post_inir_trace = false;
     report_bus_trace("RESET");
@@ -496,6 +501,7 @@ void divmmc_m1_pre_fetch(unsigned address)
          address == 0x04C6 || address == 0x0562))
     {
         map_after_fetch = true;
+        map_trigger_address = address;
     }
 
     // 3D00-3DFF is the one immediate automap area: switch before
@@ -510,6 +516,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     if (automapped && address >= 0x1FF8 && address <= 0x1FFF)
     {
         unmap_after_fetch = true;
+        unmap_trigger_address = address;
     }
 }
 
@@ -523,12 +530,22 @@ void divmmc_m1_post_fetch()
     if (map_after_fetch)
     {
         automapped = true;
-        printf("[DIVMMC] AUTOMAP-SET POST-FETCH\n");
+        if (automap_transition_log_count < 256)
+        {
+            printf("[DIVMMC] AUTOMAP-SET POST-FETCH TRIGGER=%04X PC=%04X\n",
+                map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
+            ++automap_transition_log_count;
+        }
     }
     if (unmap_after_fetch)
     {
         automapped = false;
-        printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH\n");
+        if (automap_transition_log_count < 256)
+        {
+            printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH TRIGGER=%04X PC=%04X\n",
+                unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
+            ++automap_transition_log_count;
+        }
         report_bus_trace("AUTOMAP-EXIT");
     }
     map_after_fetch = false;
