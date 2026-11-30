@@ -147,6 +147,18 @@ void wm(unsigned addr, unsigned char val)
        return;
 #endif
    a += (addr & (PAGE-1));
+   // Trace the MBR buffer populated by the DivMMC SD read. The boot sector
+   // is normally transferred to 0000:7C00 by the ROM's sector-read routine.
+   if (addr >= 0x7C00 && addr <= 0x7DFF &&
+       (cpu.pc & 0xFFFF) >= 0x1F00 && (cpu.pc & 0xFFFF) <= 0x1FFF) {
+      static unsigned divmmc_mbr_write_trace = 0;
+      if (divmmc_mbr_write_trace < 512) {
+         printf("[DIVMMC] MBR-WRITE n=%u ADDR=%04X VALUE=%02X PC=%04X BANKW=%p PHYS=%p\\n",
+            divmmc_mbr_write_trace, addr, val, cpu.pc & 0xFFFF,
+            (void*)bankw[(addr >> 14) & 3], (void*)a);
+         ++divmmc_mbr_write_trace;
+      }
+   }
    if ((addr >= 0x3AC0 && addr <= 0x3AC1) ||
        (addr >= 0x3DF4 && addr <= 0x3DFF)) {
       static unsigned target_write_count = 0;
