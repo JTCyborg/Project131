@@ -21,7 +21,7 @@ echo Console output: "%LOG%"
 echo.
 
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command ^
-  "& { Set-Location -LiteralPath '%EMU_DIR%'; & '.\emul.exe' 2^>^&1 | Tee-Object -FilePath '%LOG%' }"
+  "& { Set-Location -LiteralPath '%EMU_DIR%'; & '.\emul.exe' 2>&1 | Tee-Object -FilePath '%LOG%' }"
 
 echo.
 echo Emulator closed. Log saved to:
