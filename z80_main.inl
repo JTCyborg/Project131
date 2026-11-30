@@ -162,6 +162,21 @@ void wm(unsigned addr, unsigned char val)
 
 Z80INLINE unsigned char m1_cycle(Z80 *cpu)
 {
+   // Bounded trace of the ESXDOS RST 38 / DivMMC automap boundary.
+   // Captures CPU state before and after the opcode fetch so we can
+   // distinguish a real IRQ loop from incorrect ROM/RAM mapping.
+   static unsigned divmmc_irq_boundary_trace = 0;
+   const unsigned divmmc_trace_pc = cpu->pc & 0xFFFF;
+   const bool divmmc_trace_boundary =
+      (divmmc_trace_pc == 0x0038) ||
+      (divmmc_trace_pc >= 0x1FF8 && divmmc_trace_pc <= 0x1FFF);
+   if (divmmc_trace_boundary && divmmc_irq_boundary_trace < 160) {
+      printf("[DIVMMC] IRQ-BOUNDARY PRE PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p BANKW=%p\\n",
+         divmmc_trace_pc, cpu->a, cpu->f, cpu->bc & 0xFFFF,
+         cpu->de & 0xFFFF, cpu->hl & 0xFFFF, cpu->sp & 0xFFFF,
+         (void*)bankr[(divmmc_trace_pc >> 14) & 3],
+         (void*)bankw[(divmmc_trace_pc >> 14) & 3]);
+   }
    if ((conf.mem_model == MM_PENTAGON) &&
        ((comp.pEFF7 & (EFF7_CMOS | EFF7_4BPP)) == (EFF7_CMOS | EFF7_4BPP)))
        temp.offset_vscroll++;
@@ -172,6 +187,13 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    cpu->r_low++;
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
+   if (divmmc_trace_boundary && divmmc_irq_boundary_trace < 160) {
+      printf("[DIVMMC] IRQ-BOUNDARY POST PC=%04X OPCODE=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+         divmmc_trace_pc, opcode, cpu->pc & 0xFFFF, cpu->a, cpu->f,
+         cpu->bc & 0xFFFF, cpu->de & 0xFFFF, cpu->hl & 0xFFFF,
+         cpu->sp & 0xFFFF);
+      ++divmmc_irq_boundary_trace;
+   }
    divmmc_m1_post_fetch();
    return opcode;
 }
