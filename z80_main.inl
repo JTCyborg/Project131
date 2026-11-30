@@ -185,6 +185,10 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    // DivMMC automapping is tied to Z80 M1 opcode fetches. This local
    // m1_cycle() is used by both the fast and debug execution cores.
    divmmc_m1_pre_fetch(cpu->pc);
+   // EPM3256 updates mapcond/automap on the falling edge of MREQ while
+   // M1 is active. Publish the new mapping before resolving this opcode
+   // read; applying it after xm() delays every transition by one M1 cycle.
+   divmmc_m1_post_fetch();
    cpu->r_low++;// = (cpu->r & 0x80) + ((cpu->r+1) & 0x7F);
    cpu->t += 4;
    unsigned fetch_pc = cpu->pc & 0xFFFF;
@@ -236,7 +240,6 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
            ++divmmc_target_m1_trace_count;
        }
    }
-   divmmc_m1_post_fetch();
    return opcode;
 }
 
