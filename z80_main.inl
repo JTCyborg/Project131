@@ -134,13 +134,13 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    if (conf.mem_model == MM_ATM710 && fetch_pc == 0x0107 &&
        (cpu->bc == 0x2A05 || cpu->bc == 0x0100 ||
         cpu->bc == 0x0001 || cpu->bc == 0x0000)) {
-       printf("[DIVMMC] M1-LOOP-MILESTONE CPU=%p PC=%04X OP=%02X NEXT=%04X AF=%04X BC=%04X\\n",
+       printf("[DIVMMC] M1-LOOP-MILESTONE CPU=%p PC=%04X OP=%02X NEXT=%04X AF=%04X BC=%04X\n",
            (void*)cpu, fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->af, cpu->bc);
    }
    if (conf.mem_model == MM_ATM710 && fetch_pc > 0x010F) {
        static unsigned divmmc_post_loop_trace_count = 0;
        if (divmmc_post_loop_trace_count < 64) {
-           printf("[DIVMMC] M1-POST-LOOP CPU=%p PC=%04X OP=%02X NEXT=%04X AF=%04X BC=%04X\\n",
+           printf("[DIVMMC] M1-POST-LOOP CPU=%p PC=%04X OP=%02X NEXT=%04X AF=%04X BC=%04X\n",
                (void*)cpu, fetch_pc, opcode, cpu->pc & 0xFFFF, cpu->af, cpu->bc);
            ++divmmc_post_loop_trace_count;
        }
