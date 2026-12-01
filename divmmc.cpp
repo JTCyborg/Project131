@@ -264,11 +264,12 @@ namespace
             return false;
 
         const unsigned page = ram_bank(address);
-        // The selected upper 8 KiB SRAM bank remains writable when the
-        // EPROM jumper is fitted. The jumper controls writes to the lower
-        // ROM window only; MAPRAM protects physical page 3 when CONMEM=0.
+        // Direct translation of MicroDRV 3256/divmmc.vhd RAMWR:
+        // with CONMEM=0, MAPRAM=0 and EPROM fitted, RAMWR is inhibited
+        // even in the upper 8 KiB window.
         return !(!conmem && mapram && page == 3) &&
-            !(!conmem && !automap_active());
+            !(!conmem && !automap_active()) &&
+            !(!conmem && eprom_enabled && !mapram);
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
