@@ -124,7 +124,12 @@ void wm(unsigned addr, unsigned char val)
    cpu.dbgbreak |= (*membit & MEMBITS_BPW);
 #endif
    if (isa_vga_adapter_mem_write(addr, val)) return;
-   if (divmmc_mem_write(addr, val)) return;
+   // ZEsarUX DiviFace writes its internal ROM/RAM overlay and then invokes
+   // the previous memory writer as well. The ZX bus /WR cycle is not consumed
+   // by the DivMMC SRAM, so the underlying Spectrum RAM sees the same write.
+   // Keep the DivMMC callback for its internal storage side effect, but do
+   // not suppress the host-memory write when it reports an active overlay.
+   (void)divmmc_mem_write(addr, val);
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
     {
