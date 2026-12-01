@@ -732,12 +732,18 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 (unsigned)bank, cpu.pc & 0xFFFF);
             ++divmmc_bpb_trace_reads;
         }
+        // Exclude opcode fetches: cpu.pc equals address during xm(cpu.pc++).
+        // Keep only data reads from the root-directory buffer so instruction
+        // execution in the same 0x2600-0x27FF address window cannot exhaust
+        // the diagnostic sample limit.
         if (divmmc_rootdir_trace_active && address >= 0x2600 && address <= 0x27FF &&
-            divmmc_rootdir_trace_reads < 256)
+            cpu.pc != address && divmmc_rootdir_trace_reads < 512)
         {
-            printf("[DIVMMC] ROOTDIR-FIELD-READ ADDR=%04X OFFSET=%03X PAGE=%u VALUE=%02X BANK=%u PC=%04X\n",
+            printf("[DIVMMC] ROOTDIR-DATA-READ ADDR=%04X OFFSET=%03X PAGE=%u VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
                 address & 0xFFFF, address - 0x2600, page, value,
-                (unsigned)bank, cpu.pc & 0xFFFF);
+                (unsigned)bank, cpu.pc & 0xFFFF, cpu.a, cpu.f,
+                cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+                cpu.sp & 0xFFFF);
             ++divmmc_rootdir_trace_reads;
         }
         if (divmmc_mbr_post_inir_trace &&
