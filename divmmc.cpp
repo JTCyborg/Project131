@@ -36,6 +36,9 @@ namespace
     // Trace CPU reads of the FAT32 BPB in the LBA-128 boot-sector buffer.
     static bool divmmc_bpb_trace_active = false;
     static unsigned divmmc_bpb_trace_reads = 0;
+    // Trace CPU reads from the FAT32 root-directory cluster (LBA 8320).
+    static bool divmmc_rootdir_trace_active = false;
+    static unsigned divmmc_rootdir_trace_reads = 0;
     static unsigned divmmc_mbr_post_inir_reads = 0;
 static bool divmmc_mbr_field_trace_trigger = false;
     // Aggregate hot-path bus traffic instead of printing every byte.
@@ -432,6 +435,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
                 const unsigned long sector = card_high_capacity ? arg : (arg / 512);
                 divmmc_bpb_trace_active = (sector == 128);
                 divmmc_bpb_trace_reads = 0;
+                divmmc_rootdir_trace_active = (sector == 8320);
+                divmmc_rootdir_trace_reads = 0;
                 if (card_idle || (!card_high_capacity && (arg & 511)) || !seek_sector(sector) ||
                     fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
                 {
@@ -726,6 +731,14 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 address & 0xFFFF, (address - 0x2D00) & 0xFF, page, value,
                 (unsigned)bank, cpu.pc & 0xFFFF);
             ++divmmc_bpb_trace_reads;
+        }
+        if (divmmc_rootdir_trace_active && address >= 0x2600 && address <= 0x27FF &&
+            divmmc_rootdir_trace_reads < 256)
+        {
+            printf("[DIVMMC] ROOTDIR-FIELD-READ ADDR=%04X OFFSET=%03X PAGE=%u VALUE=%02X BANK=%u PC=%04X\n",
+                address & 0xFFFF, address - 0x2600, page, value,
+                (unsigned)bank, cpu.pc & 0xFFFF);
+            ++divmmc_rootdir_trace_reads;
         }
         if (divmmc_mbr_post_inir_trace &&
             ((address >= 0x3FBE && address <= 0x3FCD) ||
