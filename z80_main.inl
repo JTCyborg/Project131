@@ -79,7 +79,7 @@ unsigned char rm(unsigned addr)
       if (divmmc_partition_check_read_count < 256) {
          unsigned slot = (addr >> 14) & 3;
          unsigned char *mapped = am_r(addr);
-         printf("[DIVMMC] PARTITION-CHECK-READ n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p PHYS=%p\\n",
+         printf("[DIVMMC] PARTITION-CHECK-READ n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p PHYS=%p\n",
             divmmc_partition_check_read_count++, pc, addr, value,
             cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
             cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
@@ -245,18 +245,18 @@ void Z80FAST step()
    }
    if (divmmc_take_history_dump_request() && divmmc_history_dump_count < 16) {
        static const char* source_name[] = { "RAM", "DIVMMC", "VGA" };
-       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-BEGIN dump=%u count=%u\\n",
+       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-BEGIN dump=%u count=%u\n",
            divmmc_history_dump_count, divmmc_history_count);
        unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
        for (unsigned i = 0; i < divmmc_history_count; ++i) {
            const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
            const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
-           printf("[DIVMMC] HIST n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+           printf("[DIVMMC] HIST n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
                i, r.pc, r.opcode, src, r.next_pc,
                r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
                r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
        }
-       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-END dump=%u\\n", divmmc_history_dump_count++);
+       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-END dump=%u\n", divmmc_history_dump_count++);
 
    }
 
