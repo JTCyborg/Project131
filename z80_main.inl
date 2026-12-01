@@ -322,6 +322,17 @@ void Z80FAST step()
 
    }
 
+   // MBR fields are read through xm()/divmmc_mem_read(), not necessarily rm().
+   // Arm the instruction trace immediately after the CPU instruction that consumed
+   // the first partition-table byte.
+   if (!divmmc_post_partition_trace_started && divmmc_take_mbr_field_trace_trigger()) {
+       divmmc_post_partition_trace_started = true;
+       divmmc_post_partition_trace = true;
+       divmmc_post_partition_trace_count = 0;
+       printf("[DIVMMC] POST-PARTITION-TRACE-BEGIN TRIGGER=DIVMMC-MBR-FIELD PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+           cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+           cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+   }
    if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 2048) {
        printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
            divmmc_post_partition_trace_count++, instruction_pc, opcode, cpu.pc & 0xFFFF,
