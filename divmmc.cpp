@@ -87,6 +87,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static SdCardState sd_cards[2];
     static unsigned active_card = 0;
     static bool card_selected = false;
+    static bool cs0_selected = false;
+    static bool cs1_selected = false;
 
     // Keep the existing SD protocol engine byte-for-byte, but give each
     // physical E7 chip-select line its own independent card state.
@@ -524,6 +526,8 @@ void divmmc_reset()
         sd_cards[1].high_capacity ? "SDHC" : "SDSC");
 
     card_selected = false;
+    cs0_selected = false;
+    cs1_selected = false;
     active_card = 0;
 }
 
@@ -837,8 +841,7 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     const bool any_selected = selected0 || selected1;
     const unsigned new_active_card = selected0 ? 0U : 1U;
     const bool selection_changed =
-        (any_selected != card_selected) ||
-        (any_selected && new_active_card != active_card);
+        (selected0 != cs0_selected) || (selected1 != cs1_selected);
 
     if (!selection_changed)
         return;
@@ -862,6 +865,8 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
 
     active_card = new_active_card;
     card_selected = any_selected;
+    cs0_selected = selected0;
+    cs1_selected = selected1;
     printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
         value, pc & 0xFFFF, selected0 ? 1 : 0, selected1 ? 1 : 0,
         active_card, card_image ? 1 : 0, card_sectors);
