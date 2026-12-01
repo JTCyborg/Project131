@@ -71,8 +71,25 @@ namespace
         }
     }
 
-    static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
-    static unsigned char rom[DIVMMC_ROM_SIZE];
+    // Keep DivMMC firmware and SRAM in one physical backing region.
+    // ZX-Uno's ZEsarUX DiviFace reserves the first 64 KiB for firmware and
+    // starts its RAM immediately afterwards. Project131 models the
+    // MicroDRV 64 x 8 KiB SRAM geometry in that same contiguous layout.
+    static const unsigned DIVMMC_FIRMWARE_ALLOCATED_SIZE = 64 * 1024;
+    static const unsigned DIVMMC_SRAM_SIZE =
+        DIVMMC_BANK_COUNT * DIVMMC_BANK_SIZE;
+    static unsigned char divmmc_memory[
+        DIVMMC_FIRMWARE_ALLOCATED_SIZE + DIVMMC_SRAM_SIZE];
+
+    static unsigned char* divmmc_rom()
+    {
+        return divmmc_memory;
+    }
+
+    static unsigned char* divmmc_ram()
+    {
+        return divmmc_memory + DIVMMC_FIRMWARE_ALLOCATED_SIZE;
+    }
 
     struct SdCardState
     {
@@ -285,16 +302,16 @@ namespace
             loaded_path[loaded_path_size - 1] = 0;
         }
 
-        memset(rom, 0xFF, sizeof(rom));
+        memset(divmmc_rom(), 0xFF, DIVMMC_ROM_SIZE);
         FILE* file = fopen(path, "rb");
         if (!file)
             return false;
 
-        const size_t count = fread(rom, 1, sizeof(rom), file);
+        const size_t count = fread(divmmc_rom(), 1, DIVMMC_ROM_SIZE, file);
         const int extra = fgetc(file);
         fclose(file);
 
-        if (count != sizeof(rom) || extra != EOF)
+        if (count != DIVMMC_ROM_SIZE || extra != EOF)
         {
             memset(rom, 0xFF, sizeof(rom));
             return false;
@@ -634,7 +651,7 @@ void divmmc_reset()
     rom_read_count = sram_write_count = 0;
     rom_write_ignored_count = sram_write_blocked_count = 0;
     divmmc_mbr_post_inir_reads = 0;
-    memset(ram, 0, sizeof(ram));
+    memset(divmmc_memory, 0, sizeof(divmmc_memory));
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
 
@@ -756,7 +773,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         return false;
 
     if (rom_read) {
-        value = rom[address];
+        value = divmmc_rom()[address];
         // Record only bytes fetched by the Z80 instruction stream. The
         // previous ROM-READ trace also captured indirect data reads and
         // exhausted its cap before the post-init caller/exit path.
@@ -802,7 +819,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     {
         const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
-        value = ram[page][offset];
+        value = divmmc_ram()[page * DIVMMC_BANK_SIZE + offset];
 
         // Capture the first actual opcode/data fetch at the recurring 3D82
         // automap target. cpu.pc has already advanced during xm(cpu.pc++).
@@ -920,7 +937,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
             return false;
         }
 
-        rom[address] = value;
+        divmmc_rom()[address] = value;
         return true;
     }
 
@@ -935,7 +952,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         return false;
     }
 
-    ram[page][offset] = value;
+    divmmc_ram()[page * DIVMMC_BANK_SIZE + offset] = value;
 
     // Capture every write to the actual RST10 entry bytes and the adjacent
     // 3DF0-3DFF trampoline/stack area. Zero writes matter here too: they can
