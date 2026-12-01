@@ -117,3 +117,22 @@ This is diagnostic instrumentation only: it does not alter ROM execution, SD pro
 **Diagnostic correction:** the previous `FS-INIT-ROM-READ` trace mixed instruction-stream fetches with indirect ROM data reads and its 768-record cap was consumed before the exit path. Commit `84a32006d4d4391b7c9f91395049cff38b5bce20` changes this to `FS-INIT-ROM-FETCH`: it records only reads where the Z80 PC has advanced to `address+1`, across the DivMMC ROM window, with a 2048-record cap. Commit `cb860efa62a256117cd571e1de07ebf3b007cc38` fixes the trace line-ending escape.
 
 **Next run:** rebuild the emulator from the latest branch commit, repeat with ESXDOS 0.8.9 and the unchanged `ESXMMC.MMC`, then upload the split log. Inspect the final `FS-INIT-ROM-FETCH` records before each `AUTOMAP-CLEAR ... EXIT=1FFA`, together with the preceding `RST 30h` calls, SRAM writes, and bank-control events. This remains diagnostic-only; no SD/FAT behavior was changed, and no build/run success is claimed.
+
+
+## Checkpoint — bank switching and repeated automap transitions decoded
+
+**Latest run evidence (2026-12-01):**
+
+- The ROM fetch trace continues beyond FAT32 initialization into the descriptor/device-registration path at `#0E31–#0E5C`.
+- The repeated `CONTROL value=00/01` writes are explained by the ROM source, not evidence of an emulator fault:
+  - `#0633–#0654` is `PAGECOPY3`. It reads the current memory-page registers at `#3DF8`, maps the source page through port `#00E3`, copies one byte, maps the destination page, and repeats.
+  - `#066D–#067F` is the related 127-byte copy routine (`RCOPY127A`), which likewise switches source/destination pages using port `#00E3`.
+- Thus the observed bank 0/1 toggles are expected for these copy routines.
+- `#0E53–#0E5C` and nearby code call the `RST 30h` service interface. The repeated `AUTOMAP-CLEAR EXIT=1FFA` / `AUTOMAP-SET TRIGGER=3D82` pairs occur around those service returns. They are not, by themselves, proof of an unexpected automap loss.
+- The run ends with Pentagon ROM transitions `SOS → 128 → SOS`, then an automap clear at `#1FFB`. The current trace does not yet identify which higher-level caller requested this handoff or whether it is the intended ESXDOS exit path.
+
+**Current conclusion:** SD/SPI, MBR, FAT32 BPB/root-sector processing and volume-label initialization have passed the observed stages. The bank toggles are explained by the ROM's page-copy routines. No DivMMC functional defect is proven by this log.
+
+**Diagnostic extension:** commit `84a32006d4d4391b7c9f91395049cff38b5bce20` introduced instruction-fetch-only tracing; commit `cb860efa62a256117cd571e1de07ebf3b007cc38` fixed its newline. The trace limit is now raised from 2048 to 8192 fetches so the next run can retain the ROM instruction stream through the final system-ROM handoff.
+
+**Next run:** rebuild from the latest branch commit, repeat with ESXDOS 0.8.9 and the unchanged `ESXMMC.MMC`, then upload the split log. Inspect the instruction fetches and `RST 30h` service sequence immediately before the final `PENTAGON-ROM-SWITCH` events and `AUTOMAP-CLEAR EXIT=1FFB`. No functional SD/FAT or paging behavior was changed; no build/run success is claimed.
