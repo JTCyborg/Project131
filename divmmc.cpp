@@ -937,7 +937,7 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
         static unsigned no_image_tx_count[2] = {};
         if (no_image_tx_count[active_card] < 128)
         {
-            printf("[DIVMMC] SD NO-IMAGE TX CS%u value=%02X PC=%04X count=%u\\n",
+            printf("[DIVMMC] SD NO-IMAGE TX CS%u value=%02X PC=%04X count=%u\n",
                 active_card, value, pc & 0xFFFF,
                 ++no_image_tx_count[active_card]);
         }
