@@ -976,12 +976,9 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
-    // Port of ZEsarUX diviface_pre_opcode_fetch()/post_opcode_fetch():
-    // 3D00-3DFF maps before the opcode fetch; the normal entry points map
-    // after their opcode fetch; 1FF8-1FFF unmaps after their opcode fetch.
-    // Automatic paging is permitted only with an EPROM/EEPROM fitted or
-    // MAPRAM latched, matching the reference implementation.
-    const bool automatic_paging_available = eprom_enabled || mapram;
+    // MicroDRV 3256/divmmc.vhd updates the automap latches from M1/MREQ
+    // and does not gate those latches on EPROM or MAPRAM. Those signals
+    // affect ROMCS/ROMOE/RAMOE, not whether the automap state is remembered.
     const bool map_entry =
         address == 0x0000 || address == 0x0008 ||
         address == 0x0038 || address == 0x0066 ||
@@ -992,18 +989,18 @@ void divmmc_m1_pre_fetch(unsigned address)
     const bool old_automapped = automapped;
     bool next_automapped = old_automapped;
 
-    if (automatic_paging_available && !old_automapped) {
+    if (!old_automapped) {
         if (map_3dxx)
             next_automapped = true;       // immediate, before this M1 read
         else if (map_entry)
             next_automapped = true;       // delayed until after this M1 read
-    } else if (old_automapped && unmap_exit) {
+    } else if (unmap_exit) {
         next_automapped = false;          // delayed until after this M1 read
     }
 
     // 3Dxx is the one immediate trigger: its opcode itself must be read
     // from DivMMC SRAM. Other entry/exit transitions are applied post-M1.
-    if (map_3dxx && automatic_paging_available && !old_automapped)
+    if (map_3dxx && !old_automapped)
         automapped = true;
 
     m1_was_automapped = old_automapped;
