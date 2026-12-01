@@ -66,3 +66,12 @@ The log shows no CMD17 requests for the FAT starts (LBA 6292 or 7306); that is n
 The latest run confirms the first root-directory entry begins with `ESXMMC` and has attribute byte `0x08` (volume-label entry). However, the previous `ROOTDIR-FIELD-READ` trace also captured opcode fetches from code executing in the same address range; those fetches exhausted the 256-record cap before the directory scan could be observed. The trace now excludes opcode fetches when `cpu.pc == address`, records data-read CPU registers, and allows up to 512 samples. This is diagnostic-only; no SD/FAT behavior is changed.
 
 **Next run:** rebuild from `e565b8c938a43ab27eb3f937b71c5f1c33edf43f` and repeat with the same ESXDOS 0.8.9 ROM and unchanged card image. Inspect `ROOTDIR-DATA-READ` records to determine whether the ROM advances beyond the volume-label entry and what it reads from subsequent 32-byte directory entries. No functional fix or successful build/run is claimed.
+
+
+## Checkpoint — root-directory trace filtered by SRAM page
+
+**Commit:** `7d4f35a5839710238f127473cd90b8165422061c` (`divmmc.cpp`).
+
+The latest log shows that root-directory data is read from SRAM page 1, while the misleading sequential reads at `#2686–#26E9` come from page 0, where executable code occupies the same CPU address range. The prior `cpu.pc != address` heuristic did not exclude these opcode fetches. The trace now records only page-1 reads in `#2600–#27FF`; this isolates the directory buffer. Diagnostic-only change; no emulated SD/FAT behavior changed.
+
+**Next run:** rebuild from `7d4f35a5839710238f127473cd90b8165422061c` and rerun the same ESXDOS 0.8.9 ROM and unchanged card image. Inspect `ROOTDIR-DATA-READ` for the first entry and subsequent 32-byte entries. No functional fix or build/run claim is made.
