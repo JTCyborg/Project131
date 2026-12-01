@@ -608,7 +608,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     // Match ZEsarUX 13.1 Beta1 diviface_pre_opcode_fetch():
     // RST vectors map after the opcode at the vector has been fetched.
     if (!automapped &&
-        (address == 0x0000 || address == 0x0008 || address == 0x0010 ||
+        (address == 0x0000 || address == 0x0008 ||
          address == 0x0038 || address == 0x0066 ||
          address == 0x04C6 || address == 0x0562))
     {
