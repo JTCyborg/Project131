@@ -96,7 +96,23 @@ static bool divmmc_mbr_field_trace_trigger = false;
     // expressions such as card.app_command.
     static void reset_sd_card_state(SdCardState& card)
     {
-        reset_sd_card_state(card);
+        if (card.image)
+        {
+            fclose(card.image);
+            card.image = nullptr;
+        }
+        card.sectors = 0;
+        card.high_capacity = false;
+        card.idle = true;
+        card.app_command = false;
+        card.acmd41_attempts = 0;
+        card.command_size = card.command_start_pc = card.last_sd_io_pc = 0;
+        card.response_first_read_pc = card.response_last_read_pc = 0;
+        card.response_size = card.response_pos = 0;
+        card.sector_write_pos = card.write_crc_bytes = 0;
+        card.write_sector = card.multi_read_sector = 0;
+        card.awaiting_write_token = card.receiving_write_data = false;
+        card.multi_read_active = card.multi_write_active = false;
     }
 
     // Keep the existing SD protocol engine byte-for-byte, but give each
@@ -485,23 +501,7 @@ void divmmc_reset()
     for (unsigned i = 0; i < 2; ++i)
     {
         SdCardState& card = sd_cards[i];
-        if (card.image)
-        {
-            fclose(card.image);
-            card.image = nullptr;
-        }
-        card.sectors = 0;
-        card.high_capacity = false;
-        card.idle = true;
-        card.app_command = false;
-        card.acmd41_attempts = 0;
-        card.command_size = card.command_start_pc = card.last_sd_io_pc = 0;
-        card.response_first_read_pc = card.response_last_read_pc = 0;
-        card.response_size = card.response_pos = 0;
-        card.sector_write_pos = card.write_crc_bytes = 0;
-        card.write_sector = card.multi_read_sector = 0;
-        card.awaiting_write_token = card.receiving_write_data = false;
-        card.multi_read_active = card.multi_write_active = false;
+        reset_sd_card_state(card);
 
         const char* image_path = (i == 0) ? image_path0 : image_path1;
         if (enabled && image_path[0])
