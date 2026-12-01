@@ -406,6 +406,8 @@ void Z80FAST step()
           set_scorp_profrom(3);
    }
 #endif
+   // Advance the DivMMC CPLD's SPI process once per emulated Z80 T-state.
+   divmmc_spi_advance_time((unsigned long long)comp.t_states + cpu.t);
 }
 
 void z80loop()
