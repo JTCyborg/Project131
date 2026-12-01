@@ -1383,11 +1383,11 @@ unsigned char divmmc_sd_read(unsigned pc)
     divmmc_spi_io_window(false, 0xFF, pc, &value);
 
     // Temporary second-card stub for this boot investigation.
-    // ESXDOS ROM 0.8.9 polls SD_R1 at $1E58 until it sees a byte other
-    // than $FF. A physically absent card would time out; return $FE only
-    // for CS1 at that polling instruction so SD_CMDZERO rejects the probe
+    // ESXDOS ROM 0.8.9 executes IN at $1E58; divmmc_sd_read receives
+    // the post-fetch PC ($1E5A), as confirmed by the SD NO-IMAGE trace.
+    // Return $FE only for CS1 at this poll so SD_CMDZERO rejects the probe
     // immediately and the first (CS0) card remains completely unaffected.
-    if (cs1_selected && !cs0_selected && (pc & 0xFFFF) == 0x1E58)
+    if (cs1_selected && !cs0_selected && (pc & 0xFFFF) == 0x1E5A)
     {
         if (!second_card_stub_reported)
         {
