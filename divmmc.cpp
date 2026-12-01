@@ -451,7 +451,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x1FF8 && address <= 0x1FFF &&
             divmmc_trap_read_samples < 96)
         {
-            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=ROM CONMEM=%d MAPRAM=%d AUTOMAP=%d BANK=%u PC=%04X\\n",
+            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=ROM CONMEM=%d MAPRAM=%d AUTOMAP=%d BANK=%u PC=%04X\n",
                 address & 0xFFFF, value, conmem ? 1 : 0, mapram ? 1 : 0,
                 automapped ? 1 : 0, (unsigned)bank, cpu.pc & 0xFFFF);
             ++divmmc_trap_read_samples;
@@ -466,7 +466,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x3D00 && address <= 0x3DFF &&
             divmmc_trap_read_samples < 96)
         {
-            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=SRAM PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\\n",
+            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=SRAM PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
                 cpu.pc & 0xFFFF);
@@ -515,7 +515,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (address >= 0x3D00 && address <= 0x3DFF &&
         divmmc_trap_write_samples < 96)
     {
-        printf("[DIVMMC] TRAP-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\\n",
+        printf("[DIVMMC] TRAP-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
             address & 0xFFFF, value, page, offset, (unsigned)bank,
             conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
             cpu.pc & 0xFFFF);
