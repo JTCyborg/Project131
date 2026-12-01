@@ -48,3 +48,12 @@ Added a narrowly scoped diagnostic trace for CPU reads of the FAT32 BPB field ar
 **Commit:** `962cecf2c2ecdc63470b70c7dfa46efc6de55456` (`divmmc.cpp`).
 
 Review of the newly uploaded run found no `BPB-FIELD-READ` records. Source inspection then found that the prior instrumentation referenced `divmmc_bpb_trace_active` and `divmmc_bpb_trace_reads` without declaring them, so that source revision could not compile as written. The trace variables are now declared in the file-local state, and the BPB log format string now uses a real newline escape rather than a literal backslash-n. This is a diagnostic instrumentation correction, not a functional SD/FAT fix. Rebuild from this commit before the next run; no successful build or runtime result is claimed.
+
+
+## Checkpoint — FAT32 BPB validated; root-directory read reached
+
+**Run evidence:** the latest split console log contains 28 `BPB-FIELD-READ` records. ESXDOS reads 512 bytes/sector, 8 sectors/cluster, 6164 reserved sectors, 2 FAT copies, 1,046,400 total sectors, 1014 sectors/FAT, root cluster 2, and FSInfo sector 1. The ROM then requests LBA 129 (partition start 128 + FSInfo sector 1) and LBA 8320. The latter is exactly the first data sector: 128 + 6164 + 2×1014 = 8320, matching root cluster 2. All observed CMD17 transfers consume all 517 response bytes, including CRC.
+
+The log shows no CMD17 requests for the FAT starts (LBA 6292 or 7306); that is not itself an error because the root directory begins in data cluster 2 and its first cluster can be read directly. The log reaches the root-directory sector read but does not yet show which directory entries ESXDOS examines or why subsequent execution returns to the Spectrum ROM. No functional DivMMC defect is established from this run.
+
+**Next diagnostic commit:** `e093232fffe93779494f9dd3d6d0d3d3d7e18f83` adds `[DIVMMC] ROOTDIR-FIELD-READ` for CPU reads in `#2600–#27FF`, armed only for CMD17 LBA 8320 and capped at 256 records. Rebuild and run the same ROM/image; upload the next split log. This is diagnostic instrumentation only, not a functional fix. Build/run success is not claimed.
