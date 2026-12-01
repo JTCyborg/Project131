@@ -1,0 +1,34 @@
+# DivMMC / ESXDOS diagnostic scenario
+
+## Checkpoint — 2026-12-01
+
+**Project:** `JTCyborg/Project131`  
+**Branch:** `feature/divmmc-divide-esxdos`  
+**ROM under test:** ESXDOS 0.8.9 (`0/Esxmmc089.bin`)  
+**Disk image:** `ESXMMC.MMC` (unchanged)
+
+### Verified
+
+1. **SD SPI transfer completes.** For the observed CMD17 reads, the emulator consumes the complete 517-byte response: 512 data bytes, two CRC bytes, plus the response framing. The final two input reads advance from `RESPONSE=516/517` to `517/517`; after the second CRC byte SPI returns to `STATE=0`, and deselect reports `remaining=0`.
+2. **MBR signature is present and read correctly.** The ROM reads `#3FFE=#55` and `#3FFF=#AA`, forming the expected `#AA55` signature.
+3. **The first partition entry is examined.** At MBR buffer address `#3FBE`, the boot indicator is `#80`; at `#3FC2`, the partition type is `#0C` (FAT32 LBA). The ROM copies the partition parameters into its descriptor.
+4. **The ROM continues with sector reads.** The current log shows CMD17 reads for LBA 0, 128, 129 and 8320. The reads complete with all 517 response bytes consumed. Sector 128 begins `EB 58 90`; sector 129 begins `52 52 61 41`; sector 8320 begins `45 53 58 4D 4D`.
+
+### Conclusions / boundaries
+
+- The present evidence rules out an incomplete SPI response as the cause in these observed transfers.
+- The MBR signature and active partition entry are visible to ESXDOS 0.8.9; the ROM proceeds beyond MBR parsing.
+- The log does **not yet prove** that FAT32 BPB validation, volume geometry interpretation, FAT access, root-directory lookup, or subsequent ESXDOS startup succeeds.
+- No new source-code defect has been established from this checkpoint. No source patch or build/run claim is made here.
+- Card selection is not the current investigation target.
+
+### Next diagnostic stage
+
+Continue from the first post-MBR volume-initialization path in `0/ESXMMC.asm` and correlate it with the CPU trace and subsequent CMD17 requests. Record and verify, in order:
+
+1. The complete BPB fields read from the partition boot sector (bytes/sector, sectors/cluster, reserved sectors, FAT count, FAT size, total sectors, root cluster, FSInfo/backup-sector fields).
+2. The exact branch/return taken after BPB validation, including register and flag values.
+3. The first FAT and root-directory sector addresses requested by the ROM, and whether their full SPI responses are consumed.
+4. The first concrete divergence between the ROM's expected state and the emulator trace.
+
+**Current stop point:** MBR signature and first active FAT32-LBA partition have been recognized; the ROM has advanced to reads inside/associated with the partition. Investigation is now at FAT32 volume/BPB initialization, not card discovery or MBR signature detection.
