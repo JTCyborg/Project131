@@ -45,7 +45,7 @@ namespace
     // Trace actual DivMMC ROM fetches around filesystem-init return to caller.
     static unsigned divmmc_fs_rom_trace_reads = 0;
     static unsigned divmmc_mbr_post_inir_reads = 0;
-static bool divmmc_mbr_field_trace_trigger = false;
+    static bool divmmc_mbr_field_trace_trigger = false;
     // Aggregate hot-path bus traffic instead of printing every byte.
     static unsigned long long rom_read_count = 0;
     static unsigned long long sram_write_count = 0;
@@ -190,14 +190,53 @@ static bool divmmc_mbr_field_trace_trigger = false;
         return m1_state_pending ? next_automapped : automapped;
     }
 
-    static bool mapped()
+    // MicroDRV ROMCS is independent of the individual memory output enables.
+    static bool romcs_asserted()
     {
-        // MicroDRV ROMCS: CONMEM OR (automap AND (not EPROM OR MAPRAM)).
         return enabled && (conmem ||
             (automap_active() && (!eprom_enabled || mapram)));
     }
 
-    // DivMMC maps the 16 KiB ROMCS window as two 8 KiB halves:
+    // Active-low MicroDRV ROMOE equation, reduced for addresses 0000-1FFF.
+    static bool rom_output_enabled(unsigned address)
+    {
+        return enabled && address < DIVMMC_ROM_SIZE &&
+            (conmem || (automap_active() && !mapram && !eprom_enabled));
+    }
+
+    // Active-low MicroDRV RAMOE equation for both 8 KiB halves.
+    static bool ram_output_enabled(unsigned address)
+    {
+        if (!enabled || address >= 0x4000)
+            return false;
+
+        if (address < DIVMMC_ROM_SIZE)
+            return !conmem && mapram && automap_active();
+
+        return conmem ||
+            (automap_active() && (!eprom_enabled || mapram));
+    }
+
+    // Active-low MicroDRV ROMWR equation.
+    static bool rom_write_enabled(unsigned address)
+    {
+        return enabled && address < DIVMMC_ROM_SIZE &&
+            eprom_enabled && conmem;
+    }
+
+    // Active-low MicroDRV RAMWR equation, including MAPRAM page-3 protection.
+    static bool ram_write_enabled(unsigned address)
+    {
+        if (!enabled || address < DIVMMC_ROM_SIZE || address >= 0x4000)
+            return false;
+
+        const unsigned page = ram_bank(address);
+        return !(!conmem && mapram && page == 3) &&
+            !(!conmem && !automap_active()) &&
+            !(!conmem && eprom_enabled && !mapram);
+    }
+
+    // DivMMC maps the 16 KiB window as two 8 KiB halves:
     // 0000-1FFF = ROM (or MAPRAM page 3), 2000-3FFF = selected SRAM page.
     // E3 bits 0-5 select the upper-half page; MAPRAM's lower half is fixed
     // to physical SRAM page 3 regardless of the selected bank.
@@ -645,7 +684,7 @@ void divmmc_write_control(unsigned char value)
     bank = value & 0x3F;
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
-            value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, mapped() ? 1 : 0);
+            value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, romcs_asserted() ? 1 : 0);
 }
 
 bool divmmc_mem_read(unsigned address, unsigned char& value)
@@ -657,15 +696,14 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     // 8 KiB ROM/MAPRAM window, while RAMOE gates the upper 8 KiB SRAM.
     // Both windows are readable only when CONMEM or the applicable
     // automap state is active.
-    if (!mapped())
+    // ROMOE and RAMOE are separate active-low outputs in MicroDRV.
+    // Do not infer either output from ROMCS: EPROM and MAPRAM affect them
+    // differently, especially when a write must fall through to Spectrum RAM.
+    const bool rom_read = rom_output_enabled(address);
+    const bool ram_read = ram_output_enabled(address);
+    if (!rom_read && !ram_read)
         return false;
 
-    // CONMEM has priority over MAPRAM: with CONMEM set the lower
-    // 8 KiB remains the DivMMC ROM. MAPRAM substitutes RAM page 3 only
-    // while automatic paging is active and CONMEM is clear.
-    const bool mapram_window =
-        address < DIVMMC_ROM_SIZE && !conmem && automap_active() && mapram;
-    const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram_window;
     if (rom_read) {
         value = rom[address];
         // Record only bytes fetched by the Z80 instruction stream. The
@@ -803,30 +841,34 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
 
 bool divmmc_mem_write(unsigned address, unsigned char value)
 {
-    if (!mapped() || address >= 0x4000)
+    if (!enabled || address >= 0x4000)
         return false;
 
-    // Lower 8 KiB: normally ROM; the EPROM jumper plus CONMEM enables
-    // the programming write path exactly as romwr in MicroDRV VHDL.
+    // ROMWR only programs the DivMMC ROM with EPROM and CONMEM asserted.
+    // Otherwise the CPLD does not consume the write; let the host memory
+    // implementation handle the underlying Spectrum RAM.
     if (address < DIVMMC_ROM_SIZE)
     {
-        if (eprom_enabled && conmem)
-            rom[address] = value;
-        else
-            ++rom_write_ignored_count;
+        if (!rom_write_enabled(address))
+        {
+            if (romcs_asserted())
+                ++rom_write_ignored_count;
+            return false;
+        }
+
+        rom[address] = value;
         return true;
     }
 
     const unsigned page = ram_bank(address);
     const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
 
-    // Match ramwr gating: EPROM without MAPRAM suppresses SRAM writes;
-    // MAPRAM protects physical bank 3 while CONMEM is clear.
-    if ((!conmem && eprom_enabled && !mapram) ||
-        (!conmem && automap_active() && mapram && page == 3))
+    // A disabled RAMWR leaves the host RAM write visible on the bus.
+    if (!ram_write_enabled(address))
     {
-        ++sram_write_blocked_count;
-        return true;
+        if (romcs_asserted())
+            ++sram_write_blocked_count;
+        return false;
     }
 
     ram[page][offset] = value;
