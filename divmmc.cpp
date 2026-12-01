@@ -313,7 +313,7 @@ namespace
 
         if (count != DIVMMC_ROM_SIZE || extra != EOF)
         {
-            memset(rom, 0xFF, sizeof(rom));
+            memset(divmmc_rom(), 0xFF, DIVMMC_ROM_SIZE);
             return false;
         }
         return true;
