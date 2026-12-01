@@ -482,6 +482,22 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
 
+        // Capture the first actual opcode/data fetch at the recurring 3D82
+        // automap target. cpu.pc has already advanced during xm(cpu.pc++).
+        if (address == 0x3D82)
+        {
+            static unsigned divmmc_3d82_fetch_count = 0;
+            if (divmmc_3d82_fetch_count < 32)
+            {
+                printf("[DIVMMC] TARGET-3D82-FETCH n=%u VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC_AFTER=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\\n",
+                    ++divmmc_3d82_fetch_count, value, page, offset,
+                    (unsigned)bank, cpu.pc & 0xFFFF, cpu.a, cpu.f,
+                    cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+                    cpu.sp & 0xFFFF, conmem ? 1 : 0, mapram ? 1 : 0,
+                    automapped ? 1 : 0);
+            }
+        }
+
         // Separate M1/opcode-fetch trace for the automap entry area.
         // cpu.pc equals address during xm(cpu.pc++) opcode fetch, but not
         // during ordinary data reads performed by the instruction.
