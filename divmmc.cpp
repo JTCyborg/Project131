@@ -324,7 +324,8 @@ namespace
 
     static void queue_data_packet(const unsigned char* data, unsigned size)
     {
-        queue_byte(0xFF);
+        // NCR/R1 belong to the command response, not to the data packet.
+        // Subsequent CMD18 blocks therefore start directly with FE.
         queue_byte(0xFE);
         for (unsigned i = 0; i < size; ++i)
             queue_byte(data[i]);
@@ -379,8 +380,8 @@ namespace
             queue_byte(0x01);
             break;
         case 8: // CMD8: SEND_IF_COND (SD v2)
-            // R7 returns the interface-condition argument, including the
-            // caller's voltage window and check pattern (normally 0x000001AA).
+            // R7: one NCR byte, R1, then the four-byte interface condition.
+            queue_byte(0xFF);
             queue_byte(card_idle ? 0x01 : 0x00);
             queue_byte((unsigned char)(arg >> 24));
             queue_byte((unsigned char)(arg >> 16));
@@ -403,8 +404,9 @@ namespace
             queue_byte(card_idle ? 0x01 : 0x00);
             break;
         case 58: // CMD58: READ_OCR.
-            // OCR[31] (power-up status) is set only after initialization;
-            // OCR[30] (CCS) identifies sector-addressed SDHC/SDXC media.
+            // R3 response order is NCR, R1, then the four OCR bytes.
+            // OCR[31] is set after initialization; OCR[30] is CCS.
+            queue_byte(0xFF);
             queue_byte(card_idle ? 0x01 : 0x00);
             queue_byte((card_idle ? 0x00 : 0x80) |
                 (card_high_capacity ? 0x40 : 0x00));
@@ -492,8 +494,10 @@ namespace
                 register_buffer[9] = 0x01;
                 register_buffer[10] = 0x26;
             }
+            // CSD/CID response order: NCR, R1, data token, 16-byte register.
+            queue_byte(0xFF);
             queue_byte(0x00);
-            queue_byte(0xFF); queue_byte(0xFE);
+            queue_byte(0xFE);
             for (unsigned i = 0; i < sizeof(register_buffer); ++i)
                 queue_byte(register_buffer[i]);
             queue_byte(0xFF); queue_byte(0xFF);
@@ -530,7 +534,9 @@ namespace
                         arg, sector, card_high_capacity ? "SDHC" : "SDSC", command_start_pc & 0xFFFF, card_sectors);
                     break;
                 }
-            // The CPLD output latch supplies the NCR FF while R1 is shifted in.
+            // The first byte returned after the command is NCR, followed by
+            // R1 and the FE data token. The SPI shifter has no hidden NCR byte.
+            queue_byte(0xFF);
             queue_byte(0x00);
             queue_data_packet(sector_buffer, sizeof(sector_buffer));
                 printf("[DIVMMC] SD CMD17-DATA ARG=%08lX SECTOR=%lu MODE=%s PC=%04X bytes=512\n",
@@ -545,7 +551,8 @@ namespace
                 queue_byte(card_idle ? 0x01 : 0x04);
                 break;
             }
-            // The CPLD output latch supplies the NCR FF before this R1.
+            // CMD18 begins with NCR and R1; later blocks begin directly at FE.
+            queue_byte(0xFF);
             queue_byte(0x00);
             multi_read_sector = sector;
             multi_read_active = queue_read_block(multi_read_sector++);
