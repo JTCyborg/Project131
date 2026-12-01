@@ -427,6 +427,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
             // after a separate seek/fread.
             {
                 const unsigned long sector = card_high_capacity ? arg : (arg / 512);
+                divmmc_bpb_trace_active = (sector == 128);
+                divmmc_bpb_trace_reads = 0;
                 if (card_idle || (!card_high_capacity && (arg & 511)) || !seek_sector(sector) ||
                     fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
                 {
@@ -713,6 +715,14 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
                 cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
             ++divmmc_trap_target_read_samples;
+        }
+        if (divmmc_bpb_trace_active && address >= 0x2D0B && address <= 0x2D59 &&
+            divmmc_bpb_trace_reads < 96)
+        {
+            printf("[DIVMMC] BPB-FIELD-READ ADDR=%04X OFFSET=%02X PAGE=%u VALUE=%02X BANK=%u PC=%04X\\n",
+                address & 0xFFFF, (address - 0x2D00) & 0xFF, page, value,
+                (unsigned)bank, cpu.pc & 0xFFFF);
+            ++divmmc_bpb_trace_reads;
         }
         if (divmmc_mbr_post_inir_trace &&
             ((address >= 0x3FBE && address <= 0x3FCD) ||
