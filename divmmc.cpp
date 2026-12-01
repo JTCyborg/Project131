@@ -21,8 +21,9 @@ namespace
     static bool conmem = false;
     static bool mapram = false;
     static bool automapped = false;
-    // ZEsarUX DivMMC timing: RST/off-area hooks change the overlay
-    // after the current opcode fetch; 3Dxx changes it before the fetch.
+    // Sizif-512 RTL keeps the address class of the previous M1 cycle.
+    // It gates the ROM hooks and the 3Dxx TR-DOS hook.
+    static bool rom_m1_access = false;
     static bool map_after_fetch = false;
     static bool unmap_after_fetch = false;
     static unsigned map_trigger_address = 0;
@@ -408,6 +409,7 @@ void divmmc_reset()
     conmem = false;
     mapram = false;
     automapped = false;
+    rom_m1_access = false;
     map_after_fetch = false;
     unmap_after_fetch = false;
     map_trigger_address = unmap_trigger_address = 0;
@@ -707,34 +709,56 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
-    // Match ZEsarUX 13.1 Beta1 diviface_pre_opcode_fetch():
-    // RST vectors map after the opcode at the vector has been fetched.
-    if (!automapped &&
-        (address == 0x0000 || address == 0x0008 ||
-         address == 0x0038 || address == 0x0066 ||
-         address == 0x04C6 || address == 0x0562))
-    {
-        map_after_fetch = true;
-        map_trigger_address = address;
-    }
+    // Equivalent to Sizif-512 divmmc.sv:
+    // basic48_paged is the 7FFD.4 ROM select in this machine model.
+    // rom_m1_access describes the preceding M1 fetch in 0000-3FFF.
+    const bool basic48_paged = (comp.p7FFD & 0x10) != 0;
+    const bool rom_hook_allowed = basic48_paged || !rom_m1_access;
 
-    // A fetch in 3D00-3DFF is the DivMMC automap trigger, but the
-    // triggering M1 cycle must still read the currently selected motherboard
-    // ROM (not DivMMC SRAM at 2000-3FFF). Arm the mapping and apply it only
-    // after this opcode fetch, matching the TR-DOS-then-ROMCS bus sequence.
-    if (!automapped && address >= 0x3D00 && address <= 0x3DFF)
-    {
-        map_after_fetch = true;
-        map_trigger_address = address;
-        printf("[DIVMMC] AUTOMAP-ARMED PC=%04X TIMING=POST-FETCH\n", address);
-    }
-
-    // ESXDOS off-area: unmap only after fetching the opcode at 1FF8-1FFF.
+    // Exit vectors are decoded before the entry hooks in the CPLD.
+    // automap_next is applied when M1 goes inactive, i.e. post-fetch here.
     if (automapped && address >= 0x1FF8 && address <= 0x1FFF)
     {
         unmap_after_fetch = true;
         unmap_trigger_address = address;
     }
+    else if (!automapped)
+    {
+        // Reset/RST0 is unconditional. The other ROM hooks are suppressed
+        // when the preceding M1 was already inside the lower 16 KiB ROM.
+        const bool unconditional_hook = address == 0x0000 || address == 0x0066;
+        const bool conditional_rom_hook =
+            address == 0x0008 || address == 0x0038 ||
+            address == 0x04C6 || address == 0x0562;
+
+        if (unconditional_hook ||
+            (conditional_rom_hook && rom_hook_allowed))
+        {
+            map_after_fetch = true;
+            map_trigger_address = address;
+        }
+        // Unlike the vector hooks, the CPLD asserts automap in the same
+        // M1/MREQ cycle for 3Dxx. Therefore DivMMC SRAM must supply the
+        // triggering opcode fetch itself, not the following fetch.
+        else if (address >= 0x3D00 && address <= 0x3DFF &&
+                 rom_hook_allowed)
+        {
+            automapped = true;
+            map_trigger_address = address;
+            if (automap_transition_log_count < 256)
+            {
+                printf("[DIVMMC] AUTOMAP-SET IMMEDIATE-3DXX TRIGGER=%04X PC=%04X BASIC48=%d PREV_ROM_M1=%d\\n",
+                    address, cpu.pc & 0xFFFF, basic48_paged ? 1 : 0,
+                    rom_m1_access ? 1 : 0);
+                ++automap_transition_log_count;
+            }
+        }
+    }
+
+    // RTL samples this address during M1, then transfers it to
+    // rom_m1_access during the following non-M1 phase. Updating here, after
+    // all trigger decisions, gives the next M1 cycle the same old/new state.
+    rom_m1_access = address < 0x4000;
 }
 
 void divmmc_debug_trace_state(unsigned address)
