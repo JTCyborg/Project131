@@ -552,6 +552,9 @@ void divmmc_m1_post_fetch()
             ++automap_transition_log_count;
         }
         report_bus_trace("AUTOMAP-EXIT");
+        // Dump the bounded CPU history after the instruction at the
+        // off-area address has completed in step().
+        divmmc_history_dump_pending = true;
     }
     map_after_fetch = false;
     unmap_after_fetch = false;
