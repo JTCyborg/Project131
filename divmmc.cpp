@@ -100,8 +100,15 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static unsigned char spi_from_sd_byte = 0xFF;
     static unsigned char spi_to_cpu_byte = 0xFF;
     static unsigned char spi_tstate = 0;
+    static unsigned char spi_miso_shift = 0xFF;
+    static unsigned char spi_mosi_accum = 0;
+    static unsigned spi_transfer_pc = 0;
     enum DivmmcSpiState { SPI_IDLE, SPI_SAMPLE, SPI_TRANSMIT };
     static DivmmcSpiState spi_state = SPI_IDLE;
+    static unsigned long long spi_last_time = 0;
+    static bool spi_time_initialized = false;
+
+    static void divmmc_spi_advance_to(unsigned long long now);
 
 
     // Reset one physical SD card before the active-card alias macros are
@@ -562,7 +569,12 @@ void divmmc_reset()
     active_card = 0;
     spi_to_sd_byte = spi_from_sd_byte = spi_to_cpu_byte = 0xFF;
     spi_tstate = 0;
+    spi_miso_shift = 0xFF;
+    spi_mosi_accum = 0;
+    spi_transfer_pc = 0;
     spi_state = SPI_IDLE;
+    spi_last_time = 0;
+    spi_time_initialized = false;
     printf("[DIVMMC] RESET model=%d enabled=%d EPROM=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
         (int)conf.mem_model, enabled ? 1 : 0, eprom_enabled ? 1 : 0,
         rom_path, rom_loaded ? 1 : 0,
@@ -885,6 +897,10 @@ bool divmmc_take_history_dump_request()
 
 void divmmc_sd_select(unsigned char value, unsigned pc)
 {
+    // E7 changes the physical CS pins at the end of its I/O cycle. Let any
+    // in-flight SPI transfer consume the preceding T-states with old CS.
+    divmmc_spi_advance_to((unsigned long long)comp.t_states + cpu.t);
+
     // MicroDRV E7 has two independent active-low chip selects on D0 and D1.
     const bool selected0 = (value & 0x01) == 0;
     const bool selected1 = (value & 0x02) == 0;
@@ -1048,63 +1064,152 @@ static unsigned char divmmc_sd_read_byte(unsigned pc)
 }
 
 
-// Execute the MicroDRV VHDL IDLE -> SAMPLE -> TRANSMIT sequence for one
-// port request. Each request captures one MOSI byte and performs 16
-// TRANSMIT T-states; the shifters move on odd TState values only.
-static void divmmc_spi_request(bool write, unsigned char data, unsigned pc)
+// One falling edge of the inverted Z80 clock. This is a direct
+// software model of the VHDL process, including the 16-bit TState counter,
+// IDLE/SAMPLE setup, odd-TState shifts, final toCPUByte latch, and the
+// special back-to-back OUT handling at TState=15.
+static void divmmc_spi_clock_edge(bool io_active, bool io_write,
+    unsigned char io_data, unsigned pc)
 {
-    // IDLE detects the active I/O request on a falling Z80 clock edge.
-    if (spi_state == SPI_IDLE)
-        spi_state = SPI_SAMPLE;
-
-    // SAMPLE is the next falling edge. WR captures D; RD leaves the
-    // MOSI shifter unchanged, exactly as in the VHDL process.
-    if (spi_state == SPI_SAMPLE)
+    switch (spi_state)
     {
-        if (write)
-            spi_to_sd_byte = data;
+    case SPI_IDLE:
+        if (io_active)
+        {
+            spi_transfer_pc = pc;
+            spi_state = SPI_SAMPLE;
+        }
+        break;
+
+    case SPI_SAMPLE:
+        if (io_write)
+            spi_to_sd_byte = io_data;
         spi_state = SPI_TRANSMIT;
-    }
+        break;
 
-    // MISO is sampled MSB first. The card's response for this transfer is
-    // fixed before MOSI has completed, so a command cannot answer itself.
-    unsigned char miso_shift = divmmc_sd_read_byte(pc);
-    unsigned char mosi_byte = 0;
-
-    // TRANSMIT: TState increments modulo 16. Even old values are SPI
-    // rising edges (MOSI sampled); odd old values are falling edges
-    // (MOSI shifts and MISO is sampled), matching the VHDL process.
-    for (unsigned edge = 0; edge < 16; ++edge)
+    case SPI_TRANSMIT:
     {
         const unsigned old_tstate = spi_tstate;
         spi_tstate = (unsigned char)((spi_tstate + 1) & 0x0F);
 
-        if ((old_tstate & 1) == 0)
+        if (old_tstate == 0)
         {
-            mosi_byte = (unsigned char)((mosi_byte << 1) |
-                ((spi_to_sd_byte >> 7) & 1));
+            // The card's next response byte is present before the first
+            // rising SPI edge. It is shifted MSB-first over this byte time.
+            spi_miso_shift = divmmc_sd_read_byte(spi_transfer_pc);
+            spi_mosi_accum = 0;
+        }
+
+        if (old_tstate < 15)
+        {
+            if (old_tstate & 1)
+            {
+                // VHDL shifts on old TState=1,3,...,13 only.
+                spi_from_sd_byte = (unsigned char)((spi_from_sd_byte << 1) |
+                    ((spi_miso_shift >> 7) & 1));
+                spi_miso_shift = (unsigned char)((spi_miso_shift << 1) | 1);
+                spi_to_sd_byte = (unsigned char)((spi_to_sd_byte << 1) | 1);
+            }
+            else
+            {
+                // SPI rising edge: the SD card samples MOSI.
+                spi_mosi_accum = (unsigned char)((spi_mosi_accum << 1) |
+                    ((spi_to_sd_byte >> 7) & 1));
+            }
         }
         else
         {
-            spi_from_sd_byte = (unsigned char)((spi_from_sd_byte << 1) |
-                ((miso_shift >> 7) & 1));
-            miso_shift = (unsigned char)((miso_shift << 1) | 1);
-            spi_to_sd_byte = (unsigned char)((spi_to_sd_byte << 1) | 1);
+            // TState=15 is deliberately not another shifter step in the
+            // VHDL. It supplies the eighth MISO bit directly to toCPUByte.
+            const unsigned char miso_bit = card_selected
+                ? (unsigned char)((spi_miso_shift >> 7) & 1) : 1;
+            spi_to_cpu_byte = (unsigned char)((spi_from_sd_byte << 1) | miso_bit);
+
+            // The SD card has now received all eight MOSI bits.
+            divmmc_sd_write_byte(spi_mosi_accum, spi_transfer_pc);
+
+            // VHDL accepts a new OUT byte only if WR is still active on
+            // this exact completion edge. Reads and all other cases return
+            // to IDLE; a still-active read can be detected on the next edge.
+            if (io_active && io_write)
+            {
+                spi_to_sd_byte = io_data;
+                spi_transfer_pc = pc;
+            }
+            else
+                spi_state = SPI_IDLE;
         }
+        break;
+    }
+    }
+}
+
+static void divmmc_spi_advance_to(unsigned long long now)
+{
+    if (!enabled)
+        return;
+
+    if (!spi_time_initialized)
+    {
+        spi_last_time = now;
+        spi_time_initialized = true;
+        return;
     }
 
-    // TState=15 completion: latch fromSDByte into toCPUByte, then pass
-    // the completed MOSI byte to the SD protocol engine.
-    spi_to_cpu_byte = spi_from_sd_byte;
-    divmmc_sd_write_byte(mosi_byte, pc);
-    spi_state = SPI_IDLE;
+    // comp.t_states + cpu.t is continuous across frame rollover.
+    // A backwards jump therefore means the CPU was reset/rebased.
+    if (now < spi_last_time)
+    {
+        spi_last_time = now;
+        return;
+    }
+
+    while (spi_last_time < now)
+    {
+        divmmc_spi_clock_edge(false, false, 0xFF, cpu.pc);
+        ++spi_last_time;
+    }
+}
+
+void divmmc_spi_reset_clock(unsigned long long now)
+{
+    spi_last_time = now;
+    spi_time_initialized = true;
+}
+
+void divmmc_spi_advance_time(unsigned long long now)
+{
+    divmmc_spi_advance_to(now);
+}
+
+static void divmmc_spi_io_window(bool write, unsigned char data,
+    unsigned pc, unsigned char* read_value)
+{
+    const unsigned long long now =
+        (unsigned long long)comp.t_states + cpu.t;
+    const unsigned long long start = now >= 2 ? now - 2 : 0;
+
+    divmmc_spi_advance_to(start);
+
+    // IORQ is active for the final two T-states of the four-T-state Z80
+    // I/O machine cycle. IDLE/SAMPLE see those actual active bus phases.
+    divmmc_spi_clock_edge(true, write, data, pc);
+
+    // The Z80 samples input data on the T3 edge. toCPUByte is a register
+    // output, so sample its old value before the following falling edge.
+    if (read_value)
+        *read_value = spi_to_cpu_byte;
+
+    divmmc_spi_clock_edge(true, write, data, pc);
+    spi_last_time = now;
+    spi_time_initialized = true;
 }
 
 void divmmc_sd_write(unsigned char value, unsigned pc)
 {
     if (!enabled)
         return;
-    divmmc_spi_request(true, value, pc);
+    divmmc_spi_io_window(true, value, pc, nullptr);
 }
 
 unsigned char divmmc_sd_read(unsigned pc)
@@ -1112,9 +1217,7 @@ unsigned char divmmc_sd_read(unsigned pc)
     if (!enabled)
         return 0xFF;
 
-    // The VHDL drives the old toCPUByte throughout RD. The transfer
-    // initiated by this read fills the latch for the next read.
-    const unsigned char value = spi_to_cpu_byte;
-    divmmc_spi_request(false, 0xFF, pc);
+    unsigned char value = 0xFF;
+    divmmc_spi_io_window(false, 0xFF, pc, &value);
     return value;
 }
