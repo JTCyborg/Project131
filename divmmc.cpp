@@ -751,6 +751,25 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 automapped ? 1 : 0, mapcond ? 1 : 0);
             ++divmmc_fs_rom_trace_reads;
         }
+        // TEMPORARY BOOT_ERR bypass for the current ESXDOS boot investigation.
+        // BOOT_ERR at $026A is reached from BOOT_SKIP after the ROM sees the
+        // initialized marker and samples SPACE as not pressed. Skip the
+        // keyboard wait/BASIC handoff and resume the normal post-ESXDOS path
+        // at $0215 (immediately after the LOAD_ESX error branch). This is an
+        // opcode-fetch-only, one-shot diagnostic stub.
+        static bool divmmc_boot_err_stub_used = false;
+        if (!divmmc_boot_err_stub_used && address == 0x026A &&
+            fs_init_opcode_fetch)
+        {
+            printf("[DIVMMC] BOOT_ERR STUB: bypass $026A-$0272; resume at $0215 "
+                   "(A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X)\\n",
+                cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+                cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+            divmmc_boot_err_stub_used = true;
+            cpu.pc = 0x0215;
+            value = 0x00; // consume this fetch as NOP; next fetch starts at $0215
+        }
+
         // Count hot-path reads; summarize at automap exit/reset.
         ++rom_read_count;
         static unsigned divmmc_trap_read_samples = 0;
