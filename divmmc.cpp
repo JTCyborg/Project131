@@ -675,7 +675,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             ((address + 1) & 0xFFFF) == (cpu.pc & 0xFFFF) &&
             divmmc_fs_rom_trace_reads < 2048)
         {
-            printf("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\\n",
+            printf("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\n",
                 address & 0xFFFF, value, cpu.pc & 0xFFFF,
                 cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
                 cpu.hl & 0xFFFF, cpu.ix & 0xFFFF, cpu.iy & 0xFFFF,
