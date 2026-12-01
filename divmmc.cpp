@@ -20,6 +20,7 @@ namespace
     static bool enabled = false;
     static bool conmem = false;
     static bool mapram = false;
+    static bool eprom_enabled = false; // MicroDRV EPROM jumper input
     // MicroDRV Divide automapper: independent retained mapcond and ROMCS state.
     static bool automapped = false;
     static bool mapcond = false;
@@ -120,7 +121,9 @@ static bool divmmc_mbr_field_trace_trigger = false;
 
     static bool mapped()
     {
-        return enabled && (conmem || automapped);
+        // MicroDRV ROMCS: CONMEM OR (automap AND (not EPROM OR MAPRAM)).
+        return enabled && (conmem ||
+            (automapped && (!eprom_enabled || mapram)));
     }
 
     // DivMMC maps the 16 KiB ROMCS window as two 8 KiB halves:
@@ -442,6 +445,7 @@ void divmmc_reset()
     enabled = GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     conmem = false;
     mapram = false;
+    eprom_enabled = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
     automapped = false;
     mapcond = false;
     next_automapped = false;
@@ -518,8 +522,9 @@ void divmmc_reset()
     }
 
     active_card = 0;
-    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
-        (int)conf.mem_model, enabled ? 1 : 0, rom_path, rom_loaded ? 1 : 0,
+    printf("[DIVMMC] RESET model=%d enabled=%d EPROM=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
+        (int)conf.mem_model, enabled ? 1 : 0, eprom_enabled ? 1 : 0,
+        rom_path, rom_loaded ? 1 : 0,
         image_path0, sd_cards[0].image ? 1 : 0, sd_cards[0].sectors,
         sd_cards[0].high_capacity ? "SDHC" : "SDSC",
         image_path1, sd_cards[1].image ? 1 : 0, sd_cards[1].sectors,
@@ -677,18 +682,24 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (!mapped() || address >= 0x4000)
         return false;
 
-    // Нижние 8 KiB: ROM либо MAPRAM.
+    // Lower 8 KiB: normally ROM; the EPROM jumper plus CONMEM enables
+    // the programming write path exactly as romwr in MicroDRV VHDL.
     if (address < DIVMMC_ROM_SIZE)
     {
-        ++rom_write_ignored_count;
+        if (eprom_enabled && conmem)
+            rom[address] = value;
+        else
+            ++rom_write_ignored_count;
         return true;
     }
 
     const unsigned page = ram_bank(address);
     const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
 
-    // MAPRAM protects physical page 3 while automapped with CONMEM clear.
-    if (!conmem && automapped && mapram && page == 3)
+    // Match ramwr gating: EPROM without MAPRAM suppresses SRAM writes;
+    // MAPRAM protects physical bank 3 while CONMEM is clear.
+    if ((!conmem && eprom_enabled && !mapram) ||
+        (!conmem && automapped && mapram && page == 3))
     {
         ++sram_write_blocked_count;
         return true;
