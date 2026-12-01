@@ -667,14 +667,15 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram_window;
     if (rom_read) {
         value = rom[address];
-        // Capture the ROM instruction stream around the FAT32 init call and
-        // its caller. This branch is deliberately separate from SRAM data
-        // reads: the previous FS-INIT-MEM-READ trace could not see ROM fetches.
+        // Record only bytes fetched by the Z80 instruction stream. The
+        // previous ROM-READ trace also captured indirect data reads and
+        // exhausted its cap before the post-init caller/exit path.
+        // Z80 PC has already advanced by one when this memory callback runs.
         if (divmmc_fs_init_trace_active &&
-            address >= 0x0D80 && address <= 0x0F94 &&
-            divmmc_fs_rom_trace_reads < 768)
+            ((address + 1) & 0xFFFF) == (cpu.pc & 0xFFFF) &&
+            divmmc_fs_rom_trace_reads < 2048)
         {
-            printf("[DIVMMC] FS-INIT-ROM-READ ADDR=%04X OPCODE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\n",
+            printf("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\\n",
                 address & 0xFFFF, value, cpu.pc & 0xFFFF,
                 cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
                 cpu.hl & 0xFFFF, cpu.ix & 0xFFFF, cpu.iy & 0xFFFF,
