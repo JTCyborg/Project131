@@ -1053,9 +1053,26 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
         value, pc & 0xFFFF, selected0 ? 1 : 0, selected1 ? 1 : 0,
         active_card, card_image ? 1 : 0, card_sectors);
 
-    // Per-card protocol state is retained across deselect/reselect, as on hardware.
+    // Match ZEsarUX mmc_cs(): selecting a card resets the SPI command/
+    // response transaction registers. The mounted image and card power-up
+    // state are retained; only an interrupted command/data transfer is aborted.
     if (card_selected)
-        last_sd_io_pc = pc;
+    {
+        SdCardState& card = sd_cards[active_card];
+        card.app_command = false;
+        card.command_size = 0;
+        card.command_start_pc = 0;
+        card.response_size = card.response_pos = 0;
+        card.response_read_count = card.response_empty_read_count = 0;
+        memset(card.response_prefix, 0, sizeof(card.response_prefix));
+        memset(card.response_tail, 0, sizeof(card.response_tail));
+        card.awaiting_write_token = false;
+        card.receiving_write_data = false;
+        card.sector_write_pos = card.write_crc_bytes = 0;
+        card.multi_read_active = false;
+        card.multi_write_active = false;
+        card.last_sd_io_pc = pc;
+    }
 }
 
 static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
