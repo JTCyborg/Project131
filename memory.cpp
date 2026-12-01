@@ -326,7 +326,7 @@ void set_banks()
 
    // Trace actual low 16 KiB mapping changes while DivMMC is enabled.
    if (divmmc_enabled() && divmmc_old_bank0 != bankr[0]) {
-      printf("[DIVMMC] BANK0-REMAP PC=%04X MODEL=%u OLD=%p NEW=%p P7FFD=%02X P1FFD=%02X aFF77=%03X pFF77=%02X FLAGS=%08X FFF7=%03X,%03X,%03X,%03X\\n",
+      printf("[DIVMMC] BANK0-REMAP PC=%04X MODEL=%u OLD=%p NEW=%p P7FFD=%02X P1FFD=%02X aFF77=%03X pFF77=%02X FLAGS=%08X FFF7=%03X,%03X,%03X,%03X\n",
          cpu.pc & 0xFFFF, (unsigned)conf.mem_model,
          (void*)divmmc_old_bank0, (void*)bankr[0],
          comp.p7FFD, comp.p1FFD, comp.aFF77, comp.pFF77, comp.flags,
