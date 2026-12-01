@@ -56,34 +56,65 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static unsigned char ram[DIVMMC_BANK_COUNT][DIVMMC_BANK_SIZE];
     static unsigned char rom[DIVMMC_ROM_SIZE];
 
-    static FILE* card_image = nullptr;
-    static unsigned long card_sectors = 0;
-    // SDHC uses sector addresses; SDSC uses byte addresses.
-    static bool card_high_capacity = false;
-    static bool card_selected = false; // CS0, active low
-    static bool card1_selected = false; // CS1, active low; no second image configured
-    static bool card_idle = true;
-    static bool app_command = false;
-    static unsigned acmd41_attempts = 0;
-    static unsigned char command[6];
-    static unsigned command_size = 0;
-    static unsigned command_start_pc = 0;
-    static unsigned last_sd_io_pc = 0;
-    static unsigned response_first_read_pc = 0;
-    static unsigned response_last_read_pc = 0;
-    static unsigned char response[520];
-    static unsigned response_size = 0;
-    static unsigned response_pos = 0;
-    static unsigned char sector_buffer[512];
-    static unsigned char register_buffer[16];
-    static unsigned sector_write_pos = 0;
-    static unsigned write_crc_bytes = 0;
-    static unsigned long write_sector = 0;
-    static bool awaiting_write_token = false;
-    static bool receiving_write_data = false;
-    static bool multi_read_active = false;
-    static bool multi_write_active = false;
-    static unsigned long multi_read_sector = 0;
+    struct SdCardState
+    {
+        FILE* image = nullptr;
+        unsigned long sectors = 0;
+        bool high_capacity = false; // SDHC uses sector addresses; SDSC uses byte addresses.
+        bool idle = true;
+        bool app_command = false;
+        unsigned acmd41_attempts = 0;
+        unsigned char command[6] = {};
+        unsigned command_size = 0;
+        unsigned command_start_pc = 0;
+        unsigned last_sd_io_pc = 0;
+        unsigned response_first_read_pc = 0;
+        unsigned response_last_read_pc = 0;
+        unsigned char response[520] = {};
+        unsigned response_size = 0;
+        unsigned response_pos = 0;
+        unsigned char sector_buffer[512] = {};
+        unsigned char register_buffer[16] = {};
+        unsigned sector_write_pos = 0;
+        unsigned write_crc_bytes = 0;
+        unsigned long write_sector = 0;
+        bool awaiting_write_token = false;
+        bool receiving_write_data = false;
+        bool multi_read_active = false;
+        bool multi_write_active = false;
+        unsigned long multi_read_sector = 0;
+    };
+    static SdCardState sd_cards[2];
+    static unsigned active_card = 0;
+    static bool card_selected = false;
+
+    // Keep the existing SD protocol engine byte-for-byte, but give each
+    // physical E7 chip-select line its own independent card state.
+    #define card_image (sd_cards[active_card].image)
+    #define card_sectors (sd_cards[active_card].sectors)
+    #define card_high_capacity (sd_cards[active_card].high_capacity)
+    #define card_idle (sd_cards[active_card].idle)
+    #define app_command (sd_cards[active_card].app_command)
+    #define acmd41_attempts (sd_cards[active_card].acmd41_attempts)
+    #define command (sd_cards[active_card].command)
+    #define command_size (sd_cards[active_card].command_size)
+    #define command_start_pc (sd_cards[active_card].command_start_pc)
+    #define last_sd_io_pc (sd_cards[active_card].last_sd_io_pc)
+    #define response_first_read_pc (sd_cards[active_card].response_first_read_pc)
+    #define response_last_read_pc (sd_cards[active_card].response_last_read_pc)
+    #define response (sd_cards[active_card].response)
+    #define response_size (sd_cards[active_card].response_size)
+    #define response_pos (sd_cards[active_card].response_pos)
+    #define sector_buffer (sd_cards[active_card].sector_buffer)
+    #define register_buffer (sd_cards[active_card].register_buffer)
+    #define sector_write_pos (sd_cards[active_card].sector_write_pos)
+    #define write_crc_bytes (sd_cards[active_card].write_crc_bytes)
+    #define write_sector (sd_cards[active_card].write_sector)
+    #define awaiting_write_token (sd_cards[active_card].awaiting_write_token)
+    #define receiving_write_data (sd_cards[active_card].receiving_write_data)
+    #define multi_read_active (sd_cards[active_card].multi_read_active)
+    #define multi_write_active (sd_cards[active_card].multi_write_active)
+    #define multi_read_sector (sd_cards[active_card].multi_read_sector)
 
     static bool mapped()
     {
@@ -426,55 +457,74 @@ void divmmc_reset()
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
 
-    if (card_image)
+    char image_path0[MAX_PATH] = "";
+    char image_path1[MAX_PATH] = "";
+    GetPrivateProfileString("DIVMMC", "Image", "", image_path0,
+        sizeof(image_path0), ininame);
+    GetPrivateProfileString("DIVMMC", "Image2", "", image_path1,
+        sizeof(image_path1), ininame);
+    image_path0[sizeof(image_path0) - 1] = 0;
+    image_path1[sizeof(image_path1) - 1] = 0;
+
+    // Reset and open each physical card independently. The legacy Image key
+    // remains CS0; Image2 configures the second E7 chip-select (CS1).
+    for (unsigned i = 0; i < 2; ++i)
     {
-        fclose(card_image);
-        card_image = nullptr;
-    }
-    char image_path[MAX_PATH] = "";
-    GetPrivateProfileString("DIVMMC", "Image", "", image_path,
-        sizeof(image_path), ininame);
-    image_path[sizeof(image_path) - 1] = 0;
-    if (enabled && image_path[0])
-        card_image = fopen(image_path, "r+b");
-    card_sectors = 0;
-    card_high_capacity = false;
-    if (card_image)
-    {
+        SdCardState& card = sd_cards[i];
+        if (card.image)
+        {
+            fclose(card.image);
+            card.image = nullptr;
+        }
+        card.sectors = 0;
+        card.high_capacity = false;
+        card.idle = true;
+        card.app_command = false;
+        card.acmd41_attempts = 0;
+        card.command_size = card.command_start_pc = card.last_sd_io_pc = 0;
+        card.response_first_read_pc = card.response_last_read_pc = 0;
+        card.response_size = card.response_pos = 0;
+        card.sector_write_pos = card.write_crc_bytes = 0;
+        card.write_sector = card.multi_read_sector = 0;
+        card.awaiting_write_token = card.receiving_write_data = false;
+        card.multi_read_active = card.multi_write_active = false;
+
+        const char* image_path = (i == 0) ? image_path0 : image_path1;
+        if (enabled && image_path[0])
+            card.image = fopen(image_path, "r+b");
+        if (card.image)
+        {
 #ifdef _MSC_VER
-        if (_fseeki64(card_image, 0, SEEK_END) == 0)
-        {
-            const __int64 image_bytes = _ftelli64(card_image);
-            if (image_bytes > 0)
-                card_sectors = (unsigned long)(image_bytes / 512);
-            _fseeki64(card_image, 0, SEEK_SET);
-        }
+            if (_fseeki64(card.image, 0, SEEK_END) == 0)
+            {
+                const __int64 image_bytes = _ftelli64(card.image);
+                if (image_bytes > 0)
+                    card.sectors = (unsigned long)(image_bytes / 512);
+                _fseeki64(card.image, 0, SEEK_SET);
+            }
 #else
-        if (fseeko(card_image, 0, SEEK_END) == 0)
-        {
-            const off_t image_bytes = ftello(card_image);
-            if (image_bytes > 0)
-                card_sectors = (unsigned long)(image_bytes / 512);
-            fseeko(card_image, 0, SEEK_SET);
-        }
+            if (fseeko(card.image, 0, SEEK_END) == 0)
+            {
+                const off_t image_bytes = ftello(card.image);
+                if (image_bytes > 0)
+                    card.sectors = (unsigned long)(image_bytes / 512);
+                fseeko(card.image, 0, SEEK_SET);
+            }
 #endif
+        }
+        card.high_capacity = card.sectors > 4194304UL;
     }
 
-    card_high_capacity = card_sectors > 4194304UL; // >2 GiB; smaller images are SDSC.
-    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d Image=%s image_open=%d sectors=%lu card_type=%s\n",
+    active_card = 0;
+    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
         (int)conf.mem_model, enabled ? 1 : 0, rom_path, rom_loaded ? 1 : 0,
-        image_path, card_image ? 1 : 0, card_sectors, card_high_capacity ? "SDHC" : "SDSC");
+        image_path0, sd_cards[0].image ? 1 : 0, sd_cards[0].sectors,
+        sd_cards[0].high_capacity ? "SDHC" : "SDSC",
+        image_path1, sd_cards[1].image ? 1 : 0, sd_cards[1].sectors,
+        sd_cards[1].high_capacity ? "SDHC" : "SDSC");
 
     card_selected = false;
-    card1_selected = false;
-    card_idle = true;
-    app_command = false;
-    acmd41_attempts = 0;
-    command_size = response_size = response_pos = 0;
-    awaiting_write_token = receiving_write_data = false;
-    multi_read_active = multi_write_active = false;
-    multi_read_sector = 0;
-    sector_write_pos = write_crc_bytes = 0;
+    active_card = 0;
 }
 
 void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
@@ -781,43 +831,45 @@ bool divmmc_take_history_dump_request()
 
 void divmmc_sd_select(unsigned char value, unsigned pc)
 {
-    // MicroDRV E7 has two independent active-low selects on D0 and D1.
-    // The configured disk image is connected to CS0; CS1 is tracked as an
-    // unpopulated connector and therefore never aliases the CS0 image.
+    // MicroDRV E7 has two independent active-low chip selects on D0 and D1.
     const bool selected0 = (value & 0x01) == 0;
     const bool selected1 = (value & 0x02) == 0;
-    const bool old_selected0 = card_selected;
-    const bool old_selected1 = card1_selected;
+    const bool any_selected = selected0 || selected1;
+    const unsigned new_active_card = selected0 ? 0U : 1U;
+    const bool selection_changed =
+        (any_selected != card_selected) ||
+        (any_selected && new_active_card != active_card);
 
-    if (selected0 == old_selected0 && selected1 == old_selected1)
+    if (!selection_changed)
         return;
 
-    if (old_selected0 && !selected0)
+    if (card_selected && !any_selected)
     {
-        printf("[DIVMMC] SD DESELECT CS0 value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
-            value, pc & 0xFFFF, last_sd_io_pc & 0xFFFF, response_first_read_pc & 0xFFFF, response_last_read_pc & 0xFFFF, command_size, response_pos, response_size,
+        printf("[DIVMMC] SD DESELECT CS%u value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
+            active_card, value, pc & 0xFFFF, last_sd_io_pc & 0xFFFF,
+            response_first_read_pc & 0xFFFF, response_last_read_pc & 0xFFFF,
+            command_size, response_pos, response_size,
             response_size >= response_pos ? response_size - response_pos : 0,
             multi_read_active ? 1 : 0, multi_read_sector,
             receiving_write_data ? 1 : 0);
     }
 
-    card_selected = selected0;
-    card1_selected = selected1;
-    printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d CS1_IMAGE=0\n",
-        value, pc & 0xFFFF, card_selected ? 1 : 0,
-        card1_selected ? 1 : 0);
+    // If both CS lines are asserted, both physical cards would drive MISO.
+    // Prefer CS0 deterministically and make the electrical conflict explicit.
+    if (selected0 && selected1)
+        printf("[DIVMMC] SD CS-CONTENTION value=%02X PC=%04X; CS0 selected for deterministic emulation\n",
+            value, pc & 0xFFFF);
 
-    // Reset the SPI transaction only when the image-backed CS0 changes.
-    if (old_selected0 != selected0)
-    {
+    active_card = new_active_card;
+    card_selected = any_selected;
+    printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
+        value, pc & 0xFFFF, selected0 ? 1 : 0, selected1 ? 1 : 0,
+        active_card, card_image ? 1 : 0, card_sectors);
+
+    // Per-card protocol state is retained across deselect/reselect, as on hardware.
+    if (card_selected)
         last_sd_io_pc = pc;
-        response_first_read_pc = response_last_read_pc = 0;
-        command_size = response_size = response_pos = 0;
-        awaiting_write_token = receiving_write_data = false;
-        multi_read_active = multi_write_active = false;
-    }
-}
-void divmmc_sd_write(unsigned char value, unsigned pc)
+}void divmmc_sd_write(unsigned char value, unsigned pc)
 {
     if (!enabled || !card_selected || !card_image)
         return;
