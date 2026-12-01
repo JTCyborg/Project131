@@ -106,6 +106,9 @@ namespace
     static bool card_selected = false;
     static bool cs0_selected = false;
     static bool cs1_selected = false;
+    // Temporary diagnostic stub: treat physical SD slot CS1 as absent and
+    // make the ESXDOS SD_R1 poll fail immediately instead of timing out.
+    static bool second_card_stub_reported = false;
 
     // MicroDRV 3256/divmmc.vhd SPI shifter state.
     static unsigned char spi_to_sd_byte = 0xFF;
@@ -1080,6 +1083,8 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     card_selected = any_selected;
     cs0_selected = selected0;
     cs1_selected = selected1;
+    if (!selected1)
+        second_card_stub_reported = false;
     printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
         value, pc & 0xFFFF, selected0 ? 1 : 0, selected1 ? 1 : 0,
         active_card, card_image ? 1 : 0, card_sectors);
@@ -1376,6 +1381,22 @@ unsigned char divmmc_sd_read(unsigned pc)
 
     unsigned char value = 0xFF;
     divmmc_spi_io_window(false, 0xFF, pc, &value);
+
+    // Temporary second-card stub for this boot investigation.
+    // ESXDOS ROM 0.8.9 polls SD_R1 at $1E58 until it sees a byte other
+    // than $FF. A physically absent card would time out; return $FE only
+    // for CS1 at that polling instruction so SD_CMDZERO rejects the probe
+    // immediately and the first (CS0) card remains completely unaffected.
+    if (cs1_selected && !cs0_selected && (pc & 0xFFFF) == 0x1E58)
+    {
+        if (!second_card_stub_reported)
+        {
+            printf("[DIVMMC] SD SECOND-CARD STUB: CS1 reports absent immediately at PC=%04X; returning FE\n",
+                pc & 0xFFFF);
+            second_card_stub_reported = true;
+        }
+        return 0xFE;
+    }
 
     if (trace_crc_read)
     {
