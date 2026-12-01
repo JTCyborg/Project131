@@ -33,6 +33,9 @@ namespace
     static bool history_dump_requested = false;
     static unsigned char bank = 0;
     static bool divmmc_mbr_post_inir_trace = false;
+    // Trace CPU reads of the FAT32 BPB in the LBA-128 boot-sector buffer.
+    static bool divmmc_bpb_trace_active = false;
+    static unsigned divmmc_bpb_trace_reads = 0;
     static unsigned divmmc_mbr_post_inir_reads = 0;
 static bool divmmc_mbr_field_trace_trigger = false;
     // Aggregate hot-path bus traffic instead of printing every byte.
@@ -719,7 +722,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (divmmc_bpb_trace_active && address >= 0x2D0B && address <= 0x2D59 &&
             divmmc_bpb_trace_reads < 96)
         {
-            printf("[DIVMMC] BPB-FIELD-READ ADDR=%04X OFFSET=%02X PAGE=%u VALUE=%02X BANK=%u PC=%04X\\n",
+            printf("[DIVMMC] BPB-FIELD-READ ADDR=%04X OFFSET=%02X PAGE=%u VALUE=%02X BANK=%u PC=%04X\n",
                 address & 0xFFFF, (address - 0x2D00) & 0xFF, page, value,
                 (unsigned)bank, cpu.pc & 0xFFFF);
             ++divmmc_bpb_trace_reads;
