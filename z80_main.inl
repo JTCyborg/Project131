@@ -8,6 +8,20 @@ static bool divmmc_post_partition_trace_started = false;
 static unsigned divmmc_post_partition_trace_count = 0;
 static unsigned divmmc_post_partition_trace_interrupt_count = 0;
 
+// Bounded instruction history around DivMMC automap exits.
+struct divmmc_instruction_record {
+   unsigned pc, next_pc;
+   unsigned char opcode, source;
+   unsigned char a0, f0, a1, f1;
+   unsigned bc0, de0, hl0, sp0;
+   unsigned bc1, de1, hl1, sp1;
+};
+static divmmc_instruction_record divmmc_history[32];
+static unsigned divmmc_history_pos = 0;
+static unsigned divmmc_history_count = 0;
+static bool divmmc_history_dump_pending = false;
+static unsigned divmmc_history_dump_count = 0;
+
 
 // Адрес может превышать 0xFFFF
 // (чтобы в каждой команде работы с регистрами не делать &= 0xFFFF)
@@ -15,10 +29,15 @@ u8 xm(unsigned addr)
 {
    addr &= 0xFFFF;
    unsigned char vga_value;
-   if (isa_vga_adapter_mem_read(addr, vga_value))
+   divmmc_last_fetch_source = 0;
+   if (isa_vga_adapter_mem_read(addr, vga_value)) {
+       divmmc_last_fetch_source = 2;
        return vga_value;
-   if (divmmc_mem_read(addr, vga_value))
+   }
+   if (divmmc_mem_read(addr, vga_value)) {
+       divmmc_last_fetch_source = 1;
        return vga_value;
+   }
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
     {
@@ -152,6 +171,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    cpu->r_low++;
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
+   // Preserve the actual bus source of this M1 opcode fetch.
    divmmc_m1_post_fetch();
    return opcode;
 }
@@ -204,6 +224,41 @@ void Z80FAST step()
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
    (normal_opcode[opcode])(&cpu);
+
+   // Save every executed instruction in a 32-entry ring. When the M1
+   // fetch at 1FF8-1FFF unmaps DivMMC, print the history after that
+   // instruction has executed, so the trace includes its real outcome.
+   {
+       divmmc_instruction_record& r = divmmc_history[divmmc_history_pos];
+       r.pc = instruction_pc;
+       r.next_pc = cpu.pc & 0xFFFF;
+       r.opcode = opcode;
+       r.source = (unsigned char)divmmc_last_fetch_source;
+       r.a0 = (unsigned char)trace_a; r.f0 = (unsigned char)trace_f;
+       r.a1 = cpu.a; r.f1 = cpu.f;
+       r.bc0 = trace_bc; r.de0 = trace_de; r.hl0 = trace_hl; r.sp0 = trace_sp;
+       r.bc1 = cpu.bc & 0xFFFF; r.de1 = cpu.de & 0xFFFF;
+       r.hl1 = cpu.hl & 0xFFFF; r.sp1 = cpu.sp & 0xFFFF;
+       divmmc_history_pos = (divmmc_history_pos + 1) & 31;
+       if (divmmc_history_count < 32) ++divmmc_history_count;
+   }
+   if (divmmc_history_dump_pending && divmmc_history_dump_count < 16) {
+       static const char* source_name[] = { "RAM", "DIVMMC", "VGA" };
+       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-BEGIN dump=%u count=%u\\n",
+           divmmc_history_dump_count, divmmc_history_count);
+       unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
+       for (unsigned i = 0; i < divmmc_history_count; ++i) {
+           const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
+           const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
+           printf("[DIVMMC] HIST n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+               i, r.pc, r.opcode, src, r.next_pc,
+               r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
+               r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
+       }
+       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-END dump=%u\\n", divmmc_history_dump_count++);
+       divmmc_history_dump_pending = false;
+   }
+
    if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 16384) {
        printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
            divmmc_post_partition_trace_count++, instruction_pc, opcode, cpu.pc & 0xFFFF,
