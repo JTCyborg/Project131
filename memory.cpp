@@ -300,15 +300,16 @@ void set_banks()
                (void*)divmmc_old_bank0, (void*)bank0, rom_name,
                comp.p7FFD, comp.flags,
                (comp.flags & CF_TRDOS) ? 1 : 0);
+           if ((cpu.pc & 0xFFFF) == 0x60FE)
+               printf("[DIVMMC] ROM-PC-TRACE MAP-SWITCH PC=%04X OLD_BANK0=%p NEW_BANK0=%p ROM=%s AUTOMAP=%d\n",
+                   cpu.pc & 0xFFFF, (void*)divmmc_old_bank0, (void*)bank0,
+                   rom_name, divmmc_enabled() ? 1 : 0);
        }
    }
 
    bankw[0] = bankr[0] = bank0;
    bankw[3] = bankr[3] = bank3;
 
-   // One-shot forensic snapshot immediately before the Pentagon SOS ROM
-   // switch can lead execution back to address $0000 (BASIC 48 handoff).
-   // The file is a flat 64 KiB logical Z80 memory image in address order.
    if (bankr[0] >= ROM_BASE_M) bankw[0] = TRASH_M;
    if (bankr[1] >= ROM_BASE_M) bankw[1] = TRASH_M;
    if (bankr[2] >= ROM_BASE_M) bankw[2] = TRASH_M;
