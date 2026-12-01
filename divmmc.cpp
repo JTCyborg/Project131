@@ -760,7 +760,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             cpu.pc >= 0x0E87 && cpu.pc <= 0x16FF &&
             divmmc_fs_init_trace_reads < 1024)
         {
-            printf("[DIVMMC] FS-INIT-MEM-READ ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\\n",
+            printf("[DIVMMC] FS-INIT-MEM-READ ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
                 address & 0xFFFF, page, offset, value, (unsigned)bank,
                 cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
                 cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
