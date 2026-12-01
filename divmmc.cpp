@@ -476,10 +476,10 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x3D80 && address <= 0x3D90 &&
             divmmc_trap_target_read_samples < 128)
         {
-            printf("[DIVMMC] TRAP-TARGET-READ ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X AF=%04X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+            printf("[DIVMMC] TRAP-TARGET-READ ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X  A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
-                cpu.pc & 0xFFFF, cpu.af.w, cpu.bc.w, cpu.de.w,
-                cpu.hl.w, cpu.ix.w, cpu.iy.w, cpu.sp.w);
+                cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+                cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
             ++divmmc_trap_target_read_samples;
         }
         if (divmmc_mbr_post_inir_trace &&
