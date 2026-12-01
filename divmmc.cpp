@@ -617,17 +617,15 @@ void divmmc_write_control(unsigned char value)
 
 bool divmmc_mem_read(unsigned address, unsigned char& value)
 {
-    if (address >= 0x4000)
+    if (!enabled || address >= 0x4000)
         return false;
 
-    // ROMCS is the external bus overlay: when DivMMC is mapped it has
-    // priority over whichever motherboard ROM is selected (128 BASIC,
-    // 48 BASIC, Service/SOS or TR-DOS). The 2000-3FFF half is DivMMC SRAM,
-    // not the motherboard TR-DOS ROM.
-
-    if (!mapped()) {
+    // ROMCS only controls the lower 8 KiB ROM window. The VHDL ramoe
+    // equation independently enables the selected SRAM bank for reads
+    // throughout 2000-3FFF, even while ROMCS/automap is inactive.
+    if (address < DIVMMC_ROM_SIZE && !mapped())
         return false;
-    }
+
     // CONMEM has priority over MAPRAM: with CONMEM set the lower
     // 8 KiB remains the DivMMC ROM. MAPRAM substitutes RAM page 3 only
     // while automatic paging is active and CONMEM is clear.
