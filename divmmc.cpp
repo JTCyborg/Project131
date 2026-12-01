@@ -95,6 +95,13 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static bool cs0_selected = false;
     static bool cs1_selected = false;
 
+    // MicroDRV 3256/divmmc.vhd SPI shifter state.
+    static unsigned char spi_to_sd_byte = 0xFF;
+    static unsigned char spi_from_sd_byte = 0xFF;
+    static unsigned char spi_to_cpu_byte = 0xFF;
+    static unsigned char spi_tstate = 0;
+
+
     // Reset one physical SD card before the active-card alias macros are
     // defined below. Keeping member access here avoids macro substitution in
     // expressions such as card.app_command.
@@ -403,7 +410,7 @@ static bool divmmc_mbr_field_trace_trigger = false;
             break;
         case 12: // CMD12: STOP_TRANSMISSION
             multi_read_active = false;
-            queue_byte(0xFF); // stuff byte
+            // The CPLD output latch supplies the CMD12 stuff byte.
             queue_byte(0x00);
             break;
         case 17: // CMD17: READ_SINGLE_BLOCK
@@ -420,9 +427,7 @@ static bool divmmc_mbr_field_trace_trigger = false;
                         arg, sector, card_high_capacity ? "SDHC" : "SDSC", command_start_pc & 0xFFFF, card_sectors);
                     break;
                 }
-            // ZEsarUX MMC SPI timing: one NCR/dummy byte precedes R1.
-            // The host sees FF, then R1=00, data token FE, payload and CRC.
-            queue_byte(0xFF);
+            // The CPLD output latch supplies the NCR FF while R1 is shifted in.
             queue_byte(0x00);
             queue_data_packet(sector_buffer, sizeof(sector_buffer));
                 printf("[DIVMMC] SD CMD17-DATA ARG=%08lX SECTOR=%lu MODE=%s PC=%04X bytes=512\n",
@@ -437,8 +442,7 @@ static bool divmmc_mbr_field_trace_trigger = false;
                 queue_byte(card_idle ? 0x01 : 0x04);
                 break;
             }
-            // Match the single-block SPI response timing: NCR before R1.
-            queue_byte(0xFF);
+            // The CPLD output latch supplies the NCR FF before this R1.
             queue_byte(0x00);
             multi_read_sector = sector;
             multi_read_active = queue_read_block(multi_read_sector++);
@@ -554,6 +558,8 @@ void divmmc_reset()
     }
 
     active_card = 0;
+    spi_to_sd_byte = spi_from_sd_byte = spi_to_cpu_byte = 0xFF;
+    spi_tstate = 0;
     printf("[DIVMMC] RESET model=%d enabled=%d EPROM=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
         (int)conf.mem_model, enabled ? 1 : 0, eprom_enabled ? 1 : 0,
         rom_path, rom_loaded ? 1 : 0,
@@ -923,7 +929,7 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
         last_sd_io_pc = pc;
 }
 
-void divmmc_sd_write(unsigned char value, unsigned pc)
+static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
 {
     if (!enabled || !card_selected)
         return;
@@ -1006,7 +1012,7 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
     }
 }
 
-unsigned char divmmc_sd_read(unsigned pc)
+static unsigned char divmmc_sd_read_byte(unsigned pc)
 {
     if (!enabled || !card_selected)
         return 0xFF;
@@ -1037,5 +1043,67 @@ unsigned char divmmc_sd_read(unsigned pc)
     response_tail[2] = response_tail[3];
     response_tail[3] = value;
     ++response_read_count;
+    return value;
+}
+
+
+// Execute the MicroDRV VHDL IDLE -> SAMPLE -> TRANSMIT sequence for one
+// port request. Each request captures one MOSI byte and performs 16
+// TRANSMIT T-states; the shifters move on odd TState values only.
+static void divmmc_spi_request(bool write, unsigned char data, unsigned pc)
+{
+    // SAMPLE: WR captures D; RD leaves the MOSI shift register untouched.
+    if (write)
+        spi_to_sd_byte = data;
+
+    // MISO is sampled MSB first. The card's response for this transfer is
+    // fixed before MOSI has completed, so a command cannot answer itself.
+    unsigned char miso_shift = divmmc_sd_read_byte(pc);
+    unsigned char mosi_byte = 0;
+
+    // TRANSMIT: TState increments modulo 16. Even old values are SPI
+    // rising edges (MOSI sampled); odd old values are falling edges
+    // (MOSI shifts and MISO is sampled), matching the VHDL process.
+    for (unsigned edge = 0; edge < 16; ++edge)
+    {
+        const unsigned old_tstate = spi_tstate;
+        spi_tstate = (unsigned char)((spi_tstate + 1) & 0x0F);
+
+        if ((old_tstate & 1) == 0)
+        {
+            mosi_byte = (unsigned char)((mosi_byte << 1) |
+                ((spi_to_sd_byte >> 7) & 1));
+        }
+        else
+        {
+            spi_from_sd_byte = (unsigned char)((spi_from_sd_byte << 1) |
+                ((miso_shift >> 7) & 1));
+            miso_shift = (unsigned char)((miso_shift << 1) | 1);
+            spi_to_sd_byte = (unsigned char)((spi_to_sd_byte << 1) | 1);
+        }
+    }
+
+    // TState=15 completion: latch fromSDByte into toCPUByte, then pass
+    // the completed MOSI byte to the SD protocol engine.
+    spi_to_cpu_byte = spi_from_sd_byte;
+    divmmc_sd_write_byte(mosi_byte, pc);
+}
+
+void divmmc_sd_write(unsigned char value, unsigned pc)
+{
+    if (!enabled)
+        return;
+    divmmc_spi_request(true, value, pc);
+}
+
+unsigned char divmmc_sd_read(unsigned pc)
+{
+    if (!enabled)
+        return 0xFF;
+
+    // The VHDL drives the old toCPUByte throughout RD. The transfer
+    // initiated by this read fills the latch for the next read.
+    const unsigned char value = spi_to_cpu_byte;
+    divmmc_spi_request(false, 0xFF, pc);
     return value;
 }
