@@ -339,8 +339,7 @@ void set_banks()
            }
            else
            {
-               printf("[DIVMMC] BASIC48-TRANSITION-SNAPSHOT ERROR: cannot create divmmc_basic48_transition.bin errno=%d\n",
-                   errno);
+               printf("[DIVMMC] BASIC48-TRANSITION-SNAPSHOT ERROR: cannot create divmmc_basic48_transition.bin\\n");
            }
        }
    }
