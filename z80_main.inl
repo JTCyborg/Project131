@@ -19,7 +19,7 @@ struct divmmc_instruction_record {
 static divmmc_instruction_record divmmc_history[32];
 static unsigned divmmc_history_pos = 0;
 static unsigned divmmc_history_count = 0;
-static bool divmmc_history_dump_pending = false;
+
 static unsigned divmmc_history_dump_count = 0;
 
 
@@ -220,6 +220,7 @@ void Z80FAST step()
 //[vv]   unsigned oldt=cpu.t; //0.37
    unsigned instruction_pc = cpu.pc & 0xFFFF;
    unsigned char opcode = m1_cycle(&cpu);
+   const unsigned char instruction_source = (unsigned char)divmmc_last_fetch_source;
    const unsigned trace_a = cpu.a, trace_f = cpu.f;
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
@@ -233,7 +234,7 @@ void Z80FAST step()
        r.pc = instruction_pc;
        r.next_pc = cpu.pc & 0xFFFF;
        r.opcode = opcode;
-       r.source = (unsigned char)divmmc_last_fetch_source;
+       r.source = instruction_source;
        r.a0 = (unsigned char)trace_a; r.f0 = (unsigned char)trace_f;
        r.a1 = cpu.a; r.f1 = cpu.f;
        r.bc0 = trace_bc; r.de0 = trace_de; r.hl0 = trace_hl; r.sp0 = trace_sp;
@@ -242,7 +243,7 @@ void Z80FAST step()
        divmmc_history_pos = (divmmc_history_pos + 1) & 31;
        if (divmmc_history_count < 32) ++divmmc_history_count;
    }
-   if (divmmc_history_dump_pending && divmmc_history_dump_count < 16) {
+   if (divmmc_take_history_dump_request() && divmmc_history_dump_count < 16) {
        static const char* source_name[] = { "RAM", "DIVMMC", "VGA" };
        printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-BEGIN dump=%u count=%u\\n",
            divmmc_history_dump_count, divmmc_history_count);
@@ -256,7 +257,7 @@ void Z80FAST step()
                r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
        }
        printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-END dump=%u\\n", divmmc_history_dump_count++);
-       divmmc_history_dump_pending = false;
+
    }
 
    if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 16384) {
