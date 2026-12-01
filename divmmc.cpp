@@ -180,6 +180,15 @@ namespace
     #define multi_write_active (sd_cards[active_card].multi_write_active)
     #define multi_read_sector (sd_cards[active_card].multi_read_sector)
 
+    // DivMMC maps the 16 KiB window as two 8 KiB halves:
+    // 0000-1FFF = ROM (or MAPRAM page 3), 2000-3FFF = selected SRAM page.
+    // E3 bits 0-5 select the upper-half page; MAPRAM's lower half is fixed
+    // to physical SRAM page 3 regardless of the selected bank.
+    static unsigned ram_bank(unsigned address)
+    {
+        return (address & 0x2000) ? (bank & 0x3FU) : 3U;
+    }
+
     // During an M1 memory cycle the CPLD updates automap on the
     // falling edge of /MREQ. The new state therefore controls the byte
     // returned by that very fetch, not the following fetch. m1_pre_fetch()
@@ -234,15 +243,6 @@ namespace
         return !(!conmem && mapram && page == 3) &&
             !(!conmem && !automap_active()) &&
             !(!conmem && eprom_enabled && !mapram);
-    }
-
-    // DivMMC maps the 16 KiB window as two 8 KiB halves:
-    // 0000-1FFF = ROM (or MAPRAM page 3), 2000-3FFF = selected SRAM page.
-    // E3 bits 0-5 select the upper-half page; MAPRAM's lower half is fixed
-    // to physical SRAM page 3 regardless of the selected bank.
-    static unsigned ram_bank(unsigned address)
-    {
-        return (address & 0x2000) ? (bank & 0x3FU) : 3U;
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
