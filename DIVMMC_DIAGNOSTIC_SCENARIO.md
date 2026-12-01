@@ -41,3 +41,10 @@ Continue from the first post-MBR volume-initialization path in `0/ESXMMC.asm` an
 Added a narrowly scoped diagnostic trace for CPU reads of the FAT32 BPB field area in the sector-128 buffer (`#2D0B–#2D59`). The trace is armed only after CMD17 for LBA 128 and emits `[DIVMMC] BPB-FIELD-READ` records with buffer address, BPB offset, physical SRAM page, byte value, bank, and PC. It is capped at 96 records per sector-128 read. This is instrumentation, not a behavioral fix; no SD protocol, card selection, ROM, or disk-image behavior was changed.
 
 **Next run:** rebuild the emulator, boot with the same ESXDOS 0.8.9 ROM and unchanged image, then upload the new console log. The BPB trace will show which BPB offsets the ROM actually reads and their values. Do not treat this commit as a confirmed fix or claim a successful build/run until verified.
+
+
+## Checkpoint — BPB trace compile/logging correction
+
+**Commit:** `962cecf2c2ecdc63470b70c7dfa46efc6de55456` (`divmmc.cpp`).
+
+Review of the newly uploaded run found no `BPB-FIELD-READ` records. Source inspection then found that the prior instrumentation referenced `divmmc_bpb_trace_active` and `divmmc_bpb_trace_reads` without declaring them, so that source revision could not compile as written. The trace variables are now declared in the file-local state, and the BPB log format string now uses a real newline escape rather than a literal backslash-n. This is a diagnostic instrumentation correction, not a functional SD/FAT fix. Rebuild from this commit before the next run; no successful build or runtime result is claimed.
