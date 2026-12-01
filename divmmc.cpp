@@ -100,6 +100,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static unsigned char spi_from_sd_byte = 0xFF;
     static unsigned char spi_to_cpu_byte = 0xFF;
     static unsigned char spi_tstate = 0;
+    enum DivmmcSpiState { SPI_IDLE, SPI_SAMPLE, SPI_TRANSMIT };
+    static DivmmcSpiState spi_state = SPI_IDLE;
 
 
     // Reset one physical SD card before the active-card alias macros are
@@ -560,6 +562,7 @@ void divmmc_reset()
     active_card = 0;
     spi_to_sd_byte = spi_from_sd_byte = spi_to_cpu_byte = 0xFF;
     spi_tstate = 0;
+    spi_state = SPI_IDLE;
     printf("[DIVMMC] RESET model=%d enabled=%d EPROM=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
         (int)conf.mem_model, enabled ? 1 : 0, eprom_enabled ? 1 : 0,
         rom_path, rom_loaded ? 1 : 0,
@@ -1052,9 +1055,18 @@ static unsigned char divmmc_sd_read_byte(unsigned pc)
 // TRANSMIT T-states; the shifters move on odd TState values only.
 static void divmmc_spi_request(bool write, unsigned char data, unsigned pc)
 {
-    // SAMPLE: WR captures D; RD leaves the MOSI shift register untouched.
-    if (write)
-        spi_to_sd_byte = data;
+    // IDLE detects the active I/O request on a falling Z80 clock edge.
+    if (spi_state == SPI_IDLE)
+        spi_state = SPI_SAMPLE;
+
+    // SAMPLE is the next falling edge. WR captures D; RD leaves the
+    // MOSI shifter unchanged, exactly as in the VHDL process.
+    if (spi_state == SPI_SAMPLE)
+    {
+        if (write)
+            spi_to_sd_byte = data;
+        spi_state = SPI_TRANSMIT;
+    }
 
     // MISO is sampled MSB first. The card's response for this transfer is
     // fixed before MOSI has completed, so a command cannot answer itself.
@@ -1087,6 +1099,7 @@ static void divmmc_spi_request(bool write, unsigned char data, unsigned pc)
     // the completed MOSI byte to the SD protocol engine.
     spi_to_cpu_byte = spi_from_sd_byte;
     divmmc_sd_write_byte(mosi_byte, pc);
+    spi_state = SPI_IDLE;
 }
 
 void divmmc_sd_write(unsigned char value, unsigned pc)
