@@ -111,6 +111,7 @@ namespace
     static bool card_selected = false;
     static bool cs0_selected = false;
     static bool cs1_selected = false;
+    static bool invalid_cs_selected = false;
 
     // MicroDRV 3256/divmmc.vhd SPI shifter state.
     static unsigned char spi_to_sd_byte = 0xFF;
@@ -673,6 +674,7 @@ void divmmc_reset()
     card_selected = false;
     cs0_selected = false;
     cs1_selected = false;
+    invalid_cs_selected = false;
     active_card = 0;
 }
 
@@ -1073,59 +1075,38 @@ bool divmmc_take_history_dump_request()
 
 void divmmc_sd_select(unsigned char value, unsigned pc)
 {
-    // E7 changes the physical CS pins at the end of its I/O cycle. Let any
-    // in-flight SPI transfer consume the preceding T-states with old CS.
+    // E7 changes the physical CS pins at the end of its I/O cycle.
     divmmc_spi_advance_to((unsigned long long)comp.t_states + cpu.t);
 
-    // MicroDRV E7 has two independent active-low chip selects on D0 and D1.
-    const bool selected0 = (value & 0x01) == 0;
-    const bool selected1 = (value & 0x02) == 0;
-    const bool any_selected = selected0 || selected1;
-    const unsigned new_active_card = selected0 ? 0U : 1U;
-    const bool selection_changed =
-        (selected0 != cs0_selected) || (selected1 != cs1_selected);
+    const unsigned selection = value & 0x03;
+    const bool selected0 = selection == 0x02;
+    const bool selected1 = selection == 0x01;
+    const bool valid_selection = selected0 || selected1;
 
-    if (!selection_changed)
-        return;
+    // ZEsarUX mmc_cs() treats 00 (both asserted) and 11 (both released)
+    // as invalid. Neither card may consume commands in either state.
+    // It also resets the selected card's command/response transaction on
+    // EVERY valid E7 write, not only when the CS value changes.
+    invalid_cs_selected = !valid_selection;
+    card_selected = valid_selection;
+    cs0_selected = (value & 0x01) == 0;
+    cs1_selected = (value & 0x02) == 0;
 
-    if (card_selected && !any_selected)
+    if (valid_selection)
     {
-        printf("[DIVMMC] SD DESELECT CS%u value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u reads=%u empty_reads=%u prefix=%02X,%02X,%02X,%02X,%02X,%02X,%02X,%02X tail=%02X,%02X,%02X,%02X multi_read=%d multi_sector=%lu write=%d\n",
-            active_card, value, pc & 0xFFFF, last_sd_io_pc & 0xFFFF,
-            response_first_read_pc & 0xFFFF, response_last_read_pc & 0xFFFF,
-            command_size, response_pos, response_size,
-            response_size >= response_pos ? response_size - response_pos : 0,
-            response_read_count, response_empty_read_count,
-            response_prefix[0], response_prefix[1], response_prefix[2], response_prefix[3],
-            response_prefix[4], response_prefix[5], response_prefix[6], response_prefix[7],
-            response_tail[0], response_tail[1], response_tail[2], response_tail[3],
-            multi_read_active ? 1 : 0, multi_read_sector,
-            receiving_write_data ? 1 : 0);
+        active_card = selected0 ? 0U : 1U;
+        reset_sd_transaction_state(sd_cards[active_card], pc);
     }
 
-    // If both CS lines are asserted, both physical cards would drive MISO.
-    // Prefer CS0 deterministically and make the electrical conflict explicit.
-    if (selected0 && selected1)
-        printf("[DIVMMC] SD CS-CONTENTION value=%02X PC=%04X; CS0 selected for deterministic emulation\n",
-            value, pc & 0xFFFF);
-
-    active_card = new_active_card;
-    card_selected = any_selected;
-    cs0_selected = selected0;
-    cs1_selected = selected1;
-    printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
-        value, pc & 0xFFFF, selected0 ? 1 : 0, selected1 ? 1 : 0,
-        active_card, card_image ? 1 : 0, card_sectors);
-
-    // Match ZEsarUX mmc_cs(): abort any in-flight SPI transaction on
-    // card selection while preserving the mounted image and card power state.
-    if (card_selected)
-        reset_sd_transaction_state(sd_cards[active_card], pc);
+    printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d VALID=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
+        value, pc & 0xFFFF, cs0_selected ? 1 : 0, cs1_selected ? 1 : 0,
+        valid_selection ? 1 : 0, active_card,
+        card_image ? 1 : 0, card_sectors);
 }
 
 static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
 {
-    if (!enabled || !card_selected)
+    if (!enabled || !card_selected || invalid_cs_selected)
         return;
 
     last_sd_io_pc = pc;
@@ -1208,7 +1189,11 @@ static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
 
 static unsigned char divmmc_sd_read_byte(unsigned pc)
 {
-    if (!enabled || !card_selected)
+    if (!enabled)
+        return 0xFF;
+    if (invalid_cs_selected)
+        return 0x00;
+    if (!card_selected)
         return 0xFF;
     last_sd_io_pc = pc;
     if (response_pos == 0 && response_size) response_first_read_pc = pc;
@@ -1282,7 +1267,7 @@ static void divmmc_spi_clock_edge(bool io_active, bool io_write,
             if (old_tstate & 1)
             {
                 // VHDL shifts on old TState=1,3,...,13 only.
-                const unsigned char miso_bit = card_selected
+                const unsigned char miso_bit = (card_selected || invalid_cs_selected)
                     ? (unsigned char)((spi_miso_shift >> 7) & 1) : 1;
                 spi_from_sd_byte = (unsigned char)((spi_from_sd_byte << 1) |
                     miso_bit);
@@ -1300,7 +1285,7 @@ static void divmmc_spi_clock_edge(bool io_active, bool io_write,
         {
             // TState=15 is deliberately not another shifter step in the
             // VHDL. It supplies the eighth MISO bit directly to toCPUByte.
-            const unsigned char miso_bit = card_selected
+            const unsigned char miso_bit = (card_selected || invalid_cs_selected)
                 ? (unsigned char)((spi_miso_shift >> 7) & 1) : 1;
             spi_to_cpu_byte = (unsigned char)((spi_from_sd_byte << 1) | miso_bit);
 
