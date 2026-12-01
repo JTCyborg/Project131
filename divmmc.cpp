@@ -447,12 +447,31 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         value = rom[address];
         // Count hot-path reads; summarize at automap exit/reset.
         ++rom_read_count;
+        static unsigned divmmc_trap_read_samples = 0;
+        if (address >= 0x1FF8 && address <= 0x1FFF &&
+            divmmc_trap_read_samples < 96)
+        {
+            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=ROM CONMEM=%d MAPRAM=%d AUTOMAP=%d BANK=%u PC=%04X\\n",
+                address & 0xFFFF, value, conmem ? 1 : 0, mapram ? 1 : 0,
+                automapped ? 1 : 0, (unsigned)bank, cpu.pc & 0xFFFF);
+            ++divmmc_trap_read_samples;
+        }
     }
     else
     {
         const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
+        static unsigned divmmc_trap_read_samples = 0;
+        if (address >= 0x3D00 && address <= 0x3DFF &&
+            divmmc_trap_read_samples < 96)
+        {
+            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=SRAM PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\\n",
+                address & 0xFFFF, value, page, offset, (unsigned)bank,
+                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
+                cpu.pc & 0xFFFF);
+            ++divmmc_trap_read_samples;
+        }
         if (divmmc_mbr_post_inir_trace &&
             ((address >= 0x3FBE && address <= 0x3FCD) ||
              address == 0x3FFE || address == 0x3FFF) &&
@@ -491,6 +510,17 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     }
 
     ram[page][offset] = value;
+
+    static unsigned divmmc_trap_write_samples = 0;
+    if (address >= 0x3D00 && address <= 0x3DFF &&
+        divmmc_trap_write_samples < 96)
+    {
+        printf("[DIVMMC] TRAP-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\\n",
+            address & 0xFFFF, value, page, offset, (unsigned)bank,
+            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
+            cpu.pc & 0xFFFF);
+        ++divmmc_trap_write_samples;
+    }
 
     // SRAM writes remain functional; only per-byte logging is suppressed.
     ++sram_write_count;
