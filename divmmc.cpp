@@ -21,12 +21,12 @@ namespace
     static bool conmem = false;
     static bool mapram = false;
     static bool automapped = false;
-    // Sizif-512 RTL keeps the address class of the previous M1 cycle.
-    // It gates the ROM hooks and the 3Dxx TR-DOS hook.
+    // Direct software equivalent of Sizif-512 divmmc.sv:
+    // rom_m1_access0 is sampled during M1; rom_m1_access is updated
+    // in the following non-M1 phase (divmmc_m1_post_fetch).
     static bool rom_m1_access = false;
+    static bool rom_m1_access0 = false;
     static bool map_after_fetch = false;
-    // Preserve TR-DOS operand reads after the 3Dxx trigger instruction.
-    static bool map_3dxx_on_next_m1 = false;
     static bool unmap_after_fetch = false;
     static unsigned map_trigger_address = 0;
     static unsigned unmap_trigger_address = 0;
@@ -412,6 +412,7 @@ void divmmc_reset()
     mapram = false;
     automapped = false;
     rom_m1_access = false;
+    rom_m1_access0 = false;
     map_after_fetch = false;
     unmap_after_fetch = false;
     map_trigger_address = unmap_trigger_address = 0;
@@ -711,28 +712,12 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
-    // The trigger instruction and its operand bytes must finish against
-    // the motherboard TR-DOS ROM. Activate DivMMC before the next M1 fetch.
-    if (map_3dxx_on_next_m1)
-    {
-        automapped = true;
-        map_3dxx_on_next_m1 = false;
-        if (automap_transition_log_count < 256)
-        {
-            printf("[DIVMMC] AUTOMAP-SET NEXT-M1 TRIGGER=%04X PC=%04X\n",
-                map_trigger_address & 0xFFFF, address);
-            ++automap_transition_log_count;
-        }
-    }
-
-    // Equivalent to Sizif-512 divmmc.sv:
-    // basic48_paged is the 7FFD.4 ROM select in this machine model.
-    // rom_m1_access describes the preceding M1 fetch in 0000-3FFF.
+    // Port of the Sizif-512 RTL M1 hook decoder.
+    // The hardware samples rom_m1_access from the PREVIOUS M1 cycle.
     const bool basic48_paged = (comp.p7FFD & 0x10) != 0;
     const bool rom_hook_allowed = basic48_paged || !rom_m1_access;
 
-    // Exit vectors are decoded before the entry hooks in the CPLD.
-    // automap_next is applied when M1 goes inactive, i.e. post-fetch here.
+    // RTL priority: exit vectors are decoded before all entry hooks.
     if (automapped && address >= 0x1FF8 && address <= 0x1FFF)
     {
         unmap_after_fetch = true;
@@ -740,8 +725,8 @@ void divmmc_m1_pre_fetch(unsigned address)
     }
     else if (!automapped)
     {
-        // Reset/RST0 is unconditional. The other ROM hooks are suppressed
-        // when the preceding M1 was already inside the lower 16 KiB ROM.
+        // Sizif-512: 0000 and 0066 are unconditional;
+        // the other ROM hooks use (basic48_paged || !rom_m1_access).
         const bool unconditional_hook = address == 0x0000 || address == 0x0066;
         const bool conditional_rom_hook =
             address == 0x0008 || address == 0x0038 ||
@@ -753,31 +738,53 @@ void divmmc_m1_pre_fetch(unsigned address)
             map_after_fetch = true;
             map_trigger_address = address;
         }
-        // The 3Dxx M1 cycle is the motherboard TR-DOS activation cycle.
-        // Let that cycle read the newly selected motherboard TR-DOS ROM;
-        // expose DivMMC SRAM only after its opcode byte has been fetched.
-        // This is the software-emulator equivalent of the CPLD's M1/MREQ
-        // edge timing: the overlay state changes during the fetch cycle,
-        // but must not replace the data already being returned by that cycle.
         else if (address >= 0x3D00 && address <= 0x3DFF &&
                  rom_hook_allowed)
         {
-            map_3dxx_on_next_m1 = true;
+            // RTL sets automap immediately on the 3Dxx M1 cycle
+            // (and automap_next=1). In this instruction-level emulator,
+            // post_fetch is the equivalent edge: the trigger opcode has
+            // already been read from the motherboard ROM, and the overlay
+            // becomes visible for the following bus cycle.
+            map_after_fetch = true;
             map_trigger_address = address;
-            if (automap_transition_log_count < 256)
-            {
-                printf("[DIVMMC] AUTOMAP-ARMED 3DXX TRIGGER=%04X PC=%04X TIMING=AFTER-TRDOS-INSTRUCTION BASIC48=%d PREV_ROM_M1=%d\n",
-                    address, cpu.pc & 0xFFFF, basic48_paged ? 1 : 0,
-                    rom_m1_access ? 1 : 0);
-                ++automap_transition_log_count;
-            }
         }
     }
 
-    // RTL samples this address during M1, then transfers it to
-    // rom_m1_access during the following non-M1 phase. Updating here, after
-    // all trigger decisions, gives the next M1 cycle the same old/new state.
-    rom_m1_access = address < 0x4000;
+    // RTL's rom_m1_access0 <= (bus.a[15:14] == 0) is sampled
+    // during M1. Do not update rom_m1_access until the non-M1 phase.
+    rom_m1_access0 = address < 0x4000;
+}
+
+void divmmc_m1_post_fetch()
+{
+    if (map_after_fetch)
+    {
+        automapped = true;
+        if (automap_transition_log_count < 256)
+        {
+            printf("[DIVMMC] AUTOMAP-SET POST-FETCH TRIGGER=%04X PC=%04X\\n",
+                map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
+            ++automap_transition_log_count;
+        }
+    }
+    if (unmap_after_fetch)
+    {
+        automapped = false;
+        if (automap_transition_log_count < 256)
+        {
+            printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH TRIGGER=%04X PC=%04X\\n",
+                unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
+            ++automap_transition_log_count;
+        }
+        report_bus_trace("AUTOMAP-EXIT");
+        history_dump_requested = true;
+    }
+
+    // RTL transfers rom_m1_access0 to rom_m1_access only when M1 goes low.
+    rom_m1_access = rom_m1_access0;
+    map_after_fetch = false;
+    unmap_after_fetch = false;
 }
 
 void divmmc_debug_trace_state(unsigned address)
