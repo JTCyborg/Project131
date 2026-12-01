@@ -143,11 +143,21 @@ static bool divmmc_mbr_field_trace_trigger = false;
     #define multi_write_active (sd_cards[active_card].multi_write_active)
     #define multi_read_sector (sd_cards[active_card].multi_read_sector)
 
+    // During an M1 memory cycle the CPLD updates automap on the
+    // falling edge of /MREQ. The new state therefore controls the byte
+    // returned by that very fetch, not the following fetch. m1_pre_fetch()
+    // stages the VHDL next-state equations before xm(); m1_post_fetch()
+    // commits them after the byte has been sampled.
+    static bool automap_active()
+    {
+        return m1_state_pending ? next_automapped : automapped;
+    }
+
     static bool mapped()
     {
         // MicroDRV ROMCS: CONMEM OR (automap AND (not EPROM OR MAPRAM)).
         return enabled && (conmem ||
-            (automapped && (!eprom_enabled || mapram)));
+            (automap_active() && (!eprom_enabled || mapram)));
     }
 
     // DivMMC maps the 16 KiB ROMCS window as two 8 KiB halves:
@@ -599,7 +609,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     // 8 KiB remains the DivMMC ROM. MAPRAM substitutes RAM page 3 only
     // while automatic paging is active and CONMEM is clear.
     const bool mapram_window =
-        address < DIVMMC_ROM_SIZE && !conmem && automapped && mapram;
+        address < DIVMMC_ROM_SIZE && !conmem && automap_active() && mapram;
     const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram_window;
     if (rom_read) {
         value = rom[address];
@@ -707,7 +717,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     // Match ramwr gating: EPROM without MAPRAM suppresses SRAM writes;
     // MAPRAM protects physical bank 3 while CONMEM is clear.
     if ((!conmem && eprom_enabled && !mapram) ||
-        (!conmem && automapped && mapram && page == 3))
+        (!conmem && automap_active() && mapram && page == 3))
     {
         ++sram_write_blocked_count;
         return true;
