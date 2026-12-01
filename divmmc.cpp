@@ -1036,7 +1036,7 @@ void divmmc_m1_post_fetch()
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-SET ZESARUX M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
+            printf("[DIVMMC] AUTOMAP-SET MICRODRV M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
                 map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
                 mapram ? 1 : 0, eprom_enabled ? 1 : 0);
             ++automap_transition_log_count;
