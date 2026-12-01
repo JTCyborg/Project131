@@ -79,6 +79,15 @@ void __fastcall DbgWm(u32 addr, u8 val)
     z80dbg::wm(addr, val);
 }
 
+// Route every Z80 M1 fetch, including prefix-opcode fetches issued by
+// cpu->m1_cycle() in op_CB/op_ED/op_DD/op_FD, through the same bus path
+// used by the main instruction loop. This keeps DivMMC automap synchronized
+// with every actual M1 cycle instead of only the first opcode byte.
+unsigned char TMainZ80::m1_cycle()
+{
+    return z80fast::m1_cycle(this);
+}
+
 void reset(ROM_MODE mode)
 {
    divmmc_reset();
