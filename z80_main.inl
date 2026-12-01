@@ -88,6 +88,18 @@ unsigned char rm(unsigned addr)
             cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
             (void*)bankr[slot], (void*)mapped);
       }
+      // Start tracing on the first real MBR signature/partition-entry read.
+      // This avoids relying on a guessed ESXDOS ROM address or RAM write.
+      if (!divmmc_post_partition_trace_started &&
+          (addr == 0x3FFE || addr == 0x3FFF ||
+           (addr >= 0x3FBE && addr <= 0x3FCF))) {
+         divmmc_post_partition_trace_started = true;
+         divmmc_post_partition_trace = true;
+         divmmc_post_partition_trace_count = 0;
+         printf("[DIVMMC] POST-PARTITION-TRACE-BEGIN TRIGGER=MBR-READ PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+            pc, addr, value, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+            cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+      }
    }
    return value;
 }
@@ -310,12 +322,12 @@ void Z80FAST step()
 
    }
 
-   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 16384) {
+   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 2048) {
        printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
            divmmc_post_partition_trace_count++, instruction_pc, opcode, cpu.pc & 0xFFFF,
            trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
            cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
-       if (divmmc_post_partition_trace_count == 16384) {
+       if (divmmc_post_partition_trace_count == 2048) {
            divmmc_post_partition_trace = false;
            printf("[DIVMMC] POST-PARTITION-TRACE-END\n");
        }
