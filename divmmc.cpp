@@ -25,6 +25,8 @@ namespace
     // It gates the ROM hooks and the 3Dxx TR-DOS hook.
     static bool rom_m1_access = false;
     static bool map_after_fetch = false;
+    // Preserve TR-DOS operand reads after the 3Dxx trigger instruction.
+    static bool map_3dxx_on_next_m1 = false;
     static bool unmap_after_fetch = false;
     static unsigned map_trigger_address = 0;
     static unsigned unmap_trigger_address = 0;
@@ -709,6 +711,20 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
+    // The trigger instruction and its operand bytes must finish against
+    // the motherboard TR-DOS ROM. Activate DivMMC before the next M1 fetch.
+    if (map_3dxx_on_next_m1)
+    {
+        automapped = true;
+        map_3dxx_on_next_m1 = false;
+        if (automap_transition_log_count < 256)
+        {
+            printf("[DIVMMC] AUTOMAP-SET NEXT-M1 TRIGGER=%04X PC=%04X\\n",
+                map_trigger_address & 0xFFFF, address);
+            ++automap_transition_log_count;
+        }
+    }
+
     // Equivalent to Sizif-512 divmmc.sv:
     // basic48_paged is the 7FFD.4 ROM select in this machine model.
     // rom_m1_access describes the preceding M1 fetch in 0000-3FFF.
@@ -746,11 +762,11 @@ void divmmc_m1_pre_fetch(unsigned address)
         else if (address >= 0x3D00 && address <= 0x3DFF &&
                  rom_hook_allowed)
         {
-            map_after_fetch = true;
+            map_3dxx_on_next_m1 = true;
             map_trigger_address = address;
             if (automap_transition_log_count < 256)
             {
-                printf("[DIVMMC] AUTOMAP-ARMED 3DXX TRIGGER=%04X PC=%04X TIMING=AFTER-TRDOS-FETCH BASIC48=%d PREV_ROM_M1=%d\n",
+                printf("[DIVMMC] AUTOMAP-ARMED 3DXX TRIGGER=%04X PC=%04X TIMING=AFTER-TRDOS-INSTRUCTION BASIC48=%d PREV_ROM_M1=%d\n",
                     address, cpu.pc & 0xFFFF, basic48_paged ? 1 : 0,
                     rom_m1_access ? 1 : 0);
                 ++automap_transition_log_count;
