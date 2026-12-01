@@ -976,43 +976,53 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
-    // Direct model of MicroDRV's process(mreq):
-    // on falling_edge(MREQ), if M1=0, both CPLD flip-flops sample the
-    // current address and OLD mapcond simultaneously.
-    const bool mapterm =
+    // Port of ZEsarUX diviface_pre_opcode_fetch()/post_opcode_fetch():
+    // 3D00-3DFF maps before the opcode fetch; the normal entry points map
+    // after their opcode fetch; 1FF8-1FFF unmaps after their opcode fetch.
+    // Automatic paging is permitted only with an EPROM/EEPROM fitted or
+    // MAPRAM latched, matching the reference implementation.
+    const bool automatic_paging_available = eprom_enabled || mapram;
+    const bool map_entry =
         address == 0x0000 || address == 0x0008 ||
         address == 0x0038 || address == 0x0066 ||
         address == 0x04C6 || address == 0x0562;
-    const bool map3dxx = (address & 0xFF00) == 0x3D00;
-    const bool map1f00 = !(address >= 0x1FF8 && address <= 0x1FFF);
-    const bool old_mapcond = mapcond;
-    const bool old_automapped = automapped;
+    const bool map_3dxx = address >= 0x3D00 && address <= 0x3DFF;
+    const bool unmap_exit = address >= 0x1FF8 && address <= 0x1FFF;
 
-    // VHDL signal assignments use the pre-edge mapcond for automap.
-    mapcond = mapterm || map3dxx || (old_mapcond && map1f00);
-    automapped = old_mapcond || map3dxx;
+    const bool old_automapped = automapped;
+    bool next_automapped = old_automapped;
+
+    if (automatic_paging_available && !old_automapped) {
+        if (map_3dxx)
+            next_automapped = true;       // immediate, before this M1 read
+        else if (map_entry)
+            next_automapped = true;       // delayed until after this M1 read
+    } else if (old_automapped && unmap_exit) {
+        next_automapped = false;          // delayed until after this M1 read
+    }
 
     m1_was_automapped = old_automapped;
-    m1_is_automapped = automapped;
+    m1_is_automapped = next_automapped;
     m1_state_pending = true;
 
-    // Unlike the ROM-fetch trace, this observes every opcode boundary,
-    // including execution from DivMMC SRAM and the host ROM after unmapping.
+    // Keep MAPCOND as the retained automap request state for diagnostics.
+    mapcond = next_automapped;
+
     if (divmmc_post_esx_m1_trace_active &&
         divmmc_post_esx_m1_trace_count < 4096)
     {
-        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\n",
+        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\\n",
             ++divmmc_post_esx_m1_trace_count, address & 0xFFFF,
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
             cpu.iy & 0xFFFF, cpu.sp & 0xFFFF, (unsigned)bank,
-            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
+            conmem ? 1 : 0, mapram ? 1 : 0, next_automapped ? 1 : 0,
             mapcond ? 1 : 0, divmmc_post_esx_saw_automap_exit ? 1 : 0);
     }
 
-    if (map3dxx || mapterm)
+    if (map_3dxx || map_entry)
         map_trigger_address = address;
-    if (!map1f00)
+    if (unmap_exit)
         unmap_trigger_address = address;
 }
 
@@ -1021,16 +1031,18 @@ void divmmc_m1_post_fetch()
     if (!enabled || !m1_state_pending)
         return;
 
-    // The CPLD state was already changed at the emulated /MREQ falling
-    // edge, before the opcode byte was read. This function only emits the
-    // optional transition trace; it must not alter hardware state.
+    // Apply the delayed transitions after the M1 opcode byte has been read.
+    // The 3Dxx transition is already active for its own fetch.
+    if (automapped != m1_is_automapped)
+        automapped = m1_is_automapped;
+
     if (!m1_was_automapped && m1_is_automapped)
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-SET MICRODRV M1 TRIGGER=%04X PC=%04X MAPCOND=%d\n",
+            printf("[DIVMMC] AUTOMAP-SET ZESARUX M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\\n",
                 map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
-                mapcond ? 1 : 0);
+                mapram ? 1 : 0, eprom_enabled ? 1 : 0);
             ++automap_transition_log_count;
         }
     }
@@ -1038,9 +1050,8 @@ void divmmc_m1_post_fetch()
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-CLEAR MICRODRV M1 EXIT=%04X PC=%04X MAPCOND=%d\n",
-                unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
-                mapcond ? 1 : 0);
+            printf("[DIVMMC] AUTOMAP-CLEAR ZESARUX M1 EXIT=%04X PC=%04X\\n",
+                unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
             ++automap_transition_log_count;
         }
         report_bus_trace("AUTOMAP-EXIT");
