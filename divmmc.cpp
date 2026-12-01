@@ -27,6 +27,7 @@ namespace
     static unsigned map_trigger_address = 0;
     static unsigned unmap_trigger_address = 0;
     static unsigned automap_transition_log_count = 0;
+    static bool history_dump_requested = false;
     static unsigned char bank = 0;
     static bool divmmc_mbr_post_inir_trace = false;
     static unsigned divmmc_mbr_post_inir_reads = 0;
@@ -554,10 +555,17 @@ void divmmc_m1_post_fetch()
         report_bus_trace("AUTOMAP-EXIT");
         // Dump the bounded CPU history after the instruction at the
         // off-area address has completed in step().
-        divmmc_history_dump_pending = true;
+        history_dump_requested = true;
     }
     map_after_fetch = false;
     unmap_after_fetch = false;
+}
+
+bool divmmc_take_history_dump_request()
+{
+    const bool requested = history_dump_requested;
+    history_dump_requested = false;
+    return requested;
 }
 
 void divmmc_sd_select(unsigned char value, unsigned pc)
