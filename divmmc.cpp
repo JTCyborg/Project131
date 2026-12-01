@@ -653,10 +653,11 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     if (!enabled || address >= 0x4000)
         return false;
 
-    // ROMCS only controls the lower 8 KiB ROM window. The VHDL ramoe
-    // equation independently enables the selected SRAM bank for reads
-    // throughout 2000-3FFF, even while ROMCS/automap is inactive.
-    if (address < DIVMMC_ROM_SIZE && !mapped())
+    // Match the MicroDRV CPLD read enables: ROMCS gates the lower
+    // 8 KiB ROM/MAPRAM window, while RAMOE gates the upper 8 KiB SRAM.
+    // Both windows are readable only when CONMEM or the applicable
+    // automap state is active.
+    if (!mapped())
         return false;
 
     // CONMEM has priority over MAPRAM: with CONMEM set the lower
