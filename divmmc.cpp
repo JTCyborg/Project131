@@ -462,6 +462,20 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = ram[page][offset];
+
+        // Separate M1/opcode-fetch trace for the automap entry area.
+        // cpu.pc equals address during xm(cpu.pc++) opcode fetch, but not
+        // during ordinary data reads performed by the instruction.
+        static unsigned divmmc_entry_fetch_samples = 0;
+        if (address >= 0x3D80 && address <= 0x3D90 &&
+            cpu.pc == address && divmmc_entry_fetch_samples < 256)
+        {
+            printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\\n",
+                address & 0xFFFF, value, page, offset, (unsigned)bank,
+                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
+            ++divmmc_entry_fetch_samples;
+        }
+
         static unsigned divmmc_trap_read_samples = 0;
         if (address >= 0x3D00 && address <= 0x3DFF &&
             divmmc_trap_read_samples < 96)
