@@ -91,7 +91,7 @@ void out(unsigned port, unsigned char val)
    if (isa_vga_adapter_port_write(port, val)) return;
    if ((port & 0xFF) == 0xE3 && divmmc_enabled()) {
        static unsigned divmmc_e3_log_count = 0;
-       if (divmmc_e3_log_count < 64) {
+       if (divmmc_e3_log_count < 512) {
            printf("[DIVMMC] OUT E3 port=%04X value=%02X PC=%04X\n",
                port, val, cpu.pc & 0xFFFF);
            ++divmmc_e3_log_count;
