@@ -258,12 +258,17 @@ void Z80FAST step()
    static unsigned divmmc_rom_pc_trace_remaining = 0;
    if (conf.mem_model == MM_PENTAGON && divmmc_enabled() &&
        instruction_pc == 0x60FE && divmmc_rom_pc_trace_remaining == 0)
-       divmmc_rom_pc_trace_remaining = 12;
+       divmmc_rom_pc_trace_remaining = 64;
    const bool trace_rom_pc = divmmc_rom_pc_trace_remaining != 0;
    unsigned char* const trace_bank0_before = trace_rom_pc ? bankr[0] : 0;
-   if (trace_rom_pc)
+   if (trace_rom_pc) {
        printf("[DIVMMC] ROM-PC-TRACE STEP-BEGIN PC=%04X BANK0=%p AUTOMAP=%d\n",
            instruction_pc, (void*)trace_bank0_before, divmmc_enabled() ? 1 : 0);
+       if (instruction_pc == 0x0000)
+           printf("[DIVMMC] ROM-PC-TRACE PC-RESET-OBSERVED A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANK0=%p\n",
+               cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+               cpu.hl & 0xFFFF, cpu.sp & 0xFFFF, (void*)bankr[0]);
+   }
    unsigned char opcode = m1_cycle(&cpu);
    const unsigned char instruction_source = (unsigned char)divmmc_last_fetch_source;
    if (trace_rom_pc)
