@@ -747,7 +747,7 @@ void divmmc_m1_pre_fetch(unsigned address)
             map_trigger_address = address;
             if (automap_transition_log_count < 256)
             {
-                printf("[DIVMMC] AUTOMAP-SET IMMEDIATE-3DXX TRIGGER=%04X PC=%04X BASIC48=%d PREV_ROM_M1=%d\\n",
+                printf("[DIVMMC] AUTOMAP-SET IMMEDIATE-3DXX TRIGGER=%04X PC=%04X BASIC48=%d PREV_ROM_M1=%d\n",
                     address, cpu.pc & 0xFFFF, basic48_paged ? 1 : 0,
                     rom_m1_access ? 1 : 0);
                 ++automap_transition_log_count;
