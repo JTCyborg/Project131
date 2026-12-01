@@ -354,14 +354,30 @@ void Z80FAST step()
            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
            cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
    }
-   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 2048) {
-       printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-           divmmc_post_partition_trace_count++, instruction_pc, opcode, cpu.pc & 0xFFFF,
-           trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
-           cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
-       if (divmmc_post_partition_trace_count == 2048) {
+   if (divmmc_post_partition_trace) {
+       const unsigned next_pc = cpu.pc & 0xFFFF;
+       const bool entered_high_ram =
+           (next_pc >= 0xC000 && next_pc <= 0xDFFF) &&
+           !(instruction_pc >= 0xC000 && instruction_pc <= 0xDFFF);
+       if (entered_high_ram) {
+           const unsigned op1 = rm((instruction_pc + 1) & 0xFFFF);
+           const unsigned op2 = rm((instruction_pc + 2) & 0xFFFF);
+           printf("[DIVMMC] FIRST-HIGH-RAM-ENTRY FROM=%04X OP=%02X OPERANDS=%02X,%02X SRC=%s TO=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X STACK=%02X%02X\n",
+               instruction_pc, opcode, op1, op2,
+               instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "BASE"),
+               next_pc, trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
+               cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
+               rm((cpu.sp + 1) & 0xFFFF), rm(cpu.sp & 0xFFFF));
            divmmc_post_partition_trace = false;
-           printf("[DIVMMC] POST-PARTITION-TRACE-END\n");
+       } else if (divmmc_post_partition_trace_count < 4096) {
+           printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+               divmmc_post_partition_trace_count++, instruction_pc, opcode,
+               instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "BASE"),
+               next_pc, trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
+               cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+       } else {
+           divmmc_post_partition_trace = false;
+           printf("[DIVMMC] POST-PARTITION-TRACE-LIMIT\n");
        }
    }
    if (conf.mem_model == MM_ATM710 && instruction_pc == 0x0110 && opcode == 0xCD) {
