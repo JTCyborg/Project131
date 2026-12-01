@@ -272,6 +272,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
                             }
                         }
                     }
+                    if (represented)
+                        --read_bl_len; // the outer for-loop increments once after the match
                     if (!represented)
                     {
                         read_bl_len = 10; c_size_mult = 7;
