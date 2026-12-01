@@ -737,17 +737,20 @@ void divmmc_m1_pre_fetch(unsigned address)
             map_after_fetch = true;
             map_trigger_address = address;
         }
-        // Unlike the vector hooks, the CPLD asserts automap in the same
-        // M1/MREQ cycle for 3Dxx. Therefore DivMMC SRAM must supply the
-        // triggering opcode fetch itself, not the following fetch.
+        // The 3Dxx M1 cycle is the motherboard TR-DOS activation cycle.
+        // Let that cycle read the newly selected motherboard TR-DOS ROM;
+        // expose DivMMC SRAM only after its opcode byte has been fetched.
+        // This is the software-emulator equivalent of the CPLD's M1/MREQ
+        // edge timing: the overlay state changes during the fetch cycle,
+        // but must not replace the data already being returned by that cycle.
         else if (address >= 0x3D00 && address <= 0x3DFF &&
                  rom_hook_allowed)
         {
-            automapped = true;
+            map_after_fetch = true;
             map_trigger_address = address;
             if (automap_transition_log_count < 256)
             {
-                printf("[DIVMMC] AUTOMAP-SET IMMEDIATE-3DXX TRIGGER=%04X PC=%04X BASIC48=%d PREV_ROM_M1=%d\n",
+                printf("[DIVMMC] AUTOMAP-ARMED 3DXX TRIGGER=%04X PC=%04X TIMING=AFTER-TRDOS-FETCH BASIC48=%d PREV_ROM_M1=%d\n",
                     address, cpu.pc & 0xFFFF, basic48_paged ? 1 : 0,
                     rom_m1_access ? 1 : 0);
                 ++automap_transition_log_count;
