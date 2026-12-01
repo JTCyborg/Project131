@@ -57,3 +57,12 @@ Review of the newly uploaded run found no `BPB-FIELD-READ` records. Source inspe
 The log shows no CMD17 requests for the FAT starts (LBA 6292 or 7306); that is not itself an error because the root directory begins in data cluster 2 and its first cluster can be read directly. The log reaches the root-directory sector read but does not yet show which directory entries ESXDOS examines or why subsequent execution returns to the Spectrum ROM. No functional DivMMC defect is established from this run.
 
 **Next diagnostic commit:** `e093232fffe93779494f9dd3d6d0d3d3d7e18f83` adds `[DIVMMC] ROOTDIR-FIELD-READ` for CPU reads in `#2600–#27FF`, armed only for CMD17 LBA 8320 and capped at 256 records. Rebuild and run the same ROM/image; upload the next split log. This is diagnostic instrumentation only, not a functional fix. Build/run success is not claimed.
+
+
+## Checkpoint — root-directory data-read trace refined
+
+**Commit:** `e565b8c938a43ab27eb3f937b71c5f1c33edf43f` (`divmmc.cpp`).
+
+The latest run confirms the first root-directory entry begins with `ESXMMC` and has attribute byte `0x08` (volume-label entry). However, the previous `ROOTDIR-FIELD-READ` trace also captured opcode fetches from code executing in the same address range; those fetches exhausted the 256-record cap before the directory scan could be observed. The trace now excludes opcode fetches when `cpu.pc == address`, records data-read CPU registers, and allows up to 512 samples. This is diagnostic-only; no SD/FAT behavior is changed.
+
+**Next run:** rebuild from `e565b8c938a43ab27eb3f937b71c5f1c33edf43f` and repeat with the same ESXDOS 0.8.9 ROM and unchanged card image. Inspect `ROOTDIR-DATA-READ` records to determine whether the ROM advances beyond the volume-label entry and what it reads from subsequent 32-byte directory entries. No functional fix or successful build/run is claimed.
