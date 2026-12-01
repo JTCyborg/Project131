@@ -692,10 +692,6 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     if (!enabled || address >= 0x4000)
         return false;
 
-    // Match the MicroDRV CPLD read enables: ROMCS gates the lower
-    // 8 KiB ROM/MAPRAM window, while RAMOE gates the upper 8 KiB SRAM.
-    // Both windows are readable only when CONMEM or the applicable
-    // automap state is active.
     // ROMOE and RAMOE are separate active-low outputs in MicroDRV.
     // Do not infer either output from ROMCS: EPROM and MAPRAM affect them
     // differently, especially when a write must fall through to Spectrum RAM.
