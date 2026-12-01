@@ -1013,7 +1013,10 @@ unsigned char divmmc_sd_read(unsigned pc)
     const unsigned char value = response[response_pos++];
     if (response_read_count < sizeof(response_prefix))
         response_prefix[response_read_count] = value;
-    response_tail[response_read_count & 3] = value;
+    response_tail[0] = response_tail[1];
+    response_tail[1] = response_tail[2];
+    response_tail[2] = response_tail[3];
+    response_tail[3] = value;
     ++response_read_count;
     return value;
 }
