@@ -145,6 +145,7 @@ void reset(ROM_MODE mode)
 
 
    cpu.reset();
+   divmmc_spi_reset_clock((unsigned long long)comp.t_states + cpu.t);
    reset_tape();
    ay[0].reset();
    ay[1].reset();
