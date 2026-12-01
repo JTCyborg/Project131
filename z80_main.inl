@@ -21,6 +21,8 @@ static unsigned divmmc_history_pos = 0;
 static unsigned divmmc_history_count = 0;
 
 static unsigned divmmc_history_dump_count = 0;
+static bool divmmc_post_unmap_trace = false;
+static unsigned divmmc_post_unmap_trace_count = 0;
 
 
 // Адрес может превышать 0xFFFF
@@ -243,6 +245,20 @@ void Z80FAST step()
        divmmc_history_pos = (divmmc_history_pos + 1) & 31;
        if (divmmc_history_count < 32) ++divmmc_history_count;
    }
+   // Capture execution immediately AFTER the first automap exit.
+   // The pre-exit ring alone cannot show where the RET at 1FFA goes next.
+   if (divmmc_post_unmap_trace && divmmc_post_unmap_trace_count < 64) {
+       printf("[DIVMMC] POST-UNMAP-INSN n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X STACK=%02X%02X\n",
+           divmmc_post_unmap_trace_count++, instruction_pc, opcode,
+           instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "RAM"),
+           cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+           cpu.hl & 0xFFFF, cpu.sp & 0xFFFF, rm(cpu.sp + 1), rm(cpu.sp));
+       if (divmmc_post_unmap_trace_count == 64) {
+           divmmc_post_unmap_trace = false;
+           printf("[DIVMMC] POST-UNMAP-END\n");
+       }
+   }
+
    if (divmmc_take_history_dump_request() && divmmc_history_dump_count < 16) {
        static const char* source_name[] = { "RAM", "DIVMMC", "VGA" };
        printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-BEGIN dump=%u count=%u\n",
@@ -256,7 +272,12 @@ void Z80FAST step()
                r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
                r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
        }
-       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-END dump=%u\n", divmmc_history_dump_count++);
+       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-END dump=%u\n", divmmc_history_dump_count);
+       if (divmmc_history_dump_count == 0) {
+           divmmc_post_unmap_trace = true;
+           divmmc_post_unmap_trace_count = 0;
+       }
+       ++divmmc_history_dump_count;
 
    }
 
