@@ -762,7 +762,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             fs_init_opcode_fetch)
         {
             printf("[DIVMMC] BOOT_ERR STUB: bypass $026A-$0272; resume at $0215 "
-                   "(A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X)\\n",
+                   "(A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X)\n",
                 cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
                 cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
             divmmc_boot_err_stub_used = true;
