@@ -335,7 +335,7 @@ void set_banks()
                    }
                }
                fclose(before);
-               printf("[DIVMMC] BASIC48-TRANSITION-BEFORE file=divmmc_basic48_transition_before.bin size=%u complete=%d trigger_pc=%04X OLD_BANK0=%p OLD_BANK1=%p OLD_BANK2=%p OLD_BANK3=%p A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+               printf("[DIVMMC] BASIC48-TRANSITION-BEFORE file=divmmc_basic48_transition_before.bin size=%u complete=%d trigger_pc=%04X OLD_BANK0=%p OLD_BANK1=%p OLD_BANK2=%p OLD_BANK3=%p A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
                    4U * PAGE, before_complete ? 1 : 0, cpu.pc & 0xFFFF,
                    (void*)divmmc_old_banks[0], (void*)divmmc_old_banks[1],
                    (void*)divmmc_old_banks[2], (void*)divmmc_old_banks[3],
@@ -344,7 +344,7 @@ void set_banks()
            }
            else
            {
-               printf("[DIVMMC] BASIC48-TRANSITION-BEFORE ERROR: cannot create divmmc_basic48_transition_before.bin\\n");
+               printf("[DIVMMC] BASIC48-TRANSITION-BEFORE ERROR: cannot create divmmc_basic48_transition_before.bin\n");
            }
 
            FILE* snapshot = fopen("divmmc_basic48_transition.bin", "wb");
