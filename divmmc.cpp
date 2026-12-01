@@ -31,6 +31,7 @@ namespace
     static unsigned char bank = 0;
     static bool divmmc_mbr_post_inir_trace = false;
     static unsigned divmmc_mbr_post_inir_reads = 0;
+static bool divmmc_mbr_field_trace_trigger = false;
     // Aggregate hot-path bus traffic instead of printing every byte.
     static unsigned long long rom_read_count = 0;
     static unsigned long long sram_write_count = 0;
@@ -400,6 +401,13 @@ void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
         conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
 }
 
+bool divmmc_take_mbr_field_trace_trigger()
+{
+    const bool triggered = divmmc_mbr_field_trace_trigger;
+    divmmc_mbr_field_trace_trigger = false;
+    return triggered;
+}
+
 bool divmmc_enabled()
 {
     return enabled;
@@ -454,6 +462,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 address & 0xFFFF, page, value, (unsigned)bank,
                 mapram ? 1 : 0, automapped ? 1 : 0);
             ++divmmc_mbr_post_inir_reads;
+            divmmc_mbr_field_trace_trigger = true;
         }
     }
     return true;
