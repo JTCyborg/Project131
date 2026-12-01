@@ -267,9 +267,11 @@ namespace
             return false;
 
         const unsigned page = ram_bank(address);
+        // The selected upper 8 KiB SRAM bank remains writable when the
+        // EPROM jumper is fitted. The jumper controls writes to the lower
+        // ROM window only; MAPRAM protects physical page 3 when CONMEM=0.
         return !(!conmem && mapram && page == 3) &&
-            !(!conmem && !automap_active()) &&
-            !(!conmem && eprom_enabled && !mapram);
+            !(!conmem && !automap_active());
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
