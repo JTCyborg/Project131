@@ -472,6 +472,16 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 cpu.pc & 0xFFFF);
             ++divmmc_trap_read_samples;
         }
+        static unsigned divmmc_trap_target_read_samples = 0;
+        if (address >= 0x3D80 && address <= 0x3D90 &&
+            divmmc_trap_target_read_samples < 128)
+        {
+            printf("[DIVMMC] TRAP-TARGET-READ ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X AF=%04X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+                address & 0xFFFF, value, page, offset, (unsigned)bank,
+                cpu.pc & 0xFFFF, cpu.af.w, cpu.bc.w, cpu.de.w,
+                cpu.hl.w, cpu.ix.w, cpu.iy.w, cpu.sp.w);
+            ++divmmc_trap_target_read_samples;
+        }
         if (divmmc_mbr_post_inir_trace &&
             ((address >= 0x3FBE && address <= 0x3FCD) ||
              address == 0x3FFE || address == 0x3FFF) &&
@@ -520,6 +530,16 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
             conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
             cpu.pc & 0xFFFF);
         ++divmmc_trap_write_samples;
+    }
+    static unsigned divmmc_trap_target_write_samples = 0;
+    if (address >= 0x3D80 && address <= 0x3D90 &&
+        divmmc_trap_target_write_samples < 128)
+    {
+        printf("[DIVMMC] TRAP-TARGET-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X AF=%04X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+            address & 0xFFFF, value, page, offset, (unsigned)bank,
+            cpu.pc & 0xFFFF, cpu.af.w, cpu.bc.w, cpu.de.w,
+            cpu.hl.w, cpu.ix.w, cpu.iy.w, cpu.sp.w);
+        ++divmmc_trap_target_write_samples;
     }
 
     // SRAM writes remain functional; only per-byte logging is suppressed.
