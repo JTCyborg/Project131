@@ -103,3 +103,17 @@ This is diagnostic instrumentation only: it does not alter ROM execution, SD pro
 **Diagnostic code:** commit `8e17d0efbfff9d6a0ddd314444964477101c0b7d` adds `FS-INIT-ROM-READ` records in the ROM-read path for addresses `#0D80–#0F94`, armed by the root-directory LBA-8320 read and capped at 768 records. Each record includes fetched ROM byte, address, PC, registers, selected SRAM bank, CONMEM and automap state. This complements (and does not replace) the existing SRAM data trace. A follow-up commit fixes the log newline escape.
 
 **Next run:** rebuild the emulator from the latest branch commit and repeat with the same ESXDOS 0.8.9 ROM and unchanged image. Send the split console log. Inspect `FS-INIT-ROM-READ` chronologically around `#0F8D–#0F94`, the caller return at `#0E70–#0E73`, and the subsequent ROM/API activity and automap transition. This is diagnostic instrumentation only; no SD/FAT behavior is changed. No successful build/run is claimed.
+
+
+## Checkpoint — FAT32 init returns successfully; trace the caller to automap exit
+
+**Run evidence (2026-12-01, latest split log):**
+
+- The ROM fetches `#0F93=B7` (`OR A`) and `#0F94=C9` (`RET`). The caller then fetches `#0E70=FD`, `#0E71=7E`, `#0E72=01`, `#0E73=C9`, i.e. `LD A,(IY+1)` followed by `RET`.
+- At the `#0E73` fetch, `A=#81` and `F=#44`; Carry is clear. The FAT32 initialization routine therefore returns through its success path, and the caller returns the descriptor status byte `#81`.
+- Execution continues after that return. The log shows subsequent DivMMC ROM code at `#0E31–#0E5C`, calls to the `RST 30h` service, descriptor/SRAM writes, and repeated bank-control writes. The log later records automap exits at `#1FFA` followed by re-entry at `#3D82`; the final exit is followed by Pentagon ROM switches back to the system ROM.
+- Thus the failure is **not** at BPB validation, volume-label lookup, `sub_E87`'s return, or the `#0E70` success-status load. The precise caller/ESXDOS path that eventually reaches the automap exit is not yet isolated. No functional emulator defect is established.
+
+**Diagnostic correction:** the previous `FS-INIT-ROM-READ` trace mixed instruction-stream fetches with indirect ROM data reads and its 768-record cap was consumed before the exit path. Commit `84a32006d4d4391b7c9f91395049cff38b5bce20` changes this to `FS-INIT-ROM-FETCH`: it records only reads where the Z80 PC has advanced to `address+1`, across the DivMMC ROM window, with a 2048-record cap. Commit `cb860efa62a256117cd571e1de07ebf3b007cc38` fixes the trace line-ending escape.
+
+**Next run:** rebuild the emulator from the latest branch commit, repeat with ESXDOS 0.8.9 and the unchanged `ESXMMC.MMC`, then upload the split log. Inspect the final `FS-INIT-ROM-FETCH` records before each `AUTOMAP-CLEAR ... EXIT=1FFA`, together with the preceding `RST 30h` calls, SRAM writes, and bank-control events. This remains diagnostic-only; no SD/FAT behavior was changed, and no build/run success is claimed.
