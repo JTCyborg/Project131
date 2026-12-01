@@ -21,6 +21,7 @@ static unsigned divmmc_history_pos = 0;
 static unsigned divmmc_history_count = 0;
 
 static unsigned divmmc_history_dump_count = 0;
+static bool divmmc_device_error_context_dumped = false;
 static bool divmmc_post_unmap_trace = false;
 static unsigned divmmc_post_unmap_trace_count = 0;
 
@@ -257,6 +258,30 @@ void Z80FAST step()
            divmmc_post_unmap_trace = false;
            printf("[DIVMMC] POST-UNMAP-END\n");
        }
+   }
+
+   // The ROM calls its string-output helper at 0196 for "Device not found".
+   // Dump the immediately preceding instruction history once to identify
+   // the branch that selected this error path.
+   if (!divmmc_device_error_context_dumped &&
+       instruction_pc == 0x0196 && opcode == 0xCD) {
+       divmmc_device_error_context_dumped = true;
+       static const char* source_name[] = { "BASE", "DIVMMC", "VGA" };
+       printf("[DIVMMC] DEVICE-NOT-FOUND-CONTEXT-BEGIN PC=%04X NEXT=%04X SP=%04X\\n",
+           instruction_pc, cpu.pc & 0xFFFF, cpu.sp & 0xFFFF);
+       unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
+       for (unsigned i = 0; i < divmmc_history_count; ++i) {
+           const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
+           const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
+           printf("[DIVMMC] ERRCTX n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+               i, r.pc, r.opcode, src, r.next_pc,
+               r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
+               r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
+       }
+       printf("[DIVMMC] ERROR-STRING");
+       for (unsigned i = 0; i < 20; ++i)
+           printf(" %02X", rm(0x00A1 + i));
+       printf("\\n[DIVMMC] DEVICE-NOT-FOUND-CONTEXT-END\\n");
    }
 
    if (divmmc_take_history_dump_request() && divmmc_history_dump_count < 16) {
