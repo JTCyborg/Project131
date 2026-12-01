@@ -24,9 +24,10 @@ namespace
     // MicroDRV Divide automapper: independent retained mapcond and ROMCS state.
     static bool automapped = false;
     static bool mapcond = false;
-    static bool next_automapped = false;
-    static bool next_mapcond = false;
+    // Last M1 /MREQ falling-edge transition, retained only for trace reporting.
     static bool m1_state_pending = false;
+    static bool m1_was_automapped = false;
+    static bool m1_is_automapped = false;
     static unsigned map_trigger_address = 0;
     static unsigned unmap_trigger_address = 0;
     static unsigned automap_transition_log_count = 0;
@@ -189,14 +190,12 @@ namespace
         return (address & 0x2000) ? (bank & 0x3FU) : 3U;
     }
 
-    // During an M1 memory cycle the CPLD updates automap on the
-    // falling edge of /MREQ. The new state therefore controls the byte
-    // returned by that very fetch, not the following fetch. m1_pre_fetch()
-    // stages the VHDL next-state equations before xm(); m1_post_fetch()
-    // commits them after the byte has been sampled.
+    // This is the state of the CPLD automap flip-flop after the latest
+    // falling edge of /MREQ. It is updated before the corresponding memory
+    // read, exactly as the VHDL signal is.
     static bool automap_active()
     {
-        return m1_state_pending ? next_automapped : automapped;
+        return automapped;
     }
 
     // MicroDRV ROMCS is independent of the individual memory output enables.
@@ -569,9 +568,9 @@ void divmmc_reset()
     eprom_enabled = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
     automapped = false;
     mapcond = false;
-    next_automapped = false;
-    next_mapcond = false;
     m1_state_pending = false;
+    m1_was_automapped = false;
+    m1_is_automapped = false;
     map_trigger_address = unmap_trigger_address = 0;
     automap_transition_log_count = 0;
     bank = 0;
@@ -936,11 +935,9 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
-    // MicroDRV 3256/divmmc.vhd, falling_edge(mreq) while M1 is active:
-    // mapcond <= mapterm OR map3DXX OR (mapcond AND map1F00)
-    // automap <= OLD mapcond OR map3DXX.
-    // Stage both registers and commit after the opcode read to preserve
-    // the VHDL's non-blocking/old-state semantics.
+    // Direct model of MicroDRV's process(mreq):
+    // on falling_edge(MREQ), if M1=0, both CPLD flip-flops sample the
+    // current address and OLD mapcond simultaneously.
     const bool mapterm =
         address == 0x0000 || address == 0x0008 ||
         address == 0x0038 || address == 0x0066 ||
@@ -948,9 +945,14 @@ void divmmc_m1_pre_fetch(unsigned address)
     const bool map3dxx = (address & 0xFF00) == 0x3D00;
     const bool map1f00 = !(address >= 0x1FF8 && address <= 0x1FFF);
     const bool old_mapcond = mapcond;
+    const bool old_automapped = automapped;
 
-    next_mapcond = mapterm || map3dxx || (old_mapcond && map1f00);
-    next_automapped = old_mapcond || map3dxx;
+    // VHDL signal assignments use the pre-edge mapcond for automap.
+    mapcond = mapterm || map3dxx || (old_mapcond && map1f00);
+    automapped = old_mapcond || map3dxx;
+
+    m1_was_automapped = old_automapped;
+    m1_is_automapped = automapped;
     m1_state_pending = true;
 
     if (map3dxx || mapterm)
@@ -964,11 +966,10 @@ void divmmc_m1_post_fetch()
     if (!enabled || !m1_state_pending)
         return;
 
-    const bool was_mapped = automapped;
-    mapcond = next_mapcond;
-    automapped = next_automapped;
-
-    if (!was_mapped && automapped)
+    // The CPLD state was already changed at the emulated /MREQ falling
+    // edge, before the opcode byte was read. This function only emits the
+    // optional transition trace; it must not alter hardware state.
+    if (!m1_was_automapped && m1_is_automapped)
     {
         if (automap_transition_log_count < 256)
         {
@@ -978,7 +979,7 @@ void divmmc_m1_post_fetch()
             ++automap_transition_log_count;
         }
     }
-    else if (was_mapped && !automapped)
+    else if (m1_was_automapped && !m1_is_automapped)
     {
         if (automap_transition_log_count < 256)
         {
