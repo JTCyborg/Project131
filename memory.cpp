@@ -9,6 +9,7 @@
 // input: ports 7FFD,1FFD,DFFD,FFF7,FF77,EFF7, flags CF_TRDOS,CF_CACHEON
 void set_banks()
 {
+   unsigned char* const divmmc_old_bank0 = bankr[0];
    static unsigned divmmc_map_trace = 0;
    const bool trace_divmmc_map = conf.mem_model == MM_ATM710 &&
        divmmc_enabled() && divmmc_map_trace < 48;
@@ -321,6 +322,15 @@ void set_banks()
       if (conf.cache == 32 && !(comp.p7FFD & 0x10)) cpage += PAGE;
       bankr[0] = bankw[0] = cpage;
       // if (comp.pEFF7 & EFF7_ROCACHE) bankw[0] = TRASH_M; //Alone Coder 0.36.4
+   }
+
+   // Trace actual low 16 KiB mapping changes while DivMMC is enabled.
+   if (divmmc_enabled() && divmmc_old_bank0 != bankr[0]) {
+      printf("[DIVMMC] BANK0-REMAP PC=%04X MODEL=%u OLD=%p NEW=%p P7FFD=%02X P1FFD=%02X aFF77=%03X pFF77=%02X FLAGS=%08X FFF7=%03X,%03X,%03X,%03X\\n",
+         cpu.pc & 0xFFFF, (unsigned)conf.mem_model,
+         (void*)divmmc_old_bank0, (void*)bankr[0],
+         comp.p7FFD, comp.p1FFD, comp.aFF77, comp.pFF77, comp.flags,
+         comp.pFFF7[0], comp.pFFF7[1], comp.pFFF7[2], comp.pFFF7[3]);
    }
 
    if ((comp.flags & CF_DOSPORTS)? conf.floatdos : conf.floatbus)
