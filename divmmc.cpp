@@ -869,7 +869,9 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     // Per-card protocol state is retained across deselect/reselect, as on hardware.
     if (card_selected)
         last_sd_io_pc = pc;
-}void divmmc_sd_write(unsigned char value, unsigned pc)
+}
+
+void divmmc_sd_write(unsigned char value, unsigned pc)
 {
     if (!enabled || !card_selected || !card_image)
         return;
