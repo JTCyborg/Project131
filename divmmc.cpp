@@ -673,7 +673,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         // Z80 PC has already advanced by one when this memory callback runs.
         if (divmmc_fs_init_trace_active &&
             ((address + 1) & 0xFFFF) == (cpu.pc & 0xFFFF) &&
-            divmmc_fs_rom_trace_reads < 2048)
+            divmmc_fs_rom_trace_reads < 8192)
         {
             printf("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\n",
                 address & 0xFFFF, value, cpu.pc & 0xFFFF,
