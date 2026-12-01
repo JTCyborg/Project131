@@ -136,3 +136,21 @@ This is diagnostic instrumentation only: it does not alter ROM execution, SD pro
 **Diagnostic extension:** commit `84a32006d4d4391b7c9f91395049cff38b5bce20` introduced instruction-fetch-only tracing; commit `cb860efa62a256117cd571e1de07ebf3b007cc38` fixed its newline. The trace limit is now raised from 2048 to 8192 fetches so the next run can retain the ROM instruction stream through the final system-ROM handoff.
 
 **Next run:** rebuild from the latest branch commit, repeat with ESXDOS 0.8.9 and the unchanged `ESXMMC.MMC`, then upload the split log. Inspect the instruction fetches and `RST 30h` service sequence immediately before the final `PENTAGON-ROM-SWITCH` events and `AUTOMAP-CLEAR EXIT=1FFB`. No functional SD/FAT or paging behavior was changed; no build/run success is claimed.
+
+
+## Checkpoint — BOOT_ERR entry identified: BOOT_SKIP path
+
+**Run evidence (2026-12-01, latest uploaded split log, divmmc_console.part003.txt):**
+
+The ROM does **not** enter BOOT_ERR through the LOAD_ESX failure branch at $0213, and it does not fall through from BOOT_START at $0260. The trace identifies the third route:
+
+1. At $011B–$0120, the ROM reads (#2D42)=AA. This is the boot-initialized marker written by BOOT_INIT at $016F–$0171; therefore JR NZ,BOOT_INIT at $0120 is not taken.
+2. At $0122–$0126, it reads keyboard row 7Fh from port FEh. The value remains 7Fh; bit 0 (SPACE) is high. RRA therefore sets Carry.
+3. At $0127, JP C,BOOT_SKIP is taken. The trace then executes $0262 (CALL loc_2686), $0265 (AND 2), and $0267 (CALL NZ,byte_24B4+1B8h), before falling through directly into BOOT_ERR at $026A.
+4. At $0275–$0278, KBD_SPACE reads 7Fh again; RRA sets Carry and RET C returns immediately. The routine then executes $026D: LD HL,1, $0270: JP JUMP2ZX, and $1FFB: JP (HL), transferring control to $0001 (ZX BASIC).
+
+**Conclusion:** the observed black-screen-to-BASIC transition is explained by the ROM's explicit BOOT_SKIP decision: marker #2D42=AA says initialization has already occurred, and the sampled SPACE key bit is high, so $0127 branches to $0262 and then into BOOT_ERR. This run does not support blaming LOAD_ESX/OPENFILE or the FAT32 mount path for this particular BOOT_ERR entry.
+
+**Important distinction:** this identifies the immediate condition and exact branch into BOOT_ERR; it does not yet explain why execution reaches the BOOT decision sequence at $0110 again after the preceding ESXDOS/device activity. That upstream control-flow transition remains the next investigation target. In particular, correlate the earlier RST 30h service return, the $1FFA automap exit / $3D82 re-entry, and the subsequent execution at $0110. Do not change SD/FAT logic, SRAM clearing, or the boot marker based on this finding alone.
+
+**Next diagnostic stage:** trace the control transfer that enters $0110 (including the preceding PC, stack contents at SP, and source mapping) and establish whether it is an intended return/restart or a corrupted return caused by the preceding ROM/SRAM mapping sequence. Keep the existing ROM-fetch trace and add a narrow trace of control-flow changes/stack return targets around the transition into $0110. No functional fix, build success, or runtime success is claimed.
