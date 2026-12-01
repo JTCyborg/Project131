@@ -91,6 +91,14 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static bool cs0_selected = false;
     static bool cs1_selected = false;
 
+    // Reset one physical SD card before the active-card alias macros are
+    // defined below. Keeping member access here avoids macro substitution in
+    // expressions such as card.app_command.
+    static void reset_sd_card_state(SdCardState& card)
+    {
+        reset_sd_card_state(card);
+    }
+
     // Keep the existing SD protocol engine byte-for-byte, but give each
     // physical E7 chip-select line its own independent card state.
     #define card_image (sd_cards[active_card].image)
