@@ -470,7 +470,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x3D80 && address <= 0x3D90 &&
             cpu.pc == address && divmmc_entry_fetch_samples < 256)
         {
-            printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\\n",
+            printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
             ++divmmc_entry_fetch_samples;
@@ -544,7 +544,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         static unsigned entry_write_trace_samples = 0;
         if (entry_write_trace_samples < 512)
         {
-            printf("[DIVMMC] ENTRY-SRAM-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X SP=%04X BC=%04X DE=%04X HL=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\\n",
+            printf("[DIVMMC] ENTRY-SRAM-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X SP=%04X BC=%04X DE=%04X HL=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 cpu.pc & 0xFFFF, cpu.sp & 0xFFFF, cpu.bc & 0xFFFF,
                 cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
@@ -608,7 +608,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     // Match ZEsarUX 13.1 Beta1 diviface_pre_opcode_fetch():
     // RST vectors map after the opcode at the vector has been fetched.
     if (!automapped &&
-        (address == 0x0000 || address == 0x0008 ||
+        (address == 0x0000 || address == 0x0008 || address == 0x0010 ||
          address == 0x0038 || address == 0x0066 ||
          address == 0x04C6 || address == 0x0562))
     {
