@@ -153,7 +153,8 @@ namespace
     // is selected. Preserve the mounted image and card initialization state.
     static void reset_sd_transaction_state(SdCardState& card, unsigned pc)
     {
-        card.app_command = false;
+        // APP_CMD is a card-level latch: CMD55 may be followed by
+        // ACMD41 after CS is toggled, so it must survive deselect/reselect.
         card.command_size = 0;
         card.command_start_pc = 0;
         card.response_size = card.response_pos = 0;
