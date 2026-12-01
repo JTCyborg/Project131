@@ -74,6 +74,10 @@ static bool divmmc_mbr_field_trace_trigger = false;
         unsigned char response[520] = {};
         unsigned response_size = 0;
         unsigned response_pos = 0;
+        unsigned response_read_count = 0;
+        unsigned response_empty_read_count = 0;
+        unsigned char response_prefix[8] = {};
+        unsigned char response_tail[4] = {};
         unsigned char sector_buffer[512] = {};
         unsigned char register_buffer[16] = {};
         unsigned sector_write_pos = 0;
@@ -109,6 +113,9 @@ static bool divmmc_mbr_field_trace_trigger = false;
         card.command_size = card.command_start_pc = card.last_sd_io_pc = 0;
         card.response_first_read_pc = card.response_last_read_pc = 0;
         card.response_size = card.response_pos = 0;
+        card.response_read_count = card.response_empty_read_count = 0;
+        memset(card.response_prefix, 0, sizeof(card.response_prefix));
+        memset(card.response_tail, 0, sizeof(card.response_tail));
         card.sector_write_pos = card.write_crc_bytes = 0;
         card.write_sector = card.multi_read_sector = 0;
         card.awaiting_write_token = card.receiving_write_data = false;
@@ -262,6 +269,9 @@ static bool divmmc_mbr_field_trace_trigger = false;
             ((unsigned long)command[3] << 8) | command[4];
         printf("[DIVMMC] SD CMD%u ARG=%08lX PC=%04X idle=%d selected=%d\n", (unsigned)cmd, arg, command_start_pc & 0xFFFF, card_idle ? 1 : 0, card_selected ? 1 : 0);
         response_size = response_pos = 0;
+        response_read_count = response_empty_read_count = 0;
+        memset(response_prefix, 0, sizeof(response_prefix));
+        memset(response_tail, 0, sizeof(response_tail));
 
         switch (cmd)
         {
@@ -877,11 +887,15 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
 
     if (card_selected && !any_selected)
     {
-        printf("[DIVMMC] SD DESELECT CS%u value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
+        printf("[DIVMMC] SD DESELECT CS%u value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u reads=%u empty_reads=%u prefix=%02X,%02X,%02X,%02X,%02X,%02X,%02X,%02X tail=%02X,%02X,%02X,%02X multi_read=%d multi_sector=%lu write=%d\n",
             active_card, value, pc & 0xFFFF, last_sd_io_pc & 0xFFFF,
             response_first_read_pc & 0xFFFF, response_last_read_pc & 0xFFFF,
             command_size, response_pos, response_size,
             response_size >= response_pos ? response_size - response_pos : 0,
+            response_read_count, response_empty_read_count,
+            response_prefix[0], response_prefix[1], response_prefix[2], response_prefix[3],
+            response_prefix[4], response_prefix[5], response_prefix[6], response_prefix[7],
+            response_tail[0], response_tail[1], response_tail[2], response_tail[3],
             multi_read_active ? 1 : 0, multi_read_sector,
             receiving_write_data ? 1 : 0);
     }
@@ -992,7 +1006,14 @@ unsigned char divmmc_sd_read(unsigned pc)
         }
     }
     if (response_pos >= response_size)
+    {
+        ++response_empty_read_count;
         return 0xFF;
+    }
     const unsigned char value = response[response_pos++];
+    if (response_read_count < sizeof(response_prefix))
+        response_prefix[response_read_count] = value;
+    response_tail[response_read_count & 3] = value;
+    ++response_read_count;
     return value;
 }
