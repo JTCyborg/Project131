@@ -535,6 +535,21 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
     ram[page][offset] = value;
 
+    // Record non-zero writes to the ESXDOS SRAM entry area separately from
+    // its initial zero-fill, so we can see whether the handler is installed.
+    if (address >= 0x3D80 && address <= 0x3DFF && value != 0)
+    {
+        static unsigned entry_nonzero_write_samples = 0;
+        if (entry_nonzero_write_samples < 256)
+        {
+            printf("[DIVMMC] ENTRY-SRAM-NONZERO-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X BC=%04X DE=%04X HL=%04X\n",
+                address & 0xFFFF, value, page, offset, (unsigned)bank,
+                cpu.pc & 0xFFFF, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+                cpu.hl & 0xFFFF);
+            ++entry_nonzero_write_samples;
+        }
+    }
+
     static unsigned divmmc_trap_write_samples = 0;
     if (address >= 0x3D00 && address <= 0x3DFF &&
         divmmc_trap_write_samples < 96)
@@ -589,6 +604,15 @@ void divmmc_m1_pre_fetch(unsigned address)
     {
         automapped = true;
         printf("[DIVMMC] AUTOMAP-IMMEDIATE PC=%04X TIMING=PRE-FETCH\n", address);
+        if (address == 0x3D82)
+        {
+            const unsigned page = bank & 0x0F;
+            printf("[DIVMMC] ENTRY-SRAM-SNAPSHOT PAGE=%u BANK=%u CONMEM=%d MAPRAM=%d BYTES=",
+                page, (unsigned)bank, conmem ? 1 : 0, mapram ? 1 : 0);
+            for (unsigned i = 0x1D80; i <= 0x1D9F; ++i)
+                printf("%02X", ram[page][i]);
+            printf("\n");
+        }
     }
 
     // ESXDOS off-area: unmap only after fetching the opcode at 1FF8-1FFF.
