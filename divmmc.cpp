@@ -1028,10 +1028,9 @@ void divmmc_m1_post_fetch()
     if (!enabled || !m1_state_pending)
         return;
 
-    // Apply the delayed transitions after the M1 opcode byte has been read.
-    // The 3Dxx transition is already active for its own fetch.
-    if (automapped != m1_is_automapped)
-        automapped = m1_is_automapped;
+    // The CPLD latch transitions were applied at the M1/MREQ edge in
+    // divmmc_m1_pre_fetch(). This post-fetch hook only emits transition
+    // diagnostics after the opcode byte has actually been sampled.
 
     if (!m1_was_automapped && m1_is_automapped)
     {
