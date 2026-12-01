@@ -535,6 +535,24 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
     ram[page][offset] = value;
 
+    // Capture every write to the actual RST10 entry bytes and the adjacent
+    // 3DF0-3DFF trampoline/stack area. Zero writes matter here too: they can
+    // distinguish an uninitialised entry from one explicitly cleared later.
+    if ((address >= 0x3D80 && address <= 0x3D90) ||
+        (address >= 0x3DF0 && address <= 0x3DFF))
+    {
+        static unsigned entry_write_trace_samples = 0;
+        if (entry_write_trace_samples < 512)
+        {
+            printf("[DIVMMC] ENTRY-SRAM-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X SP=%04X BC=%04X DE=%04X HL=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\\n",
+                address & 0xFFFF, value, page, offset, (unsigned)bank,
+                cpu.pc & 0xFFFF, cpu.sp & 0xFFFF, cpu.bc & 0xFFFF,
+                cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
+            ++entry_write_trace_samples;
+        }
+    }
+
     // Record non-zero writes to the ESXDOS SRAM entry area separately from
     // its initial zero-fill, so we can see whether the handler is installed.
     if (address >= 0x3D80 && address <= 0x3DFF && value != 0)
@@ -609,7 +627,7 @@ void divmmc_m1_pre_fetch(unsigned address)
             const unsigned page = bank & 0x0F;
             printf("[DIVMMC] ENTRY-SRAM-SNAPSHOT PAGE=%u BANK=%u CONMEM=%d MAPRAM=%d BYTES=",
                 page, (unsigned)bank, conmem ? 1 : 0, mapram ? 1 : 0);
-            for (unsigned i = 0x1D80; i <= 0x1D9F; ++i)
+            for (unsigned i = 0x1D80; i <= 0x1DFF; ++i)
                 printf("%02X", ram[page][i]);
             printf("\n");
         }
