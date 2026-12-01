@@ -75,3 +75,14 @@ The latest run confirms the first root-directory entry begins with `ESXMMC` and 
 The latest log shows that root-directory data is read from SRAM page 1, while the misleading sequential reads at `#2686–#26E9` come from page 0, where executable code occupies the same CPU address range. The prior `cpu.pc != address` heuristic did not exclude these opcode fetches. The trace now records only page-1 reads in `#2600–#27FF`; this isolates the directory buffer. Diagnostic-only change; no emulated SD/FAT behavior changed.
 
 **Next run:** rebuild from `7d4f35a5839710238f127473cd90b8165422061c` and rerun the same ESXDOS 0.8.9 ROM and unchanged card image. Inspect `ROOTDIR-DATA-READ` for the first entry and subsequent 32-byte entries. No functional fix or build/run claim is made.
+
+
+## Checkpoint — FAT32 root volume label found
+
+**Run evidence:** the latest split log (part 2) contains the CMD17 read for LBA 8320 and page-1 reads from the root-directory buffer at `#2600`. The first directory entry has the short name `ESXMMC     ` and attribute `08h` (volume label).
+
+**ROM source correlation:** in `0/ESXMMC.asm`, `sub_1030` at `#1030` explicitly searches for the volume label: it sets the filename mask to `*`, sets the attribute selector to `08h`, and calls `sub_1486`. The directory scanner at `#14C0–#14D1` reads the first entry name and attribute; the attribute is `08h`, so this entry matches. On return, `sub_1030` passes the entry name to `COPYFN` at `#104D`, which reads `ESXMMC` from the directory buffer. The observed reads at `#2600–#2607` are consistent with copying the six visible characters and detecting the trailing space.
+
+**Conclusion:** the absence of reads at `#2620` and later entries is expected in this phase. This routine is finding the volume label, not enumerating ordinary files. The latest evidence confirms that the root-directory sector is read, the first volume-label entry is recognized, and the label is copied. It does not yet prove ordinary file lookup/open, file data reads, or complete ESXDOS startup. No functional emulator defect is established by this trace.
+
+**Next stage:** trace the code immediately after `sub_1030` in the FAT32 initialization path, including root-directory initialization and the first subsequent ordinary directory/file lookup. For that lookup, capture the requested 8.3 mask, attribute filter, all 32-byte entries actually examined, branch/return state, and any subsequent FAT/data-sector requests. Keep the existing page-1 filter; do not infer a directory-scan failure from the current volume-label-only trace.
