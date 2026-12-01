@@ -42,6 +42,8 @@ namespace
     // Trace ROM-side filesystem initialization after the FAT32 root sector is loaded.
     static bool divmmc_fs_init_trace_active = false;
     static unsigned divmmc_fs_init_trace_reads = 0;
+    // Trace actual DivMMC ROM fetches around filesystem-init return to caller.
+    static unsigned divmmc_fs_rom_trace_reads = 0;
     static unsigned divmmc_mbr_post_inir_reads = 0;
 static bool divmmc_mbr_field_trace_trigger = false;
     // Aggregate hot-path bus traffic instead of printing every byte.
@@ -665,6 +667,21 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     const bool rom_read = address < DIVMMC_ROM_SIZE && !mapram_window;
     if (rom_read) {
         value = rom[address];
+        // Capture the ROM instruction stream around the FAT32 init call and
+        // its caller. This branch is deliberately separate from SRAM data
+        // reads: the previous FS-INIT-MEM-READ trace could not see ROM fetches.
+        if (divmmc_fs_init_trace_active &&
+            address >= 0x0D80 && address <= 0x0F94 &&
+            divmmc_fs_rom_trace_reads < 768)
+        {
+            printf("[DIVMMC] FS-INIT-ROM-READ ADDR=%04X OPCODE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\\n",
+                address & 0xFFFF, value, cpu.pc & 0xFFFF,
+                cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
+                cpu.hl & 0xFFFF, cpu.ix & 0xFFFF, cpu.iy & 0xFFFF,
+                cpu.sp & 0xFFFF, (unsigned)bank, conmem ? 1 : 0,
+                automapped ? 1 : 0, mapcond ? 1 : 0);
+            ++divmmc_fs_rom_trace_reads;
+        }
         // Count hot-path reads; summarize at automap exit/reset.
         ++rom_read_count;
         static unsigned divmmc_trap_read_samples = 0;
