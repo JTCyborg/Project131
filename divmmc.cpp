@@ -658,11 +658,12 @@ void divmmc_m1_pre_fetch(unsigned address)
         map_trigger_address = address;
     }
 
-    // 3D00-3DFF is an immediate DivMMC automap area, except while
-    // the Pentagon TR-DOS ROM is active: TR-DOS JP 3Dxx targets code
-    // in trd504tm.rom and must not be shadowed by DivMMC SRAM.
-    if (!automapped && address >= 0x3D00 && address <= 0x3DFF &&
-        bankr[0] != base_dos_rom)
+    // 3D00-3DFF is an immediate DivMMC automap trigger. It changes only
+    // the 0000-1FFF overlay: the 3Dxx fetch itself still comes from the
+    // selected machine ROM (including Pentagon TR-DOS at 2000-3FFF).
+    // The overlay must be active again when the DOS helper returns into
+    // the DivMMC ROM at 0863; suppressing this trigger leaves the ROM unmapped.
+    if (!automapped && address >= 0x3D00 && address <= 0x3DFF)
     {
         automapped = true;
         printf("[DIVMMC] AUTOMAP-IMMEDIATE PC=%04X TIMING=PRE-FETCH\n", address);
