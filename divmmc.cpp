@@ -453,6 +453,13 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
 {
     if (address >= 0x4000)
         return false;
+
+    // Pentagon TR-DOS ROM owns the 0x2000-0x3FFF window while DOS is
+    // selected. Do not let an already-active DivMMC automap shadow DOS
+    // routines such as the JP 3D82 target in trd504tm.rom.
+    if (address >= 0x2000 && bankr[0] == base_dos_rom)
+        return false;
+
     if (!mapped()) {
         return false;
     }
