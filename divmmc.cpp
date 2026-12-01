@@ -374,9 +374,20 @@ namespace
         switch (cmd)
         {
         case 0: // CMD0: GO_IDLE_STATE
+            // A reset command aborts every in-flight data operation. Keep the
+            // mounted image and card geometry, but discard pending read/write
+            // streams and any stale response from the previous card state.
             card_idle = true;
             app_command = false;
             acmd41_attempts = 0;
+            command_size = 0;
+            response_size = response_pos = 0;
+            awaiting_write_token = false;
+            receiving_write_data = false;
+            sector_write_pos = write_crc_bytes = 0;
+            multi_read_active = false;
+            multi_write_active = false;
+            multi_read_sector = write_sector = 0;
             queue_byte(0x01);
             break;
         case 8: // CMD8: SEND_IF_COND (SD v2)
