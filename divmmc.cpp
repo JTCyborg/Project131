@@ -1001,6 +1001,11 @@ void divmmc_m1_pre_fetch(unsigned address)
         next_automapped = false;          // delayed until after this M1 read
     }
 
+    // 3Dxx is the one immediate trigger: its opcode itself must be read
+    // from DivMMC SRAM. Other entry/exit transitions are applied post-M1.
+    if (map_3dxx && automatic_paging_available && !old_automapped)
+        automapped = true;
+
     m1_was_automapped = old_automapped;
     m1_is_automapped = next_automapped;
     m1_state_pending = true;
