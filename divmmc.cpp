@@ -1105,8 +1105,10 @@ static void divmmc_spi_clock_edge(bool io_active, bool io_write,
             if (old_tstate & 1)
             {
                 // VHDL shifts on old TState=1,3,...,13 only.
+                const unsigned char miso_bit = card_selected
+                    ? (unsigned char)((spi_miso_shift >> 7) & 1) : 1;
                 spi_from_sd_byte = (unsigned char)((spi_from_sd_byte << 1) |
-                    ((spi_miso_shift >> 7) & 1));
+                    miso_bit);
                 spi_miso_shift = (unsigned char)((spi_miso_shift << 1) | 1);
                 spi_to_sd_byte = (unsigned char)((spi_to_sd_byte << 1) | 1);
             }
