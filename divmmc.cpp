@@ -718,24 +718,15 @@ void divmmc_m1_pre_fetch(unsigned address)
         map_trigger_address = address;
     }
 
-    // 3D00-3DFF is an immediate DivMMC automap trigger. It changes only
-    // the 0000-1FFF overlay: the 3Dxx fetch itself still comes from the
-    // selected machine ROM (including Pentagon TR-DOS at 2000-3FFF).
-    // The overlay must be active again when the DOS helper returns into
-    // the DivMMC ROM at 0863; suppressing this trigger leaves the ROM unmapped.
+    // A fetch in 3D00-3DFF is the DivMMC automap trigger, but the
+    // triggering M1 cycle must still read the currently selected motherboard
+    // ROM (not DivMMC SRAM at 2000-3FFF). Arm the mapping and apply it only
+    // after this opcode fetch, matching the TR-DOS-then-ROMCS bus sequence.
     if (!automapped && address >= 0x3D00 && address <= 0x3DFF)
     {
-        automapped = true;
-        printf("[DIVMMC] AUTOMAP-IMMEDIATE PC=%04X TIMING=PRE-FETCH\n", address);
-        if (address == 0x3D82)
-        {
-            const unsigned page = bank & 0x3F;
-            printf("[DIVMMC] ENTRY-SRAM-SNAPSHOT PAGE=%u BANK=%u CONMEM=%d MAPRAM=%d BYTES=",
-                page, (unsigned)bank, conmem ? 1 : 0, mapram ? 1 : 0);
-            for (unsigned i = 0x1D80; i <= 0x1DFF; ++i)
-                printf("%02X", ram[page][i]);
-            printf("\n");
-        }
+        map_after_fetch = true;
+        map_trigger_address = address;
+        printf("[DIVMMC] AUTOMAP-ARMED PC=%04X TIMING=POST-FETCH\n", address);
     }
 
     // ESXDOS off-area: unmap only after fetching the opcode at 1FF8-1FFF.
