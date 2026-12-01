@@ -31,38 +31,48 @@ static unsigned divmmc_post_unmap_trace_count = 0;
 u8 xm(unsigned addr)
 {
    addr &= 0xFFFF;
-   unsigned char vga_value;
+   unsigned char overlay_value;
    divmmc_last_fetch_source = 0;
-   if (isa_vga_adapter_mem_read(addr, vga_value)) {
+   if (isa_vga_adapter_mem_read(addr, overlay_value)) {
        divmmc_last_fetch_source = 2;
-       return vga_value;
+       return overlay_value;
    }
-   if (divmmc_mem_read(addr, vga_value)) {
-       divmmc_last_fetch_source = 1;
-       return vga_value;
-   }
+
+   // Read the underlying machine memory first, then let DivMMC override the
+   // returned byte. This mirrors ZEsarUX diviface_peek_byte(): it calls the
+   // previous memory handler before substituting the DivMMC ROM/SRAM byte.
+   u8 value;
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
     {
-     u8 tmp = GSRAM_M[(temp.gsdmaaddr-1) & 0x1FFFFF];
+     value = GSRAM_M[(temp.gsdmaaddr-1) & 0x1FFFFF];
      temp.gsdmaaddr++;
      temp.gsdmaaddr &= 0x1FFFFF;
      z80gs::flush_gs_z80();
-     return tmp;
     }
+   else
 #endif
    if((conf.mem_model == MM_ATM3) && (comp.pBF & 4) && ((addr & 0xF800) == 0))
    {
        unsigned idx = (addr >> 3) | ((addr & 7) << 8);
-       return fontatm2[idx];
+       value = fontatm2[idx];
    }
-   u8 value = *am_r(addr);
+   else
+   {
+       value = *am_r(addr);
+   }
+
    // Keep only a few samples; the bank transition itself is traced in set_banks().
    static unsigned divmmc_vector_read_samples = 0;
    if (divmmc_vector_read_samples < 12 && cpu.pc <= 0x0013 && addr <= 0x0012) {
       ++divmmc_vector_read_samples;
       printf("[DIVMMC] BASE-ROM-VECTOR-READ PC=%04X ADDR=%04X VALUE=%02X BANKR0=%p SOURCE=BASE\n",
          cpu.pc & 0xFFFF, addr & 0xFFFF, value, (void*)bankr[0]);
+   }
+
+   if (divmmc_mem_read(addr, overlay_value)) {
+       divmmc_last_fetch_source = 1;
+       return overlay_value;
    }
    return value;
 }
