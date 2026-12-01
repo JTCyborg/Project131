@@ -32,3 +32,12 @@ Continue from the first post-MBR volume-initialization path in `0/ESXMMC.asm` an
 4. The first concrete divergence between the ROM's expected state and the emulator trace.
 
 **Current stop point:** MBR signature and first active FAT32-LBA partition have been recognized; the ROM has advanced to reads inside/associated with the partition. Investigation is now at FAT32 volume/BPB initialization, not card discovery or MBR signature detection.
+
+## Checkpoint — BPB field trace added
+
+**Commit:** `944fcc52a43bbe64eafa5d2fba2f481e64e14926`  
+**File changed:** `divmmc.cpp` only.
+
+Added a narrowly scoped diagnostic trace for CPU reads of the FAT32 BPB field area in the sector-128 buffer (`#2D0B–#2D59`). The trace is armed only after CMD17 for LBA 128 and emits `[DIVMMC] BPB-FIELD-READ` records with buffer address, BPB offset, physical SRAM page, byte value, bank, and PC. It is capped at 96 records per sector-128 read. This is instrumentation, not a behavioral fix; no SD protocol, card selection, ROM, or disk-image behavior was changed.
+
+**Next run:** rebuild the emulator, boot with the same ESXDOS 0.8.9 ROM and unchanged image, then upload the new console log. The BPB trace will show which BPB offsets the ROM actually reads and their values. Do not treat this commit as a confirmed fix or claim a successful build/run until verified.
