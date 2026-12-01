@@ -651,9 +651,11 @@ void divmmc_m1_pre_fetch(unsigned address)
         map_trigger_address = address;
     }
 
-    // 3D00-3DFF is the one immediate automap area: switch before
-    // fetching the opcode from that address.
-    if (!automapped && address >= 0x3D00 && address <= 0x3DFF)
+    // 3D00-3DFF is an immediate DivMMC automap area, except while
+    // the Pentagon TR-DOS ROM is active: TR-DOS JP 3Dxx targets code
+    // in trd504tm.rom and must not be shadowed by DivMMC SRAM.
+    if (!automapped && address >= 0x3D00 && address <= 0x3DFF &&
+        bankr[0] != base_dos_rom)
     {
         automapped = true;
         printf("[DIVMMC] AUTOMAP-IMMEDIATE PC=%04X TIMING=PRE-FETCH\n", address);
