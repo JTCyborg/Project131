@@ -6,6 +6,7 @@ static int divmmc_last_fetch_source = 0; // 0=base RAM, 1=DivMMC, 2=VGA
 static bool divmmc_post_partition_trace = false;
 static bool divmmc_post_partition_trace_started = false;
 static unsigned divmmc_post_partition_trace_count = 0;
+static unsigned divmmc_post_partition_trace_interrupt_count = 0;
 
 
 // Адрес может превышать 0xFFFF
@@ -203,12 +204,12 @@ void Z80FAST step()
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
    (normal_opcode[opcode])(&cpu);
-   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 4096) {
+   if (divmmc_post_partition_trace && divmmc_post_partition_trace_count < 16384) {
        printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
            divmmc_post_partition_trace_count++, instruction_pc, opcode, cpu.pc & 0xFFFF,
            trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
            cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
-       if (divmmc_post_partition_trace_count == 4096) {
+       if (divmmc_post_partition_trace_count == 16384) {
            divmmc_post_partition_trace = false;
            printf("[DIVMMC] POST-PARTITION-TRACE-END\n");
        }
@@ -261,7 +262,14 @@ void z80loop()
       if (cpu.int_pend && cpu.iff1 && cpu.t != cpu.eipos && // int enabled in CPU not issued after EI
            !((conf.mem_model == MM_ATM710 || conf.mem_model == MM_ATM3) && !(comp.pFF77 & 0x20))) // int enabled by ATM hardware
       {
-         handle_int(&cpu, cpu.IntVec()); // Начало обработки int (запись в стек адреса возврата и т.п.)
+         unsigned char int_vector = cpu.IntVec();
+         if (divmmc_post_partition_trace_started && divmmc_post_partition_trace_interrupt_count < 128) {
+            printf("[DIVMMC] POST-PARTITION-INT n=%u PC=%04X SP=%04X IFF1=%u EIPOS=%08X T=%08X VECTOR=%02X ATM_FF77=%02X\n",
+               divmmc_post_partition_trace_interrupt_count++, cpu.pc & 0xFFFF,
+               cpu.sp & 0xFFFF, cpu.iff1 ? 1 : 0, cpu.eipos, cpu.t,
+               int_vector, comp.pFF77);
+         }
+         handle_int(&cpu, int_vector); // Начало обработки int (запись в стек адреса возврата и т.п.)
       }
 #ifdef Z80_DBG
       debug_events(&cpu);
