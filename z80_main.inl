@@ -56,7 +56,14 @@ u8 xm(unsigned addr)
        unsigned idx = (addr >> 3) | ((addr & 7) << 8);
        return fontatm2[idx];
    }
-   return *am_r(addr);
+   u8 value = *am_r(addr);
+   // Diagnose the ZX ROM RST 10 vector after DivMMC unmaps.
+   // The expected 48K ROM vector at 0010 is JP 15F2.
+   if (cpu.pc <= 0x0013 && addr <= 0x0012) {
+      printf("[DIVMMC] BASE-ROM-VECTOR-READ PC=%04X ADDR=%04X VALUE=%02X BANKR0=%X SOURCE=BASE\\n",
+         cpu.pc & 0xFFFF, addr & 0xFFFF, value, (unsigned)bankr[0]);
+   }
+   return value;
 }
 
 unsigned char rm(unsigned addr)
