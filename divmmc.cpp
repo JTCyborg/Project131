@@ -39,6 +39,9 @@ namespace
     // Trace CPU reads from the FAT32 root-directory cluster (LBA 8320).
     static bool divmmc_rootdir_trace_active = false;
     static unsigned divmmc_rootdir_trace_reads = 0;
+    // Trace ROM-side filesystem initialization after the FAT32 root sector is loaded.
+    static bool divmmc_fs_init_trace_active = false;
+    static unsigned divmmc_fs_init_trace_reads = 0;
     static unsigned divmmc_mbr_post_inir_reads = 0;
 static bool divmmc_mbr_field_trace_trigger = false;
     // Aggregate hot-path bus traffic instead of printing every byte.
@@ -437,6 +440,11 @@ static bool divmmc_mbr_field_trace_trigger = false;
                 divmmc_bpb_trace_reads = 0;
                 divmmc_rootdir_trace_active = (sector == 8320);
                 divmmc_rootdir_trace_reads = 0;
+                if (sector == 8320)
+                {
+                    divmmc_fs_init_trace_active = true;
+                    divmmc_fs_init_trace_reads = 0;
+                }
                 if (card_idle || (!card_high_capacity && (arg & 511)) || !seek_sector(sector) ||
                     fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
                 {
@@ -745,6 +753,19 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
                 cpu.sp & 0xFFFF);
             ++divmmc_rootdir_trace_reads;
+        }
+        // Follow ROM execution through FAT32 volume setup and the first
+        // directory/path lookup. This is read-only instrumentation.
+        if (divmmc_fs_init_trace_active &&
+            cpu.pc >= 0x0E87 && cpu.pc <= 0x16FF &&
+            divmmc_fs_init_trace_reads < 1024)
+        {
+            printf("[DIVMMC] FS-INIT-MEM-READ ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\\n",
+                address & 0xFFFF, page, offset, value, (unsigned)bank,
+                cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+                cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
+                cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
+            ++divmmc_fs_init_trace_reads;
         }
         if (divmmc_mbr_post_inir_trace &&
             ((address >= 0x3FBE && address <= 0x3FCD) ||
