@@ -725,9 +725,20 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         // previous ROM-READ trace also captured indirect data reads and
         // exhausted its cap before the post-init caller/exit path.
         // Z80 PC has already advanced by one when this memory callback runs.
-        if (divmmc_fs_init_trace_active &&
-            ((address + 1) & 0xFFFF) == (cpu.pc & 0xFFFF) &&
-            divmmc_fs_rom_trace_reads < 8192)
+        // The ESXDOS post-splash path contains a long delay loop at
+        // 0107-010E. Logging every opcode there exhausts the trace budget
+        // before execution reaches the code following the delay. Sample
+        // that loop once per BC low-byte rollover, but keep full opcode
+        // tracing everywhere else so the exit path remains visible.
+        const bool fs_init_opcode_fetch =
+            ((address + 1) & 0xFFFF) == (cpu.pc & 0xFFFF);
+        const bool fs_init_delay_loop =
+            address >= 0x0107 && address <= 0x010E;
+        const bool fs_init_delay_sample =
+            address == 0x0107 && ((cpu.bc & 0x00FF) == 0);
+        if (divmmc_fs_init_trace_active && fs_init_opcode_fetch &&
+            (!fs_init_delay_loop || fs_init_delay_sample) &&
+            divmmc_fs_rom_trace_reads < 32768)
         {
             printf("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\n",
                 address & 0xFFFF, value, cpu.pc & 0xFFFF,
