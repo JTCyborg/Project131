@@ -282,11 +282,16 @@ void Z80FAST step()
    // Capture execution immediately AFTER the first automap exit.
    // The pre-exit ring alone cannot show where the RET at 1FFA goes next.
    if (divmmc_post_unmap_trace && divmmc_post_unmap_trace_count < 64) {
-       printf("[DIVMMC] POST-UNMAP-INSN n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X STACK=%02X%02X\n",
+       const unsigned post_unmap_slot = (instruction_pc >> 14) & 3;
+       unsigned char *post_unmap_map = am_r(instruction_pc);
+       unsigned char *post_unmap_bank = bankr[post_unmap_slot];
+       const unsigned post_unmap_base_value = post_unmap_map ? *post_unmap_map : 0x100;
+       printf("[DIVMMC] POST-UNMAP-INSN n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X STACK=%02X%02X BANKR=%p MAP=%p BASE=%02X\\n",
            divmmc_post_unmap_trace_count++, instruction_pc, opcode,
            instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "RAM"),
            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-           cpu.hl & 0xFFFF, cpu.sp & 0xFFFF, rm(cpu.sp + 1), rm(cpu.sp));
+           cpu.hl & 0xFFFF, cpu.sp & 0xFFFF, rm(cpu.sp + 1), rm(cpu.sp),
+           (void*)post_unmap_bank, (void*)post_unmap_map, post_unmap_base_value);
        if (divmmc_post_unmap_trace_count == 64) {
            divmmc_post_unmap_trace = false;
            printf("[DIVMMC] POST-UNMAP-END\n");
