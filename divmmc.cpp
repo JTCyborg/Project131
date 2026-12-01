@@ -1190,18 +1190,16 @@ static void divmmc_spi_io_window(bool write, unsigned char data,
 {
     const unsigned long long now =
         (unsigned long long)comp.t_states + cpu.t;
-    const unsigned long long start = now >= 2 ? now - 2 : 0;
+    // The I/O callback is reached at the Z80 sample boundary. Model the
+    // two active bus edges ending at that boundary (not the two edges
+    // preceding the final T-state). The last edge must be included: a
+    // back-to-back IN A,(n); NOP; IN A,(n) sequence is only 15 T-states
+    // apart, and omitting this edge leaves the SPI shifter one T-state
+    // short of its byte boundary.
+    const unsigned long long start = now >= 1 ? now - 1 : 0;
 
     divmmc_spi_advance_to(start);
-
-    // IORQ is active for the final two T-states of the four-T-state Z80
-    // I/O machine cycle. IDLE/SAMPLE see those actual active bus phases.
     divmmc_spi_clock_edge(true, write, data, pc);
-
-    // Keep IORQ/RD/WR active through both falling edges of the I/O
-    // window. The Z80 samples the data bus at the end of T3, after the
-    // second edge. This matters when a read overlaps TState=15: the VHDL
-    // completes the previous byte and updates toCPUByte on that edge.
     divmmc_spi_clock_edge(true, write, data, pc);
 
     if (read_value)
