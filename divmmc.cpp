@@ -925,9 +925,24 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
 
 void divmmc_sd_write(unsigned char value, unsigned pc)
 {
-    if (!enabled || !card_selected || !card_image)
+    if (!enabled || !card_selected)
         return;
+
     last_sd_io_pc = pc;
+    if (!card_image)
+    {
+        // Preserve the SPI transmit stream for an asserted CS line without
+        // a mounted image. This is essential for distinguishing a real
+        // second-card probe (CMD0/CMD8/...) from a stuck polling loop.
+        static unsigned no_image_tx_count[2] = {};
+        if (no_image_tx_count[active_card] < 128)
+        {
+            printf("[DIVMMC] SD NO-IMAGE TX CS%u value=%02X PC=%04X count=%u\\n",
+                active_card, value, pc & 0xFFFF,
+                ++no_image_tx_count[active_card]);
+        }
+        return;
+    }
 
     if (receiving_write_data)
     {
