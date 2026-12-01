@@ -12,8 +12,9 @@
 namespace
 {
     static const unsigned DIVMMC_BANK_SIZE = 0x2000;
-    // Sizif-512 reserves 128 KiB for DivMMC: 16 physical 8 KiB pages.
-    static const unsigned DIVMMC_BANK_COUNT = 16;
+    // Project131 DivMMC hardware model: E3 bits 0-5 select 64 SRAM pages
+    // of 8 KiB each (512 KiB total). MAPRAM always uses physical page 3.
+    static const unsigned DIVMMC_BANK_COUNT = 64;
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
     static bool enabled = false;
@@ -85,11 +86,13 @@ static bool divmmc_mbr_field_trace_trigger = false;
         return enabled && (conmem || automapped);
     }
 
-    // Match Sizif-512 mem.sv: the lower 8 KiB MAPRAM window is
-    // fixed to physical page 3; the upper 8 KiB selects page[3:0].
+    // DivMMC maps the 16 KiB ROMCS window as two 8 KiB halves:
+    // 0000-1FFF = ROM (or MAPRAM page 3), 2000-3FFF = selected SRAM page.
+    // E3 bits 0-5 select the upper-half page; MAPRAM's lower half is fixed
+    // to physical SRAM page 3 regardless of the selected bank.
     static unsigned ram_bank(unsigned address)
     {
-        return (address & 0x2000) ? (bank & 0x0FU) : 3U;
+        return (address & 0x2000) ? (bank & 0x3FU) : 3U;
     }
 
     static bool load_rom(char* loaded_path, size_t loaded_path_size)
@@ -443,7 +446,7 @@ void divmmc_write_control(unsigned char value)
     conmem = (value & 0x80) != 0;
     // MAPRAM is a hardware latch: software may set it, but only reset clears it.
     mapram = mapram || ((value & 0x40) != 0);
-    bank = value & 0x0F;
+    bank = value & 0x3F;
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, mapped() ? 1 : 0);
@@ -454,11 +457,10 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     if (address >= 0x4000)
         return false;
 
-    // Pentagon TR-DOS ROM owns the 0x2000-0x3FFF window while DOS is
-    // selected. Do not let an already-active DivMMC automap shadow DOS
-    // routines such as the JP 3D82 target in trd504tm.rom.
-    if (address >= 0x2000 && bankr[0] == base_dos_rom)
-        return false;
+    // ROMCS is the external bus overlay: when DivMMC is mapped it has
+    // priority over whichever motherboard ROM is selected (128 BASIC,
+    // 48 BASIC, Service/SOS or TR-DOS). The 2000-3FFF half is DivMMC SRAM,
+    // not the motherboard TR-DOS ROM.
 
     if (!mapped()) {
         return false;
@@ -669,7 +671,7 @@ void divmmc_m1_pre_fetch(unsigned address)
         printf("[DIVMMC] AUTOMAP-IMMEDIATE PC=%04X TIMING=PRE-FETCH\n", address);
         if (address == 0x3D82)
         {
-            const unsigned page = bank & 0x0F;
+            const unsigned page = bank & 0x3F;
             printf("[DIVMMC] ENTRY-SRAM-SNAPSHOT PAGE=%u BANK=%u CONMEM=%d MAPRAM=%d BYTES=",
                 page, (unsigned)bank, conmem ? 1 : 0, mapram ? 1 : 0);
             for (unsigned i = 0x1D80; i <= 0x1DFF; ++i)
