@@ -190,11 +190,23 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    if ((conf.mem_model == MM_PENTAGON) &&
       ((comp.pEFF7 & (EFF7_384 | EFF7_4BPP)) == (EFF7_384 | EFF7_4BPP)))
        temp.offset_hscroll++;
-   divmmc_m1_pre_fetch(cpu->pc);
+   const unsigned fetch_address = cpu->pc & 0xFFFF;
+   divmmc_m1_pre_fetch(fetch_address);
    cpu->r_low++;
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
-   // Preserve the actual bus source of this M1 opcode fetch.
+   // Preserve and report the actual M1 opcode-fetch bus transaction.
+   if (fetch_address >= 0x3D80 && fetch_address <= 0x3D90) {
+      static unsigned divmmc_entry_m1_samples = 0;
+      if (divmmc_entry_m1_samples < 256) {
+         printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X OP=%02X SRC=%s NEXT-PC=%04X\\n",
+            fetch_address, opcode,
+            divmmc_last_fetch_source == 1 ? "DIVMMC" :
+               (divmmc_last_fetch_source == 2 ? "VGA" : "BASE"),
+            cpu->pc & 0xFFFF);
+         ++divmmc_entry_m1_samples;
+      }
+   }
    divmmc_m1_post_fetch();
    return opcode;
 }
