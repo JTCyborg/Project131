@@ -108,7 +108,6 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static unsigned long long spi_last_time = 0;
     static bool spi_time_initialized = false;
 
-    static void divmmc_spi_advance_to(unsigned long long now);
 
 
     // Reset one physical SD card before the active-card alias macros are
@@ -496,6 +495,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
     }
 
 }
+
+static void divmmc_spi_advance_to(unsigned long long now);
 
 void divmmc_reset()
 {
