@@ -1,7 +1,6 @@
 #pragma once
 
-// DivMMC first-stage memory/control interface.
-// SD/MMC SPI transport is deliberately implemented in a separate stage.
+// DivMMC memory/control and VHDL-timed SD/MMC SPI interface.
 void divmmc_reset();
 void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl);
 bool divmmc_take_mbr_field_trace_trigger();
