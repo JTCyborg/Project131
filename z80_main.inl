@@ -196,14 +196,15 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
    cpu->t += 4;
    unsigned char opcode = xm(cpu->pc++);
    // Preserve and report the actual M1 opcode-fetch bus transaction.
-   if (fetch_address >= 0x3D80 && fetch_address <= 0x3D90) {
+   if ((fetch_address >= 0x3D80 && fetch_address <= 0x3D90) ||
+       fetch_address == 0x0010) {
       static unsigned divmmc_entry_m1_samples = 0;
-      if (divmmc_entry_m1_samples < 256) {
-         printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X OP=%02X SRC=%s NEXT-PC=%04X\n",
+      if (divmmc_entry_m1_samples < 512) {
+         printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X OP=%02X SRC=%s MAPPED=%d NEXT-PC=%04X\n",
             fetch_address, opcode,
             divmmc_last_fetch_source == 1 ? "DIVMMC" :
                (divmmc_last_fetch_source == 2 ? "VGA" : "BASE"),
-            cpu->pc & 0xFFFF);
+            divmmc_enabled() ? 1 : 0, cpu->pc & 0xFFFF);
          ++divmmc_entry_m1_samples;
       }
    }
