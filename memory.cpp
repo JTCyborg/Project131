@@ -283,6 +283,26 @@ void set_banks()
       default: bank3 = RAM_BASE_M + 0*PAGE;
    }
 
+   if (conf.mem_model == MM_PENTAGON && divmmc_enabled() &&
+       bank0 != divmmc_old_bank0)
+   {
+       static unsigned divmmc_rom_bank_trace = 0;
+       if (divmmc_rom_bank_trace < 96)
+       {
+           const char* rom_name =
+               bank0 == base_sys_rom ? "SYS" :
+               bank0 == base_dos_rom ? "DOS" :
+               bank0 == base_128_rom ? "128" :
+               bank0 == base_sos_rom ? "SOS" :
+               bank0 >= RAM_BASE_M && bank0 < ROM_BASE_M ? "RAM" : "OTHER";
+           printf("[DIVMMC] PENTAGON-ROM-SWITCH n=%u PC=%04X OLD=%p NEW=%p ROM=%s P7FFD=%02X FLAGS=%08X TRDOS=%d\n",
+               ++divmmc_rom_bank_trace, cpu.pc & 0xFFFF,
+               (void*)divmmc_old_bank0, (void*)bank0, rom_name,
+               comp.p7FFD, comp.flags,
+               (comp.flags & CF_TRDOS) ? 1 : 0);
+       }
+   }
+
    bankw[0] = bankr[0] = bank0;
    bankw[3] = bankr[3] = bank3;
 
