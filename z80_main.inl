@@ -255,12 +255,35 @@ void Z80FAST step()
 //~todo
 //[vv]   unsigned oldt=cpu.t; //0.37
    unsigned instruction_pc = cpu.pc & 0xFFFF;
+   static unsigned divmmc_rom_pc_trace_remaining = 0;
+   if (conf.mem_model == MM_PENTAGON && divmmc_enabled() &&
+       instruction_pc == 0x60FE && divmmc_rom_pc_trace_remaining == 0)
+       divmmc_rom_pc_trace_remaining = 12;
+   const bool trace_rom_pc = divmmc_rom_pc_trace_remaining != 0;
+   unsigned char* const trace_bank0_before = trace_rom_pc ? bankr[0] : 0;
+   if (trace_rom_pc)
+       printf("[DIVMMC] ROM-PC-TRACE STEP-BEGIN PC=%04X BANK0=%p AUTOMAP=%d\n",
+           instruction_pc, (void*)trace_bank0_before, divmmc_enabled() ? 1 : 0);
    unsigned char opcode = m1_cycle(&cpu);
    const unsigned char instruction_source = (unsigned char)divmmc_last_fetch_source;
+   if (trace_rom_pc)
+       printf("[DIVMMC] ROM-PC-TRACE M1-DONE FETCH-PC=%04X OP=%02X SRC=%s PC-AFTER-M1=%04X BANK0=%p AUTOMAP=%d\n",
+           instruction_pc, opcode,
+           instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "BASE"),
+           cpu.pc & 0xFFFF, (void*)bankr[0], divmmc_enabled() ? 1 : 0);
    const unsigned trace_a = cpu.a, trace_f = cpu.f;
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
    (normal_opcode[opcode])(&cpu);
+   if (trace_rom_pc) {
+       printf("[DIVMMC] ROM-PC-TRACE INSN-DONE FETCH-PC=%04X OP=%02X PC-AFTER-INSN=%04X BANK0=%p AUTOMAP=%d\n",
+           instruction_pc, opcode, cpu.pc & 0xFFFF, (void*)bankr[0],
+           divmmc_enabled() ? 1 : 0);
+       --divmmc_rom_pc_trace_remaining;
+       if ((cpu.pc & 0xFFFF) == 0x0000)
+           printf("[DIVMMC] ROM-PC-TRACE PC-BECAME-ZERO AFTER=%04X OP=%02X BANK0=%p\n",
+               instruction_pc, opcode, (void*)bankr[0]);
+   }
 
    // Save every executed instruction in a 32-entry ring. When the M1
    // fetch at 1FF8-1FFF unmaps DivMMC, print the history after that
