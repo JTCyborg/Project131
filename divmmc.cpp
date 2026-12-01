@@ -719,7 +719,7 @@ void divmmc_m1_pre_fetch(unsigned address)
         map_3dxx_on_next_m1 = false;
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-SET NEXT-M1 TRIGGER=%04X PC=%04X\\n",
+            printf("[DIVMMC] AUTOMAP-SET NEXT-M1 TRIGGER=%04X PC=%04X\n",
                 map_trigger_address & 0xFFFF, address);
             ++automap_transition_log_count;
         }
