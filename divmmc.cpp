@@ -20,14 +20,12 @@ namespace
     static bool enabled = false;
     static bool conmem = false;
     static bool mapram = false;
+    // MicroDRV Divide automapper: independent retained mapcond and ROMCS state.
     static bool automapped = false;
-    // Direct software equivalent of Sizif-512 divmmc.sv:
-    // rom_m1_access0 is sampled during M1; rom_m1_access is updated
-    // in the following non-M1 phase (divmmc_m1_post_fetch).
-    static bool rom_m1_access = false;
-    static bool rom_m1_access0 = false;
-    static bool map_after_fetch = false;
-    static bool unmap_after_fetch = false;
+    static bool mapcond = false;
+    static bool next_automapped = false;
+    static bool next_mapcond = false;
+    static bool m1_state_pending = false;
     static unsigned map_trigger_address = 0;
     static unsigned unmap_trigger_address = 0;
     static unsigned automap_transition_log_count = 0;
@@ -62,7 +60,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
     static unsigned long card_sectors = 0;
     // SDHC uses sector addresses; SDSC uses byte addresses.
     static bool card_high_capacity = false;
-    static bool card_selected = false;
+    static bool card_selected = false; // CS0, active low
+    static bool card1_selected = false; // CS1, active low; no second image configured
     static bool card_idle = true;
     static bool app_command = false;
     static unsigned acmd41_attempts = 0;
@@ -411,10 +410,10 @@ void divmmc_reset()
     conmem = false;
     mapram = false;
     automapped = false;
-    rom_m1_access = false;
-    rom_m1_access0 = false;
-    map_after_fetch = false;
-    unmap_after_fetch = false;
+    mapcond = false;
+    next_automapped = false;
+    next_mapcond = false;
+    m1_state_pending = false;
     map_trigger_address = unmap_trigger_address = 0;
     automap_transition_log_count = 0;
     bank = 0;
@@ -467,6 +466,7 @@ void divmmc_reset()
         image_path, card_image ? 1 : 0, card_sectors, card_high_capacity ? "SDHC" : "SDSC");
 
     card_selected = false;
+    card1_selected = false;
     card_idle = true;
     app_command = false;
     acmd41_attempts = 0;
@@ -704,87 +704,67 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
 void divmmc_m1_pre_fetch(unsigned address)
 {
-    map_after_fetch = false;
-    unmap_after_fetch = false;
-
     if (!enabled)
         return;
 
     address &= 0xFFFF;
 
-    // Port of the Sizif-512 RTL M1 hook decoder.
-    // The hardware samples rom_m1_access from the PREVIOUS M1 cycle.
-    const bool basic48_paged = (comp.p7FFD & 0x10) != 0;
-    const bool rom_hook_allowed = basic48_paged || !rom_m1_access;
+    // MicroDRV 3256/divmmc.vhd, falling_edge(mreq) while M1 is active:
+    // mapcond <= mapterm OR map3DXX OR (mapcond AND map1F00)
+    // automap <= OLD mapcond OR map3DXX.
+    // Stage both registers and commit after the opcode read to preserve
+    // the VHDL's non-blocking/old-state semantics.
+    const bool mapterm =
+        address == 0x0000 || address == 0x0008 ||
+        address == 0x0038 || address == 0x0066 ||
+        address == 0x04C6 || address == 0x0562;
+    const bool map3dxx = (address & 0xFF00) == 0x3D00;
+    const bool map1f00 = !(address >= 0x1FF8 && address <= 0x1FFF);
+    const bool old_mapcond = mapcond;
 
-    // RTL priority: exit vectors are decoded before all entry hooks.
-    if (automapped && address >= 0x1FF8 && address <= 0x1FFF)
-    {
-        unmap_after_fetch = true;
+    next_mapcond = mapterm || map3dxx || (old_mapcond && map1f00);
+    next_automapped = old_mapcond || map3dxx;
+    m1_state_pending = true;
+
+    if (map3dxx || mapterm)
+        map_trigger_address = address;
+    if (!map1f00)
         unmap_trigger_address = address;
-    }
-    else if (!automapped)
-    {
-        // Sizif-512: 0000 and 0066 are unconditional;
-        // the other ROM hooks use (basic48_paged || !rom_m1_access).
-        const bool unconditional_hook = address == 0x0000 || address == 0x0066;
-        const bool conditional_rom_hook =
-            address == 0x0008 || address == 0x0038 ||
-            address == 0x04C6 || address == 0x0562;
-
-        if (unconditional_hook ||
-            (conditional_rom_hook && rom_hook_allowed))
-        {
-            map_after_fetch = true;
-            map_trigger_address = address;
-        }
-        else if (address >= 0x3D00 && address <= 0x3DFF &&
-                 rom_hook_allowed)
-        {
-            // RTL sets automap immediately on the 3Dxx M1 cycle
-            // (and automap_next=1). In this instruction-level emulator,
-            // post_fetch is the equivalent edge: the trigger opcode has
-            // already been read from the motherboard ROM, and the overlay
-            // becomes visible for the following bus cycle.
-            map_after_fetch = true;
-            map_trigger_address = address;
-        }
-    }
-
-    // RTL's rom_m1_access0 <= (bus.a[15:14] == 0) is sampled
-    // during M1. Do not update rom_m1_access until the non-M1 phase.
-    rom_m1_access0 = address < 0x4000;
 }
 
 void divmmc_m1_post_fetch()
 {
-    if (map_after_fetch)
+    if (!enabled || !m1_state_pending)
+        return;
+
+    const bool was_mapped = automapped;
+    mapcond = next_mapcond;
+    automapped = next_automapped;
+
+    if (!was_mapped && automapped)
     {
-        automapped = true;
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-SET POST-FETCH TRIGGER=%04X PC=%04X\n",
-                map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
+            printf("[DIVMMC] AUTOMAP-SET MICRODRV M1 TRIGGER=%04X PC=%04X MAPCOND=%d\n",
+                map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
+                mapcond ? 1 : 0);
             ++automap_transition_log_count;
         }
     }
-    if (unmap_after_fetch)
+    else if (was_mapped && !automapped)
     {
-        automapped = false;
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-CLEAR POST-FETCH TRIGGER=%04X PC=%04X\n",
-                unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
+            printf("[DIVMMC] AUTOMAP-CLEAR MICRODRV M1 EXIT=%04X PC=%04X MAPCOND=%d\n",
+                unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
+                mapcond ? 1 : 0);
             ++automap_transition_log_count;
         }
         report_bus_trace("AUTOMAP-EXIT");
         history_dump_requested = true;
     }
 
-    // RTL transfers rom_m1_access0 to rom_m1_access only when M1 goes low.
-    rom_m1_access = rom_m1_access0;
-    map_after_fetch = false;
-    unmap_after_fetch = false;
+    m1_state_pending = false;
 }
 
 void divmmc_debug_trace_state(unsigned address)
@@ -801,34 +781,42 @@ bool divmmc_take_history_dump_request()
 
 void divmmc_sd_select(unsigned char value, unsigned pc)
 {
-    // Sizif-512 RTL: sd_cs <= bus.d[0]. SD CS is active-low.
-    const bool selected = (value & 0x01) == 0;
-    if (selected == card_selected)
+    // MicroDRV E7 has two independent active-low selects on D0 and D1.
+    // The configured disk image is connected to CS0; CS1 is tracked as an
+    // unpopulated connector and therefore never aliases the CS0 image.
+    const bool selected0 = (value & 0x01) == 0;
+    const bool selected1 = (value & 0x02) == 0;
+    const bool old_selected0 = card_selected;
+    const bool old_selected1 = card1_selected;
+
+    if (selected0 == old_selected0 && selected1 == old_selected1)
         return;
 
-    // Preserve SPI transaction state before deselecting the card. This is
-    // especially useful for diagnosing an interrupted CMD17 data transfer:
-    // response_pos/response_size show exactly how many queued bytes the host
-    // consumed before raising CS.
-    if (!selected)
+    if (old_selected0 && !selected0)
     {
-        printf("[DIVMMC] SD DESELECT value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
+        printf("[DIVMMC] SD DESELECT CS0 value=%02X PC=%04X last_io_pc=%04X response_pc=%04X-%04X cmd_bytes=%u response_pos=%u response_size=%u remaining=%u multi_read=%d multi_sector=%lu write=%d\n",
             value, pc & 0xFFFF, last_sd_io_pc & 0xFFFF, response_first_read_pc & 0xFFFF, response_last_read_pc & 0xFFFF, command_size, response_pos, response_size,
             response_size >= response_pos ? response_size - response_pos : 0,
             multi_read_active ? 1 : 0, multi_read_sector,
             receiving_write_data ? 1 : 0);
     }
 
-    card_selected = selected;
-    last_sd_io_pc = pc;
-    response_first_read_pc = response_last_read_pc = 0;
-    printf("[DIVMMC] SD CS=%d value=%02X PC=%04X idle=%d sectors=%lu\n",
-        card_selected ? 1 : 0, value, pc & 0xFFFF, card_idle ? 1 : 0, card_sectors);
-    command_size = response_size = response_pos = 0;
-    awaiting_write_token = receiving_write_data = false;
-    multi_read_active = multi_write_active = false;
-}
+    card_selected = selected0;
+    card1_selected = selected1;
+    printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d CS1_IMAGE=0\n",
+        value, pc & 0xFFFF, card_selected ? 1 : 0,
+        card1_selected ? 1 : 0);
 
+    // Reset the SPI transaction only when the image-backed CS0 changes.
+    if (old_selected0 != selected0)
+    {
+        last_sd_io_pc = pc;
+        response_first_read_pc = response_last_read_pc = 0;
+        command_size = response_size = response_pos = 0;
+        awaiting_write_token = receiving_write_data = false;
+        multi_read_active = multi_write_active = false;
+    }
+}
 void divmmc_sd_write(unsigned char value, unsigned pc)
 {
     if (!enabled || !card_selected || !card_image)
