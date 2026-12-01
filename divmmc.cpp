@@ -45,6 +45,11 @@ namespace
     static unsigned divmmc_fs_init_trace_reads = 0;
     // Trace actual DivMMC ROM fetches around filesystem-init return to caller.
     static unsigned divmmc_fs_rom_trace_reads = 0;
+    // Trace post-ESXDOS execution at the Z80 M1 boundary, including RAM code
+    // and the first instructions after the DivMMC automap exit.
+    static bool divmmc_post_esx_m1_trace_active = false;
+    static bool divmmc_post_esx_saw_automap_exit = false;
+    static unsigned divmmc_post_esx_m1_trace_count = 0;
     static unsigned divmmc_mbr_post_inir_reads = 0;
     static bool divmmc_mbr_field_trace_trigger = false;
     // Aggregate hot-path bus traffic instead of printing every byte.
@@ -766,6 +771,9 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
                 cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
                 cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
             divmmc_boot_err_stub_used = true;
+            divmmc_post_esx_m1_trace_active = true;
+            divmmc_post_esx_saw_automap_exit = false;
+            divmmc_post_esx_m1_trace_count = 0;
             cpu.pc = 0x0215;
             value = 0x00; // consume this fetch as NOP; next fetch starts at $0215
         }
@@ -1008,6 +1016,20 @@ void divmmc_m1_pre_fetch(unsigned address)
     m1_is_automapped = automapped;
     m1_state_pending = true;
 
+    // Unlike the ROM-fetch trace, this observes every opcode boundary,
+    // including execution from DivMMC SRAM and the host ROM after unmapping.
+    if (divmmc_post_esx_m1_trace_active &&
+        divmmc_post_esx_m1_trace_count < 4096)
+    {
+        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\\n",
+            ++divmmc_post_esx_m1_trace_count, address & 0xFFFF,
+            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
+            cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
+            cpu.iy & 0xFFFF, cpu.sp & 0xFFFF, (unsigned)bank,
+            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
+            mapcond ? 1 : 0, divmmc_post_esx_saw_automap_exit ? 1 : 0);
+    }
+
     if (map3dxx || mapterm)
         map_trigger_address = address;
     if (!map1f00)
@@ -1042,6 +1064,8 @@ void divmmc_m1_post_fetch()
             ++automap_transition_log_count;
         }
         report_bus_trace("AUTOMAP-EXIT");
+        if (divmmc_post_esx_m1_trace_active)
+            divmmc_post_esx_saw_automap_exit = true;
         history_dump_requested = true;
     }
 
