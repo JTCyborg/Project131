@@ -260,28 +260,32 @@ void Z80FAST step()
        }
    }
 
-   // The ROM calls its string-output helper at 0196 for "Device not found".
-   // Dump the immediately preceding instruction history once to identify
-   // the branch that selected this error path.
-   if (!divmmc_device_error_context_dumped &&
-       instruction_pc == 0x0196 && opcode == 0xCD) {
-       divmmc_device_error_context_dumped = true;
-       static const char* source_name[] = { "BASE", "DIVMMC", "VGA" };
-       printf("[DIVMMC] DEVICE-NOT-FOUND-CONTEXT-BEGIN PC=%04X NEXT=%04X SP=%04X\\n",
-           instruction_pc, cpu.pc & 0xFFFF, cpu.sp & 0xFFFF);
-       unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
-       for (unsigned i = 0; i < divmmc_history_count; ++i) {
-           const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
-           const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
-           printf("[DIVMMC] ERRCTX n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
-               i, r.pc, r.opcode, src, r.next_pc,
-               r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
-               r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
+   // 0196 is a generic ROM string-output helper, not a unique error path.
+   // Record each call's caller state and the actual string addressed by HL.
+   if (instruction_pc == 0x0196 && opcode == 0xCD) {
+       static unsigned divmmc_string_call_count = 0;
+       if (divmmc_string_call_count < 16) {
+           static const char* source_name[] = { "BASE", "DIVMMC", "VGA" };
+           unsigned call_no = divmmc_string_call_count++;
+           printf("[DIVMMC] STRING-CALL-BEGIN n=%u PC=%04X NEXT=%04X HL=%04X SP=%04X\\n",
+               call_no, instruction_pc, cpu.pc & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+           unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
+           for (unsigned i = 0; i < divmmc_history_count; ++i) {
+               const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
+               const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
+               printf("[DIVMMC] STRCTX n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
+                   i, r.pc, r.opcode, src, r.next_pc,
+                   r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
+                   r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
+           }
+           printf("[DIVMMC] STRING-DATA");
+           for (unsigned i = 0; i < 48; ++i) {
+               unsigned char ch = rm((cpu.hl + i) & 0xFFFF);
+               printf(" %02X", ch);
+               if (ch == 0) break;
+           }
+           printf("\\n[DIVMMC] STRING-CALL-END n=%u\\n", call_no);
        }
-       printf("[DIVMMC] ERROR-STRING");
-       for (unsigned i = 0; i < 20; ++i)
-           printf(" %02X", rm(0x00A1 + i));
-       printf("\\n[DIVMMC] DEVICE-NOT-FOUND-CONTEXT-END\\n");
    }
 
    if (divmmc_take_history_dump_request() && divmmc_history_dump_count < 16) {
