@@ -10,6 +10,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value);
 bool divmmc_mem_write(unsigned address, unsigned char value);
 void divmmc_m1_pre_fetch(unsigned address);
 void divmmc_m1_post_fetch();
+bool divmmc_take_history_dump_request();
 void divmmc_debug_trace_state(unsigned address);
 void divmmc_sd_select(unsigned char value, unsigned pc);
 void divmmc_sd_write(unsigned char value, unsigned pc);
