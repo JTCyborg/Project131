@@ -57,6 +57,8 @@ static bool divmmc_mbr_field_trace_trigger = false;
 
     static FILE* card_image = nullptr;
     static unsigned long card_sectors = 0;
+    // SDHC uses sector addresses; SDSC uses byte addresses.
+    static bool card_high_capacity = false;
     static bool card_selected = false;
     static bool card_idle = true;
     static bool app_command = false;
@@ -216,9 +218,10 @@ static bool divmmc_mbr_field_trace_trigger = false;
             app_command = false;
             queue_byte(card_idle ? 0x01 : 0x00);
             break;
-        case 58: // CMD58: READ_OCR, SDHC/high-capacity
+        case 58: // CMD58: READ_OCR; CCS is set only for SDHC/SDXC.
             queue_byte(card_idle ? 0x01 : 0x00);
-            queue_byte(0x40); queue_byte(0xFF); queue_byte(0x80); queue_byte(0x00);
+            queue_byte(card_high_capacity ? 0x40 : 0x00);
+            queue_byte(0xFF); queue_byte(0x80); queue_byte(0x00);
             break;
         case 16: // CMD16: SET_BLOCKLEN
             queue_byte(arg == 512 ? 0x00 : 0x04);
@@ -233,21 +236,58 @@ static bool divmmc_mbr_field_trace_trigger = false;
             memset(register_buffer, 0, sizeof(register_buffer));
             if (cmd == 9)
             {
-                const unsigned long c_size = card_sectors >= 1024 ?
-                    ((card_sectors / 1024) - 1) : 0;
-                register_buffer[0] = 0x40; // CSD structure v2 (SDHC)
                 register_buffer[1] = 0x0E;
                 register_buffer[2] = 0x00;
                 register_buffer[3] = 0x32;
                 register_buffer[4] = 0x5B;
-                register_buffer[5] = 0x59;
-                register_buffer[7] = (unsigned char)((c_size >> 16) & 0x3F);
-                register_buffer[8] = (unsigned char)(c_size >> 8);
-                register_buffer[9] = (unsigned char)c_size;
-                register_buffer[10] = 0x7F;
                 register_buffer[11] = 0x80;
                 register_buffer[12] = 0x0A;
                 register_buffer[13] = 0x40;
+                if (card_high_capacity)
+                {
+                    const unsigned long c_size = card_sectors >= 1024 ? ((card_sectors / 1024) - 1) : 0;
+                    register_buffer[0] = 0x40;
+                    register_buffer[5] = 0x59;
+                    register_buffer[7] = (unsigned char)((c_size >> 16) & 0x3F);
+                    register_buffer[8] = (unsigned char)(c_size >> 8);
+                    register_buffer[9] = (unsigned char)c_size;
+                    register_buffer[10] = 0x7F;
+                }
+                else
+                {
+                    unsigned read_bl_len = 9, c_size_mult = 0;
+                    unsigned long unit_sectors = 0, c_size = 0;
+                    bool represented = false;
+                    for (read_bl_len = 9; read_bl_len <= 10 && !represented; ++read_bl_len)
+                    {
+                        for (c_size_mult = 0; c_size_mult <= 7; ++c_size_mult)
+                        {
+                            unit_sectors = 1UL << (read_bl_len - 9 + c_size_mult + 2);
+                            if (card_sectors && (card_sectors % unit_sectors) == 0 &&
+                                (card_sectors / unit_sectors) <= 4096)
+                            {
+                                c_size = (card_sectors / unit_sectors) - 1;
+                                represented = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!represented)
+                    {
+                        read_bl_len = 10; c_size_mult = 7;
+                        unit_sectors = 1UL << 9;
+                        c_size = card_sectors / unit_sectors;
+                        if (c_size) --c_size;
+                        if (c_size > 4095) c_size = 4095;
+                    }
+                    register_buffer[0] = 0x00;
+                    register_buffer[5] = (unsigned char)(read_bl_len & 0x0F);
+                    register_buffer[6] = (unsigned char)(0x80 | ((c_size >> 10) & 0x03));
+                    register_buffer[7] = (unsigned char)(c_size >> 2);
+                    register_buffer[8] = (unsigned char)((c_size & 0x03) << 6);
+                    register_buffer[9] = (unsigned char)((c_size_mult >> 1) & 0x03);
+                    register_buffer[10] = (unsigned char)(0x7F | ((c_size_mult & 1) << 7));
+                }
             }
             else
             {
@@ -279,25 +319,32 @@ static bool divmmc_mbr_field_trace_trigger = false;
             queue_byte(0x00);
             break;
         case 17: // CMD17: READ_SINGLE_BLOCK
-            // SDHC uses block-addressed arguments. Read the sector exactly once;
+            // SDHC uses sector addresses; SDSC uses byte addresses.
             // queue_read_block() also performs I/O and must not be called here
             // after a separate seek/fread.
-            if (card_idle || !seek_sector(arg) ||
-                fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
             {
-                queue_byte(card_idle ? 0x01 : 0x04);
-                printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX PC=%04X sectors=%lu\n", arg, command_start_pc & 0xFFFF, card_sectors);
-                break;
-            }
+                const unsigned long sector = card_high_capacity ? arg : (arg / 512);
+                if (card_idle || (!card_high_capacity && (arg & 511)) || !seek_sector(sector) ||
+                    fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
+                {
+                    queue_byte(card_idle ? 0x01 : 0x04);
+                    printf("[DIVMMC] SD CMD17-FAIL ARG=%08lX SECTOR=%lu MODE=%s PC=%04X sectors=%lu\n",
+                        arg, sector, card_high_capacity ? "SDHC" : "SDSC", command_start_pc & 0xFFFF, card_sectors);
+                    break;
+                }
             // ZEsarUX MMC SPI timing: one NCR/dummy byte precedes R1.
             // The host sees FF, then R1=00, data token FE, payload and CRC.
             queue_byte(0xFF);
             queue_byte(0x00);
             queue_data_packet(sector_buffer, sizeof(sector_buffer));
-            printf("[DIVMMC] SD CMD17-DATA ARG=%08lX PC=%04X bytes=512\n", arg, command_start_pc & 0xFFFF);
+                printf("[DIVMMC] SD CMD17-DATA ARG=%08lX SECTOR=%lu MODE=%s PC=%04X bytes=512\n",
+                    arg, sector, card_high_capacity ? "SDHC" : "SDSC", command_start_pc & 0xFFFF);
+            }
             break;
         case 18: // CMD18: READ_MULTIPLE_BLOCK
-            if (card_idle || arg >= card_sectors || !seek_sector(arg))
+            {
+            const unsigned long sector = card_high_capacity ? arg : (arg / 512);
+            if (card_idle || (!card_high_capacity && (arg & 511)) || sector >= card_sectors || !seek_sector(sector))
             {
                 queue_byte(card_idle ? 0x01 : 0x04);
                 break;
@@ -305,34 +352,41 @@ static bool divmmc_mbr_field_trace_trigger = false;
             // Match the single-block SPI response timing: NCR before R1.
             queue_byte(0xFF);
             queue_byte(0x00);
-            multi_read_sector = arg;
+            multi_read_sector = sector;
             multi_read_active = queue_read_block(multi_read_sector++);
+            }
             break;
         case 25: // CMD25: WRITE_MULTIPLE_BLOCK
-            if (card_idle || !card_image || arg >= card_sectors)
+            {
+            const unsigned long sector = card_high_capacity ? arg : (arg / 512);
+            if (card_idle || !card_image || (!card_high_capacity && (arg & 511)) || sector >= card_sectors)
             {
                 queue_byte(card_idle ? 0x01 : 0x04);
                 break;
             }
             queue_byte(0x00);
-            write_sector = arg;
+            write_sector = sector;
             multi_write_active = true;
             awaiting_write_token = true;
             receiving_write_data = false;
             sector_write_pos = write_crc_bytes = 0;
+            }
             break;
         case 24: // CMD24: WRITE_BLOCK
-            if (card_idle || !card_image || arg >= card_sectors)
+            {
+            const unsigned long sector = card_high_capacity ? arg : (arg / 512);
+            if (card_idle || !card_image || (!card_high_capacity && (arg & 511)) || sector >= card_sectors)
             {
                 queue_byte(card_idle ? 0x01 : 0x04);
                 break;
             }
             queue_byte(0x00);
-            write_sector = arg;
+            write_sector = sector;
             multi_write_active = false;
             awaiting_write_token = true;
             receiving_write_data = false;
             sector_write_pos = write_crc_bytes = 0;
+            }
             break;
         default:
             queue_byte((unsigned char)((card_idle ? 0x01 : 0x00) | 0x04));
@@ -378,6 +432,7 @@ void divmmc_reset()
     if (enabled && image_path[0])
         card_image = fopen(image_path, "r+b");
     card_sectors = 0;
+    card_high_capacity = false;
     if (card_image)
     {
 #ifdef _MSC_VER
@@ -399,9 +454,10 @@ void divmmc_reset()
 #endif
     }
 
-    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d Image=%s image_open=%d sectors=%lu\n",
+    card_high_capacity = card_sectors > 4194304UL; // >2 GiB; smaller images are SDSC.
+    printf("[DIVMMC] RESET model=%d enabled=%d ROM=%s rom_loaded=%d Image=%s image_open=%d sectors=%lu card_type=%s\n",
         (int)conf.mem_model, enabled ? 1 : 0, rom_path, rom_loaded ? 1 : 0,
-        image_path, card_image ? 1 : 0, card_sectors);
+        image_path, card_image ? 1 : 0, card_sectors, card_high_capacity ? "SDHC" : "SDSC");
 
     card_selected = false;
     card_idle = true;
