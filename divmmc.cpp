@@ -127,6 +127,31 @@ static bool divmmc_mbr_field_trace_trigger = false;
             response[response_size++] = value;
     }
 
+    // SD data blocks always carry CRC16, including when command CRC checking
+    // is disabled. This matches the Sizif-512 SPI card model.
+    static unsigned short sd_crc16(const unsigned char* data, unsigned size)
+    {
+        unsigned short crc = 0;
+        while (size--)
+        {
+            crc ^= (unsigned short)(*data++) << 8;
+            for (unsigned bit = 0; bit < 8; ++bit)
+                crc = (unsigned short)((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
+        }
+        return crc;
+    }
+
+    static void queue_data_packet(const unsigned char* data, unsigned size)
+    {
+        queue_byte(0xFF);
+        queue_byte(0xFE);
+        for (unsigned i = 0; i < size; ++i)
+            queue_byte(data[i]);
+        const unsigned short crc = sd_crc16(data, size);
+        queue_byte((unsigned char)(crc >> 8));
+        queue_byte((unsigned char)crc);
+    }
+
     static void queue_r1(unsigned char value)
     {
         response_size = response_pos = 0;
@@ -148,9 +173,7 @@ static bool divmmc_mbr_field_trace_trigger = false;
     {
         if (!seek_sector(sector) || fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
             return false;
-        queue_byte(0xFE);
-        for (unsigned i = 0; i < sizeof(sector_buffer); ++i) queue_byte(sector_buffer[i]);
-        queue_byte(0xFF); queue_byte(0xFF);
+        queue_data_packet(sector_buffer, sizeof(sector_buffer));
         return true;
     }
 
@@ -267,11 +290,7 @@ static bool divmmc_mbr_field_trace_trigger = false;
             // The host sees FF, then R1=00, data token FE, payload and CRC.
             queue_byte(0xFF);
             queue_byte(0x00);
-            queue_byte(0xFE);
-            for (unsigned i = 0; i < sizeof(sector_buffer); ++i)
-                queue_byte(sector_buffer[i]);
-            queue_byte(0xFF);
-            queue_byte(0xFF);
+            queue_data_packet(sector_buffer, sizeof(sector_buffer));
             printf("[DIVMMC] SD CMD17-DATA ARG=%08lX PC=%04X bytes=512\n", arg, command_start_pc & 0xFFFF);
             break;
         case 18: // CMD18: READ_MULTIPLE_BLOCK
