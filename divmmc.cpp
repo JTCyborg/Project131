@@ -379,8 +379,13 @@ namespace
             queue_byte(0x01);
             break;
         case 8: // CMD8: SEND_IF_COND (SD v2)
+            // R7 returns the interface-condition argument, including the
+            // caller's voltage window and check pattern (normally 0x000001AA).
             queue_byte(card_idle ? 0x01 : 0x00);
-            queue_byte(0x00); queue_byte(0x00); queue_byte(0x01); queue_byte(0xAA);
+            queue_byte((unsigned char)(arg >> 24));
+            queue_byte((unsigned char)(arg >> 16));
+            queue_byte((unsigned char)(arg >> 8));
+            queue_byte((unsigned char)arg);
             break;
         case 55: // CMD55: APP_CMD prefix
             app_command = true;
@@ -397,9 +402,12 @@ namespace
             app_command = false;
             queue_byte(card_idle ? 0x01 : 0x00);
             break;
-        case 58: // CMD58: READ_OCR; CCS is set only for SDHC/SDXC.
+        case 58: // CMD58: READ_OCR.
+            // OCR[31] (power-up status) is set only after initialization;
+            // OCR[30] (CCS) identifies sector-addressed SDHC/SDXC media.
             queue_byte(card_idle ? 0x01 : 0x00);
-            queue_byte(card_high_capacity ? 0x40 : 0x00);
+            queue_byte((card_idle ? 0x00 : 0x80) |
+                (card_high_capacity ? 0x40 : 0x00));
             queue_byte(0xFF); queue_byte(0x80); queue_byte(0x00);
             break;
         case 16: // CMD16: SET_BLOCKLEN
