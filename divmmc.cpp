@@ -976,9 +976,11 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     address &= 0xFFFF;
 
-    // MicroDRV 3256/divmmc.vhd updates the automap latches from M1/MREQ
-    // and does not gate those latches on EPROM or MAPRAM. Those signals
-    // affect ROMCS/ROMOE/RAMOE, not whether the automap state is remembered.
+    // Exact MicroDRV CPLD latch equations, evaluated on each M1/MREQ edge:
+    //   mapcond' = mapterm | map3DXX | (mapcond & map1F00)
+    //   automap' = mapcond | map3DXX
+    // Both right-hand sides use the OLD latch values. In particular,
+    // mapcond and automap are distinct one-M1-stage state bits.
     const bool map_entry =
         address == 0x0000 || address == 0x0008 ||
         address == 0x0038 || address == 0x0066 ||
@@ -987,28 +989,21 @@ void divmmc_m1_pre_fetch(unsigned address)
     const bool unmap_exit = address >= 0x1FF8 && address <= 0x1FFF;
 
     const bool old_automapped = automapped;
-    bool next_automapped = old_automapped;
+    const bool old_mapcond = mapcond;
+    const bool next_mapcond =
+        map_entry || map_3dxx || (old_mapcond && !unmap_exit);
+    const bool next_automapped = old_mapcond || map_3dxx;
 
-    if (!old_automapped) {
-        if (map_3dxx)
-            next_automapped = true;       // immediate, before this M1 read
-        else if (map_entry)
-            next_automapped = true;       // delayed until after this M1 read
-    } else if (unmap_exit) {
-        next_automapped = false;          // delayed until after this M1 read
-    }
-
-    // 3Dxx is the one immediate trigger: its opcode itself must be read
-    // from DivMMC SRAM. Other entry/exit transitions are applied post-M1.
-    if (map_3dxx && !old_automapped)
-        automapped = true;
+    // The CPLD changes both latches at the falling /MREQ edge belonging to
+    // this M1 cycle. Applying the new automap state before xm() is essential:
+    // normal entry/exit triggers use the previous MAPCOND value, while 3Dxx
+    // is immediate because MAP3DXX is ORed directly into AUTOMAP.
+    mapcond = next_mapcond;
+    automapped = next_automapped;
 
     m1_was_automapped = old_automapped;
     m1_is_automapped = next_automapped;
     m1_state_pending = true;
-
-    // Keep MAPCOND as the retained automap request state for diagnostics.
-    mapcond = next_automapped;
 
     if (divmmc_post_esx_m1_trace_active &&
         divmmc_post_esx_m1_trace_count < 4096)
@@ -1018,7 +1013,7 @@ void divmmc_m1_pre_fetch(unsigned address)
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
             cpu.iy & 0xFFFF, cpu.sp & 0xFFFF, (unsigned)bank,
-            conmem ? 1 : 0, mapram ? 1 : 0, next_automapped ? 1 : 0,
+            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
             mapcond ? 1 : 0, divmmc_post_esx_saw_automap_exit ? 1 : 0);
     }
 
