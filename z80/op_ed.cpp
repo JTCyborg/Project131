@@ -450,8 +450,9 @@ static Z80OPCODE ope_A1(Z80 *cpu) { // cpi
 }
 static Z80OPCODE ope_A2(Z80 *cpu) { // ini | M:4 T:16 (4, 5, 3, 4)
    cpu->memptr = cpu->bc+1;
-   cpu->t += 8;
+   cpu->t += 4; // opcode fetches + I/O address setup; IORQ is now active
    u8 tmp = cpu->in(cpu->bc);
+   cpu->t += 4; // finish the memory-write/internal T-states after the read
    cpu->MemIf->wm(cpu->hl++, tmp);
    cpu->b--;
    u8 ftmp = tmp + cpu->c + 1;
@@ -492,8 +493,9 @@ static Z80OPCODE ope_A9(Z80 *cpu) { // cpd
 }
 static Z80OPCODE ope_AA(Z80 *cpu) { // ind | M:4 T:16 (4, 5, 3, 4)
    cpu->memptr = cpu->bc-1;
-   cpu->t += 8;
+   cpu->t += 4; // opcode fetches + I/O address setup; IORQ is now active
    u8 tmp = cpu->in(cpu->bc);
+   cpu->t += 4; // finish the memory-write/internal T-states after the read
    cpu->MemIf->wm(cpu->hl--, tmp);
    cpu->b--;
    u8 ftmp = tmp + cpu->c - 1;
@@ -549,11 +551,12 @@ static Z80OPCODE ope_B1(Z80 *cpu) { // cpir
     }
 }
 static Z80OPCODE ope_B2(Z80 *cpu) { // inir | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | BC==0 M:4 T:16 (4, 5, 3, 4)
-    cpu->t += 8;
+    cpu->t += 4; // I/O read cycle ends here; the CPLD sees the real IORQ window
     cpu->memptr = cpu->bc + 1;
     {
         const unsigned short dst = cpu->hl;
         const unsigned char value = cpu->in(cpu->bc);
+        cpu->t += 4; // memory write and trailing internal T-states
         cpu->MemIf->wm(dst, value);
         cpu->hl++;
     }
@@ -621,9 +624,11 @@ static Z80OPCODE ope_B9(Z80 *cpu) { // cpdr
     }
 }
 static Z80OPCODE ope_BA(Z80 *cpu) { // indr | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | BC==0 M:4 T:16 (4, 5, 3, 4)
-    cpu->t += 8;
+    cpu->t += 4; // I/O read cycle ends here; the CPLD sees the real IORQ window
     cpu->memptr = cpu->bc - 1;
-    cpu->MemIf->wm(cpu->hl--, cpu->in(cpu->bc));
+    const unsigned char value = cpu->in(cpu->bc);
+    cpu->t += 4; // memory write and trailing internal T-states
+    cpu->MemIf->wm(cpu->hl--, value);
     dec8(cpu, cpu->b);
     if(cpu->b)
     {
