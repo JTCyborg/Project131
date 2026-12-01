@@ -1198,12 +1198,15 @@ static void divmmc_spi_io_window(bool write, unsigned char data,
     // I/O machine cycle. IDLE/SAMPLE see those actual active bus phases.
     divmmc_spi_clock_edge(true, write, data, pc);
 
-    // The Z80 samples input data on the T3 edge. toCPUByte is a register
-    // output, so sample its old value before the following falling edge.
+    // Keep IORQ/RD/WR active through both falling edges of the I/O
+    // window. The Z80 samples the data bus at the end of T3, after the
+    // second edge. This matters when a read overlaps TState=15: the VHDL
+    // completes the previous byte and updates toCPUByte on that edge.
+    divmmc_spi_clock_edge(true, write, data, pc);
+
     if (read_value)
         *read_value = spi_to_cpu_byte;
 
-    divmmc_spi_clock_edge(true, write, data, pc);
     spi_last_time = now;
     spi_time_initialized = true;
 }
