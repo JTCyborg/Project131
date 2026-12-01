@@ -57,11 +57,12 @@ u8 xm(unsigned addr)
        return fontatm2[idx];
    }
    u8 value = *am_r(addr);
-   // Diagnose the ZX ROM RST 10 vector after DivMMC unmaps.
-   // The expected 48K ROM vector at 0010 is JP 15F2.
-   if (cpu.pc <= 0x0013 && addr <= 0x0012) {
-      printf("[DIVMMC] BASE-ROM-VECTOR-READ PC=%04X ADDR=%04X VALUE=%02X BANKR0=%X SOURCE=BASE\\n",
-         cpu.pc & 0xFFFF, addr & 0xFFFF, value, (unsigned)bankr[0]);
+   // Keep only a few samples; the bank transition itself is traced in set_banks().
+   static unsigned divmmc_vector_read_samples = 0;
+   if (divmmc_vector_read_samples < 12 && cpu.pc <= 0x0013 && addr <= 0x0012) {
+      ++divmmc_vector_read_samples;
+      printf("[DIVMMC] BASE-ROM-VECTOR-READ PC=%04X ADDR=%04X VALUE=%02X BANKR0=%p SOURCE=BASE\n",
+         cpu.pc & 0xFFFF, addr & 0xFFFF, value, (void*)bankr[0]);
    }
    return value;
 }
