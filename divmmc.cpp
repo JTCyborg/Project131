@@ -1226,7 +1226,7 @@ unsigned char divmmc_sd_read(unsigned pc)
     const bool trace_crc_read = pc >= 0x1F0A && pc <= 0x1F10;
     if (trace_crc_read)
     {
-        printf("[DIVMMC] SPI-IN-CALL PC=%04X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\\n",
+        printf("[DIVMMC] SPI-IN-CALL PC=%04X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
             pc & 0xFFFF,
             (unsigned long long)comp.t_states + cpu.t,
             (unsigned)spi_state, (unsigned)spi_tstate,
@@ -1238,7 +1238,7 @@ unsigned char divmmc_sd_read(unsigned pc)
 
     if (trace_crc_read)
     {
-        printf("[DIVMMC] SPI-IN-RETURN PC=%04X VALUE=%02X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\\n",
+        printf("[DIVMMC] SPI-IN-RETURN PC=%04X VALUE=%02X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
             pc & 0xFFFF, value,
             (unsigned long long)comp.t_states + cpu.t,
             (unsigned)spi_state, (unsigned)spi_tstate,
