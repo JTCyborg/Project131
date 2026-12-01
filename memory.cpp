@@ -306,6 +306,45 @@ void set_banks()
    bankw[0] = bankr[0] = bank0;
    bankw[3] = bankr[3] = bank3;
 
+   // One-shot forensic snapshot immediately before the Pentagon SOS ROM
+   // switch can lead execution back to address $0000 (BASIC 48 handoff).
+   // The file is a flat 64 KiB logical Z80 memory image in address order.
+   if (conf.mem_model == MM_PENTAGON && divmmc_enabled() &&
+       bank0 == base_sos_rom && divmmc_old_bank0 != bank0 &&
+       (cpu.pc & 0xFFFF) >= 0x6000 && (cpu.pc & 0xFFFF) < 0x8000)
+   {
+       static bool divmmc_basic48_transition_snapshot_done = false;
+       if (!divmmc_basic48_transition_snapshot_done)
+       {
+           divmmc_basic48_transition_snapshot_done = true;
+           FILE* snapshot = fopen("divmmc_basic48_transition.bin", "wb");
+           if (snapshot)
+           {
+               bool complete = true;
+               for (unsigned page = 0; page < 4; ++page)
+               {
+                   if (fwrite(bankr[page], 1, PAGE, snapshot) != PAGE)
+                   {
+                       complete = false;
+                       break;
+                   }
+               }
+               fclose(snapshot);
+               printf("[DIVMMC] BASIC48-TRANSITION-SNAPSHOT file=divmmc_basic48_transition.bin size=%u complete=%d trigger_pc=%04X ROM=SOS P7FFD=%02X FLAGS=%08X BANK0=%p BANK1=%p BANK2=%p BANK3=%p A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+                   4U * PAGE, complete ? 1 : 0, cpu.pc & 0xFFFF,
+                   comp.p7FFD, comp.flags, (void*)bankr[0], (void*)bankr[1],
+                   (void*)bankr[2], (void*)bankr[3], cpu.a, cpu.f,
+                   cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+                   cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
+           }
+           else
+           {
+               printf("[DIVMMC] BASIC48-TRANSITION-SNAPSHOT ERROR: cannot create divmmc_basic48_transition.bin errno=%d\n",
+                   errno);
+           }
+       }
+   }
+
    if (bankr[0] >= ROM_BASE_M) bankw[0] = TRASH_M;
    if (bankr[1] >= ROM_BASE_M) bankw[1] = TRASH_M;
    if (bankr[2] >= ROM_BASE_M) bankw[2] = TRASH_M;
