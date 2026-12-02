@@ -38,7 +38,8 @@ namespace
         unsigned char block[512];
         unsigned block_pos;
         unsigned long block_sector;
-        bool write_wait, write_data, multi_read, multi_write;\n        unsigned write_crc_bytes;
+        bool write_wait, write_data, multi_read, multi_write;
+        unsigned write_crc_bytes;
         unsigned long next_sector;
         unsigned char cid[16], csd[16];
 
