@@ -669,10 +669,19 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     if (g_cs_valid)
     {
         g_card = (g_cs_value == 2) ? 0 : 1;
-        Card& c = card();
-        c.command_bytes = 0;
-        c.response_size = c.response_pos = 0;
-        c.write_wait = c.write_data = c.multi_read = c.multi_write = false;
+
+        // E7 is a pair of independent active-low CS latches in the
+        // MicroDRV hardware. Rewriting the same CS value does not create
+        // a card-select edge and must not discard an in-flight SD response
+        // or command. Abort transient transfer state only when the CS
+        // value actually changes.
+        if (old_cs_value != g_cs_value || old_cs_valid != g_cs_valid)
+        {
+            Card& c = card();
+            c.command_bytes = 0;
+            c.response_size = c.response_pos = 0;
+            c.write_wait = c.write_data = c.multi_read = c.multi_write = false;
+        }
     }
     if (old_cs_value != g_cs_value || old_cs_valid != g_cs_valid)
         printf("[DIVMMC] SD-CS VALUE=%02X PC=%04X SELECTED=%d CARD=%u\n",
