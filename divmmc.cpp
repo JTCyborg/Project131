@@ -656,7 +656,10 @@ void divmmc_reset()
     rom_read_count = sram_write_count = 0;
     rom_write_ignored_count = sram_write_blocked_count = 0;
     divmmc_mbr_post_inir_reads = 0;
-    memset(divmmc_memory, 0, sizeof(divmmc_memory));
+    // SRAM is battery-backed/persistent DivMMC RAM. Spectron's hardware reset
+    // resets the SD card devices but does not erase DivMMC SRAM. Keep its
+    // contents across F12 hardware resets; the static backing store is zero
+    // initialized only when the emulator process starts.
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
 
@@ -1038,7 +1041,7 @@ void divmmc_m1_pre_fetch(unsigned address)
 
     const bool old_automapped = automapped;
 
-    // Match ZEsarUX diviface_pre_opcode_fetch()/post_opcode_fetch():
+    // Match Spectron DivMmcDevice.BeforeFetch()/AfterFetch():
     // 3Dxx pages immediately before the opcode fetch; vector/tape entry
     // points and 1FF8-1FFF exits change mapping only after that opcode
     // has been fetched. Applying all transitions before xm() changes which
@@ -1103,7 +1106,7 @@ void divmmc_m1_post_fetch()
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-SET ZESARUX M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
+            printf("[DIVMMC] AUTOMAP-SET SPECTRON M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
                 map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
                 mapram ? 1 : 0, eprom_enabled ? 1 : 0);
             ++automap_transition_log_count;
@@ -1113,7 +1116,7 @@ void divmmc_m1_post_fetch()
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-CLEAR ZESARUX M1 EXIT=%04X PC=%04X\n",
+            printf("[DIVMMC] AUTOMAP-CLEAR SPECTRON M1 EXIT=%04X PC=%04X\n",
                 unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
             ++automap_transition_log_count;
         }
@@ -1146,23 +1149,38 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     divmmc_spi_advance_to((unsigned long long)comp.t_states + cpu.t);
 
     const unsigned selection = value & 0x03;
-    const bool selected0 = selection == 0x02;
-    const bool selected1 = selection == 0x01;
-    const bool valid_selection = selected0 || selected1;
 
-    // ZEsarUX mmc_cs() treats 00 (both asserted) and 11 (both released)
-    // as invalid. Neither card may consume commands in either state.
-    // It also resets the selected card's command/response transaction on
-    // EVERY valid E7 write, not only when the CS value changes.
-    invalid_cs_selected = !valid_selection;
-    card_selected = valid_selection;
-    cs0_selected = (value & 0x01) == 0;
-    cs1_selected = (value & 0x02) == 0;
-
-    if (valid_selection)
+    // Match Spectron's E7 handling:
+    //   11 -> eject both cards;
+    //   x0 with bit 1 set (10) -> select card 0;
+    //   0x with bit 0 set (01) -> select card 1;
+    //   00 -> no change to the active card/device.
+    // In particular, 00 is not an invalid-CS state and must not deselect
+    // the previously selected card.
+    if (selection == 0x03)
     {
-        active_card = selected0 ? 0U : 1U;
-        reset_sd_transaction_state(sd_cards[active_card], pc);
+        card_selected = false;
+        invalid_cs_selected = false;
+        cs0_selected = false;
+        cs1_selected = false;
+        for (unsigned i = 0; i < 2; ++i)
+            reset_sd_transaction_state(sd_cards[i], pc);
+    }
+    else if (selection == 0x02)
+    {
+        active_card = 0;
+        card_selected = true;
+        invalid_cs_selected = false;
+        cs0_selected = true;
+        cs1_selected = false;
+    }
+    else if (selection == 0x01)
+    {
+        active_card = 1;
+        card_selected = true;
+        invalid_cs_selected = false;
+        cs0_selected = false;
+        cs1_selected = true;
     }
 
     printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d VALID=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
