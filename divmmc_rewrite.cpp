@@ -376,16 +376,18 @@ namespace
         while (g_last_time < now) { spi_edge(false, false, 0xFF); ++g_last_time; }
     }
 
-    static void update_shadow_state()
+    // Spectron DivMmcMemory.Paging(): ShadowRom is a latched bus mapping.
+    // PagingControl(CONMEM=0) does not unmap it; only Paging(Off) does.
+    // EEPROM programming suppresses automatic Paging(On/Off), but not the
+    // explicit CONMEM action performed by PagingControl().
+    static void paging(bool on)
     {
-        // CONMEM is the explicit paging request. Automapping is a separate
-        // source of ROMCS and is suppressed while EEPROM programming is enabled.
-        g_shadow_rom_active = g_conmem || (g_automap && !g_eprom);
+        if (g_eprom) return;
+        g_shadow_rom_active = on;
     }
     static bool mapped(unsigned address)
     {
-        return g_enabled && address < 0x4000 &&
-            (g_conmem || (g_automap && !g_eprom));
+        return g_enabled && g_shadow_rom_active && address < 0x4000;
     }
     static unsigned ram_page(unsigned address)
     {
@@ -508,7 +510,9 @@ void divmmc_write_control(unsigned char value)
         break;
     }
 
-    update_shadow_state();
+    // Spectron PagingControl(): setting CONMEM explicitly installs this
+    // memory as the shadow ROM. Clearing CONMEM alone does not remove it.
+    if (g_conmem) g_shadow_rom_active = true;
 
     if (old_conmem != g_conmem || old_mapram != g_mapram || old_bank != g_bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u BANK0=%s BANK1-WR=%d SHADOW=%d\n",
@@ -589,7 +593,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     {
         g_automap = true;
         g_mapcond = true;
-        update_shadow_state();
+        paging(true);
     }
     else if (entry)
         g_map_after = true;
@@ -599,9 +603,18 @@ void divmmc_m1_pre_fetch(unsigned address)
 void divmmc_m1_post_fetch()
 {
     if (!g_enabled || !g_pending) return;
-    if (g_map_after) { g_automap = true; g_mapcond = true; }
-    if (g_unmap_after) { g_automap = false; g_mapcond = false; }
-    if (g_map_after || g_unmap_after) update_shadow_state();
+    if (g_map_after)
+    {
+        g_automap = true;
+        g_mapcond = true;
+        paging(true);
+    }
+    if (g_unmap_after)
+    {
+        g_automap = false;
+        g_mapcond = false;
+        paging(false);
+    }
     g_pending = g_map_after = g_unmap_after = false;
 }
 bool divmmc_take_history_dump_request() { return false; }
