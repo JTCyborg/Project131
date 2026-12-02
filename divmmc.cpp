@@ -12,9 +12,9 @@
 namespace
 {
     static const unsigned DIVMMC_BANK_SIZE = 0x2000;
-    // Project131 DivMMC hardware model: E3 bits 0-5 select 64 SRAM pages
-    // of 8 KiB each (512 KiB total). MAPRAM always uses physical page 3.
-    static const unsigned DIVMMC_BANK_COUNT = 64;
+    // Spectron DivMMC memory model: E3 bits 0-3 select 16 SRAM pages
+    // of 8 KiB each. MAPRAM always uses physical page 3.
+    static const unsigned DIVMMC_BANK_COUNT = 16;
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
     static bool enabled = false;
@@ -76,7 +76,7 @@ namespace
 
     // Keep DivMMC firmware and SRAM in one physical backing region.
     // Keep the 8 KiB firmware image in a 64 KiB allocation slot and place
-    // the MicroDRV 64 x 8 KiB SRAM backing store immediately afterwards.
+    // the Spectron-compatible 16 x 8 KiB SRAM backing store immediately afterwards.
     static const unsigned DIVMMC_FIRMWARE_ALLOCATED_SIZE = 64 * 1024;
     static const unsigned DIVMMC_SRAM_SIZE =
         DIVMMC_BANK_COUNT * DIVMMC_BANK_SIZE;
@@ -228,11 +228,11 @@ namespace
 
     // DivMMC maps the 16 KiB window as two 8 KiB halves:
     // 0000-1FFF = ROM (or MAPRAM page 3), 2000-3FFF = selected SRAM page.
-    // E3 bits 0-5 select the upper-half page; MAPRAM's lower half is fixed
+    // E3 bits 0-3 select the upper-half page; MAPRAM's lower half is fixed
     // to physical SRAM page 3 regardless of the selected bank.
     static unsigned ram_bank(unsigned address)
     {
-        return (address & 0x2000) ? (bank & 0x3FU) : 3U;
+        return (address & 0x2000) ? (bank & 0x0FU) : 3U;
     }
 
     // This is the state of the CPLD automap flip-flop after the latest
@@ -760,7 +760,7 @@ void divmmc_write_control(unsigned char value)
     conmem = (value & 0x80) != 0;
     // MAPRAM is a hardware latch: software may set it, but only reset clears it.
     mapram = mapram || ((value & 0x40) != 0);
-    bank = value & 0x3F;
+    bank = value & 0x0F;
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, romcs_asserted() ? 1 : 0);
