@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 title Project131 - Git synchronization
 
 set "PROJECT_DIR=%~dp0"
@@ -59,8 +59,26 @@ echo [2/4] Checking local changes...
 git -C "%PROJECT_DIR%" status --short
 set "DIRTY="
 for /f "delims=" %%S in ('git -C "%PROJECT_DIR%" status --porcelain') do set "DIRTY=1"
-if defined DIRTY call :make_safety_stash
-if errorlevel 1 goto :error
+if defined DIRTY (
+    echo.
+    echo [INFO] Saving tracked, staged, unstaged and untracked changes.
+    echo [INFO] Ignored build outputs are not included.
+    set "OLD_STASH="
+    set "NEW_STASH="
+    for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "OLD_STASH=%%P"
+    git -C "%PROJECT_DIR%" stash push --include-untracked -m "Project131 auto-sync safety backup"
+    if errorlevel 1 goto :error
+    for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "NEW_STASH=%%P"
+    if not defined NEW_STASH (
+        echo [ERROR] Git did not create the safety stash.
+        goto :error
+    )
+    if "!NEW_STASH!"=="!OLD_STASH!" (
+        echo [ERROR] Git stash reference did not change; refusing to continue.
+        goto :error
+    )
+    set "STASH_SHA=!NEW_STASH!"
+)
 
 echo.
 echo [3/4] Fast-forwarding local branch...
@@ -83,27 +101,6 @@ git -C "%PROJECT_DIR%" status --short --branch
 echo.
 echo [OK] Synchronization completed.
 pause
-exit /b 0
-
-:make_safety_stash
-echo.
-echo [INFO] Saving tracked, staged, unstaged and untracked changes.
-echo [INFO] Ignored build outputs are not included.
-set "OLD_STASH="
-set "NEW_STASH="
-for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "OLD_STASH=%%P"
-git -C "%PROJECT_DIR%" stash push --include-untracked -m "Project131 auto-sync safety backup"
-if errorlevel 1 exit /b 1
-for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "NEW_STASH=%%P"
-if not defined NEW_STASH (
-    echo [ERROR] Git did not create the safety stash.
-    exit /b 1
-)
-if "%NEW_STASH%"=="%OLD_STASH%" (
-    echo [ERROR] Git stash reference did not change; refusing to continue.
-    exit /b 1
-)
-set "STASH_SHA=%NEW_STASH%"
 exit /b 0
 
 :restore_after_failed_merge
