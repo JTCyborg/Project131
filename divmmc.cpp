@@ -26,6 +26,9 @@ namespace
     static bool mapcond = false;
     // Last M1 /MREQ falling-edge transition, retained only for trace reporting.
     static bool m1_state_pending = false;
+    // ZEsarUX-compatible delayed automap transitions around M1 opcode fetch.
+    static bool m1_map_after_fetch = false;
+    static bool m1_unmap_after_fetch = false;
     static bool m1_was_automapped = false;
     static bool m1_is_automapped = false;
     static unsigned map_trigger_address = 0;
@@ -641,6 +644,8 @@ void divmmc_reset()
     automapped = false;
     mapcond = false;
     m1_state_pending = false;
+    m1_map_after_fetch = false;
+    m1_unmap_after_fetch = false;
     m1_was_automapped = false;
     m1_is_automapped = false;
     map_trigger_address = unmap_trigger_address = 0;
@@ -1020,12 +1025,10 @@ void divmmc_m1_pre_fetch(unsigned address)
         return;
 
     address &= 0xFFFF;
+    m1_state_pending = false;
+    m1_map_after_fetch = false;
+    m1_unmap_after_fetch = false;
 
-    // Exact MicroDRV CPLD latch equations, evaluated on each M1/MREQ edge:
-    //   mapcond' = mapterm | map3DXX | (mapcond & map1F00)
-    //   automap' = mapcond | map3DXX
-    // Both right-hand sides use the OLD latch values. In particular,
-    // mapcond and automap are distinct one-M1-stage state bits.
     const bool map_entry =
         address == 0x0000 || address == 0x0008 ||
         address == 0x0038 || address == 0x0066 ||
@@ -1034,26 +1037,37 @@ void divmmc_m1_pre_fetch(unsigned address)
     const bool unmap_exit = address >= 0x1FF8 && address <= 0x1FFF;
 
     const bool old_automapped = automapped;
-    const bool old_mapcond = mapcond;
-    const bool next_mapcond =
-        map_entry || map_3dxx || (old_mapcond && !unmap_exit);
-    const bool next_automapped = old_mapcond || map_3dxx;
 
-    // The CPLD changes both latches at the falling /MREQ edge belonging to
-    // this M1 cycle. Applying the new automap state before xm() is essential:
-    // normal entry/exit triggers use the previous MAPCOND value, while 3Dxx
-    // is immediate because MAP3DXX is ORed directly into AUTOMAP.
-    mapcond = next_mapcond;
-    automapped = next_automapped;
+    // Match ZEsarUX diviface_pre_opcode_fetch()/post_opcode_fetch():
+    // 3Dxx pages immediately before the opcode fetch; vector/tape entry
+    // points and 1FF8-1FFF exits change mapping only after that opcode
+    // has been fetched. Applying all transitions before xm() changes which
+    // memory supplies the trigger instruction and breaks ESXDOS startup.
+    if (!automapped)
+    {
+        if (map_3dxx)
+        {
+            automapped = true;
+            mapcond = true;
+        }
+        else if (map_entry)
+        {
+            m1_map_after_fetch = true;
+        }
+    }
+
+    if (automapped && unmap_exit)
+        m1_unmap_after_fetch = true;
 
     m1_was_automapped = old_automapped;
-    m1_is_automapped = next_automapped;
+    m1_is_automapped = m1_map_after_fetch ? true :
+        (m1_unmap_after_fetch ? false : automapped);
     m1_state_pending = true;
 
     if (divmmc_post_esx_m1_trace_active &&
         divmmc_post_esx_m1_trace_count < 4096)
     {
-        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\n",
+        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\\n",
             ++divmmc_post_esx_m1_trace_count, address & 0xFFFF,
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
@@ -1073,15 +1087,23 @@ void divmmc_m1_post_fetch()
     if (!enabled || !m1_state_pending)
         return;
 
-    // The CPLD latch transitions were applied at the M1/MREQ edge in
-    // divmmc_m1_pre_fetch(). This post-fetch hook only emits transition
-    // diagnostics after the opcode byte has actually been sampled.
+    if (m1_map_after_fetch)
+    {
+        automapped = true;
+        mapcond = true;
+    }
+    if (m1_unmap_after_fetch)
+    {
+        automapped = false;
+        mapcond = false;
+    }
+    m1_is_automapped = automapped;
 
     if (!m1_was_automapped && m1_is_automapped)
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-SET MICRODRV M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
+            printf("[DIVMMC] AUTOMAP-SET ZESARUX M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\\n",
                 map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
                 mapram ? 1 : 0, eprom_enabled ? 1 : 0);
             ++automap_transition_log_count;
@@ -1091,7 +1113,7 @@ void divmmc_m1_post_fetch()
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-CLEAR ZESARUX M1 EXIT=%04X PC=%04X\n",
+            printf("[DIVMMC] AUTOMAP-CLEAR ZESARUX M1 EXIT=%04X PC=%04X\\n",
                 unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
             ++automap_transition_log_count;
         }
@@ -1101,6 +1123,8 @@ void divmmc_m1_post_fetch()
         history_dump_requested = true;
     }
 
+    m1_map_after_fetch = false;
+    m1_unmap_after_fetch = false;
     m1_state_pending = false;
 }
 
