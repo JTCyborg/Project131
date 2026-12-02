@@ -146,6 +146,7 @@ namespace
     static unsigned char spi_mosi_accum = 0;
     static unsigned char spi_card_rx_byte = 0xFF;
     static unsigned spi_byte_trace_count = 0;
+    static unsigned spi_io_trace_count = 0;
     static unsigned spi_transfer_pc = 0;
     enum DivmmcSpiState { SPI_IDLE, SPI_SAMPLE, SPI_TRANSMIT };
     static DivmmcSpiState spi_state = SPI_IDLE;
@@ -668,6 +669,7 @@ void divmmc_reset()
     spi_mosi_accum = 0;
     spi_card_rx_byte = 0xFF;
     spi_byte_trace_count = 0;
+    spi_io_trace_count = 0;
     spi_transfer_pc = 0;
     spi_state = SPI_IDLE;
     spi_last_time = 0;
@@ -1300,6 +1302,12 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
 {
     if (!enabled)
         return;
+    if (spi_io_trace_count < 512)
+        printf("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%u SELECTED=%u\\n",
+            ++spi_io_trace_count, pc & 0xFFFF, value,
+            (unsigned long long)comp.t_states + cpu.t,
+            (unsigned)spi_state, (unsigned)spi_tstate,
+            active_card, card_selected ? 1 : 0);
     divmmc_spi_io_window(true, value, pc, nullptr);
 }
 
@@ -1307,6 +1315,12 @@ unsigned char divmmc_sd_read(unsigned pc)
 {
     if (!enabled)
         return 0xFF;
+    if (spi_io_trace_count < 512)
+        printf("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X T=%llu STATE=%u TSTATE=%u CS=%u SELECTED=%u\\n",
+            ++spi_io_trace_count, pc & 0xFFFF,
+            (unsigned long long)comp.t_states + cpu.t,
+            (unsigned)spi_state, (unsigned)spi_tstate,
+            active_card, card_selected ? 1 : 0);
 
     const bool trace_crc_read = pc >= 0x1F0A && pc <= 0x1F10;
     if (trace_crc_read)
