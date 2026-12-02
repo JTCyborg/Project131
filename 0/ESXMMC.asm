@@ -6747,6 +6747,7 @@ SD_CMD_R7:				; CODE REF: SD_START+2F
 		ld	c, l							; $1E16
 		pop	af							; $1E17
 		ret							; $1E18
+		defs	4, 0		; preserve original addresses through $1E1C
 
 ; =============== S U B R O U T I N E =======================================
 
