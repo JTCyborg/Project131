@@ -299,7 +299,7 @@ void Z80FAST step()
       divmmc_flow_trace_active = true;
       divmmc_flow_trace_count = 0;
       printf("[DIVMMC] FLOW-BEGIN PC=%04X OP=%02X SRC=%u A=%02X F=%02X "
-         "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\\n",
+         "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
          instruction_pc, opcode, (unsigned)instruction_source,
          trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
          (unsigned)(cpu.ix & 0xFFFF), (unsigned)(cpu.iy & 0xFFFF), trace_sp);
@@ -329,7 +329,7 @@ void Z80FAST step()
       if (divmmc_flow_trace_count < 32768) {
          printf("[DIVMMC] FLOW n=%u PC=%04X OP=%02X OP2=%02X NEXT=%04X "
             "SRC=%u A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
-            "SP0=%04X STACK0=%04X A1=%02X F1=%02X SP1=%04X MAP=%d\\n",
+            "SP0=%04X STACK0=%04X A1=%02X F1=%02X SP1=%04X MAP=%d\n",
             ++divmmc_flow_trace_count, instruction_pc, opcode,
             flow_opcode2, (unsigned)(cpu.pc & 0xFFFF),
             (unsigned)instruction_source, trace_a & 0xFF, trace_f & 0xFF,
@@ -337,12 +337,12 @@ void Z80FAST step()
             cpu.a, cpu.f, (unsigned)(cpu.sp & 0xFFFF),
             divmmc_mapped_before_fetch ? 1 : 0);
       } else {
-         printf("[DIVMMC] FLOW-END reason=LIMIT count=%u PC=%04X\\n",
+         printf("[DIVMMC] FLOW-END reason=LIMIT count=%u PC=%04X\n",
             divmmc_flow_trace_count, instruction_pc);
          divmmc_flow_trace_active = false;
       }
       if (divmmc_flow_trace_active && (cpu.pc & 0xFFFF) == 0x0001) {
-         printf("[DIVMMC] FLOW-END reason=ZX-BASIC count=%u FROM=%04X OP=%02X\\n",
+         printf("[DIVMMC] FLOW-END reason=ZX-BASIC count=%u FROM=%04X OP=%02X\n",
             divmmc_flow_trace_count, instruction_pc, opcode);
          divmmc_flow_trace_active = false;
       }
