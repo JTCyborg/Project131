@@ -474,7 +474,7 @@ void divmmc_reset()
 
 void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
 {
-    /* verbose diagnostic output removed */
+    ((void)0);
 }
 bool divmmc_take_mbr_field_trace_trigger() { return false; }
 bool divmmc_enabled() { return g_enabled; }
@@ -541,7 +541,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     if ((address >= 0x3D80 && address <= 0x3D90)) {
         static unsigned trace_reads = 0;
         if (trace_reads < 64) {
-            /* verbose diagnostic output removed */
+            ((void)0);
         }
     }
     return true;
@@ -567,7 +567,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         g_ram[index] = value;
     static unsigned trace_writes = 0;
     if (trace_writes < 128) {
-        /* verbose diagnostic output removed */
+        ((void)0);
     }
     return true;
 }
