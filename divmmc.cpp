@@ -144,6 +144,8 @@ namespace
     static unsigned char spi_tstate = 0;
     static unsigned char spi_miso_shift = 0xFF;
     static unsigned char spi_mosi_accum = 0;
+    static unsigned char spi_card_rx_byte = 0xFF;
+    static unsigned spi_byte_trace_count = 0;
     static unsigned spi_transfer_pc = 0;
     enum DivmmcSpiState { SPI_IDLE, SPI_SAMPLE, SPI_TRANSMIT };
     static DivmmcSpiState spi_state = SPI_IDLE;
@@ -1171,7 +1173,8 @@ static void divmmc_spi_clock_edge(bool io_active, bool io_write,
         {
             // The card's next response byte is present before the first
             // rising SPI edge. It is shifted MSB-first over this byte time.
-            spi_miso_shift = divmmc_sd_read_byte(spi_transfer_pc);
+            spi_card_rx_byte = divmmc_sd_read_byte(spi_transfer_pc);
+            spi_miso_shift = spi_card_rx_byte;
             spi_mosi_accum = 0;
         }
 
@@ -1204,6 +1207,14 @@ static void divmmc_spi_clock_edge(bool io_active, bool io_write,
 
             // The SD card has now received all eight MOSI bits.
             divmmc_sd_write_byte(spi_mosi_accum, spi_transfer_pc);
+            if (spi_byte_trace_count < 8192)
+            {
+                printf("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%u MOSI=%02X MISO=%02X CPU=%02X T=%llu\n",
+                    ++spi_byte_trace_count, spi_transfer_pc & 0xFFFF,
+                    active_card, spi_mosi_accum, spi_card_rx_byte,
+                    spi_to_cpu_byte,
+                    (unsigned long long)comp.t_states + cpu.t);
+            }
 
             // VHDL accepts a new OUT byte only if WR is still active on
             // this exact completion edge. Reads and all other cases return
