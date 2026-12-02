@@ -2,10 +2,10 @@
 setlocal EnableExtensions
 title Project131 - Git synchronization
 
-rem Always operate on this repository, regardless of the caller's directory.
 set "PROJECT_DIR=%~dp0"
 for %%I in ("%PROJECT_DIR%.") do set "PROJECT_DIR=%%~fI"
 set "BRANCH=feature/divmmc-clean-rewrite"
+set "STASH_SHA="
 
 echo.
 echo ==========================================
@@ -16,71 +16,126 @@ echo Branch:     %BRANCH%
 echo.
 
 if not exist "%PROJECT_DIR%\.git" (
-    echo [ERROR] Git repository not found:
-    echo         "%PROJECT_DIR%"
+    echo [ERROR] Git repository not found: "%PROJECT_DIR%"
     goto :error
 )
-
 where git.exe >nul 2>nul
 if errorlevel 1 (
     echo [ERROR] git.exe was not found in PATH.
     goto :error
 )
-
 for /f "delims=" %%B in ('git -C "%PROJECT_DIR%" branch --show-current 2^>nul') do set "CURRENT_BRANCH=%%B"
 if not "%CURRENT_BRANCH%"=="%BRANCH%" (
     echo [ERROR] Current branch is "%CURRENT_BRANCH%", expected "%BRANCH%".
-    echo Switch branches manually after preserving local changes.
+    goto :error
+)
+if exist "%PROJECT_DIR%\.git\MERGE_HEAD" (
+    echo [ERROR] An unfinished merge exists. Resolve it before synchronization.
+    goto :error
+)
+if exist "%PROJECT_DIR%\.git\rebase-merge" (
+    echo [ERROR] An unfinished rebase exists. Resolve it before synchronization.
+    goto :error
+)
+if exist "%PROJECT_DIR%\.git\rebase-apply" (
+    echo [ERROR] An unfinished rebase exists. Resolve it before synchronization.
     goto :error
 )
 
-rem Never stash, reset, clean, or rebase the user's local work automatically.
+echo [1/4] Fetching origin...
+git -C "%PROJECT_DIR%" fetch origin
+if errorlevel 1 goto :error
+
+for /f "delims=" %%L in ('git -C "%PROJECT_DIR%" rev-parse HEAD') do set "LOCAL_SHA=%%L"
+for /f "delims=" %%R in ('git -C "%PROJECT_DIR%" rev-parse "origin/%BRANCH%"') do set "REMOTE_SHA=%%R"
+if "%LOCAL_SHA%"=="%REMOTE_SHA%" (
+    echo [OK] Local branch already matches origin/%BRANCH%.
+    echo No working files were changed. Local modifications are left untouched.
+    git -C "%PROJECT_DIR%" status --short --branch
+    pause
+    exit /b 0
+)
+
+git -C "%PROJECT_DIR%" merge-base --is-ancestor HEAD "origin/%BRANCH%"
+if errorlevel 1 (
+    echo [ERROR] Local and remote histories have diverged, or local commits are ahead.
+    echo No files were changed. Manual history review is required.
+    goto :error
+)
+
+echo.
+echo [2/4] Checking local changes...
 git -C "%PROJECT_DIR%" status --short
+git -C "%PROJECT_DIR%" status --porcelain > "%TEMP%\p131_git_status_%RANDOM%.tmp"
+for %%F in ("%TEMP%\p131_git_status_%RANDOM%.tmp") do rem status is checked below
+del /q "%TEMP%\p131_git_status_%RANDOM%.tmp" 2>nul
+
 set "DIRTY="
 for /f "delims=" %%S in ('git -C "%PROJECT_DIR%" status --porcelain') do set "DIRTY=1"
 if defined DIRTY (
     echo.
-    echo [ERROR] Working tree is not clean.
-    echo Preserve or commit the listed local changes before synchronizing.
-    goto :error
+    echo [INFO] Saving tracked, staged, unstaged and untracked changes in Git stash.
+    echo [INFO] Ignored build outputs are not included.
+    for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "OLD_STASH=%%P"
+    git -C "%PROJECT_DIR%" stash push --include-untracked -m "Project131 auto-sync safety backup"
+    if errorlevel 1 goto :error
+    for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "NEW_STASH=%%P"
+    if not defined NEW_STASH goto :error
+    if "%NEW_STASH%"=="%OLD_STASH%" (
+        echo [ERROR] Git did not create the safety stash. Stopping.
+        goto :error
+    )
+    set "STASH_SHA=%NEW_STASH%"
 )
 
 echo.
-echo [1/3] Fetching origin...
-git -C "%PROJECT_DIR%" fetch origin
-if errorlevel 1 goto :error
+echo [3/4] Fast-forwarding local branch...
+git -C "%PROJECT_DIR%" merge --ff-only "origin/%BRANCH%"
+if errorlevel 1 goto :restore_stash
 
-echo.
-echo [2/3] Fast-forwarding %BRANCH%...
-git -C "%PROJECT_DIR%" pull --ff-only origin "%BRANCH%"
-if errorlevel 1 (
-    echo [ERROR] Fast-forward was not possible. No local changes were discarded.
-    goto :error
+if defined STASH_SHA (
+    echo.
+    echo [4/4] Restoring local changes from safety stash...
+    git -C "%PROJECT_DIR%" stash apply --index "%STASH_SHA%"
+    if errorlevel 1 goto :stash_kept
+    for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "TOP_STASH=%%P"
+    if "%TOP_STASH%"=="%STASH_SHA%" (
+        git -C "%PROJECT_DIR%" stash drop stash@{0}
+        if errorlevel 1 echo [WARNING] Changes restored, but the backup stash was not dropped.
+    ) else (
+        echo [WARNING] Backup stash retained because another stash is now on top.
+    )
+) else (
+    echo [4/4] No local changes needed restoration.
 )
 
 echo.
-echo [3/3] Verifying synchronization...
-for /f "delims=" %%L in ('git -C "%PROJECT_DIR%" rev-parse HEAD') do set "LOCAL_SHA=%%L"
-for /f "delims=" %%R in ('git -C "%PROJECT_DIR%" rev-parse "origin/%BRANCH%"') do set "REMOTE_SHA=%%R"
-if not "%LOCAL_SHA%"=="%REMOTE_SHA%" (
-    echo [ERROR] Local and remote commit IDs still differ.
-    goto :error
-)
-
 git -C "%PROJECT_DIR%" status --short --branch
-if errorlevel 1 goto :error
-
 echo.
-echo [OK] Local HEAD matches origin/%BRANCH%.
-echo [OK] Working tree was clean before synchronization.
-echo.
+echo [OK] Synchronization completed. Local changes were restored if a stash was needed.
 pause
 exit /b 0
 
+:restore_stash
+if defined STASH_SHA (
+    echo [WARNING] Fast-forward failed. Attempting to restore the saved local changes.
+    git -C "%PROJECT_DIR%" stash apply --index "%STASH_SHA%"
+    if errorlevel 1 goto :stash_kept
+    for /f "delims=" %%P in ('git -C "%PROJECT_DIR%" rev-parse -q --verify refs/stash 2^>nul') do set "TOP_STASH=%%P"
+    if "%TOP_STASH%"=="%STASH_SHA%" git -C "%PROJECT_DIR%" stash drop stash@{0}
+)
+goto :error
+
+:stash_kept
+echo.
+echo [IMPORTANT] Local changes could not be fully restored automatically.
+echo The complete safety backup remains in Git stash:
+echo %STASH_SHA%
+echo Do not run git stash drop or git clean.
+echo Resolve the reported conflicts, then restore from this stash.
+
 :error
 echo.
-echo [ERROR] Synchronization stopped. No reset, clean, stash, or rebase was run.
-echo Review the status above and preserve local files before retrying.
-echo.
+echo [ERROR] Synchronization stopped. Review the messages above.
 pause
 exit /b 1
