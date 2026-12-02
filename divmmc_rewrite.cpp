@@ -179,7 +179,12 @@ namespace
             response_put(0xFF); response_put(0x80); response_put(0x00);
             break;
         case 16: // CMD16
-            response_put(arg == 512 ? 0 : 4);
+            // SDHC cards have a fixed 512-byte block length.
+            response_put((c.sdhc || arg == 512) ? 0 : 4);
+            break;
+        case 23: // CMD23 / SET_BLOCK_COUNT (ACMD23 pre-erase is accepted too)
+        case 59: // CMD59 / CRC_ON_OFF
+            response_put(c.idle ? 1 : 0);
             break;
         case 9: // CMD9 / CSD
         case 10: // CMD10 / CID
@@ -349,7 +354,10 @@ namespace
     {
         if (c.file) fclose(c.file);
         c.file = 0; c.sectors = 0; c.idle = true; c.app = false;
+        c.acmd41_count = 0;
         c.command_bytes = c.response_size = c.response_pos = 0;
+        c.block_pos = c.write_crc_bytes = 0;
+        c.block_sector = c.next_sector = 0;
         c.write_wait = c.write_data = c.multi_read = c.multi_write = false;
     }
 }
