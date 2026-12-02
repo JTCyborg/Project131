@@ -20,8 +20,8 @@ void set_banks()
    if (trace_divmmc_map)
    {
        ++divmmc_map_trace;
-       /* verbose diagnostic output removed */
-       /* verbose diagnostic output removed */
+       ((void)0);
+       ((void)0);
    }
 
    bankw[1] = bankr[1] = RAM_BASE_M + 5*PAGE;
@@ -294,9 +294,9 @@ void set_banks()
                bank0 == base_128_rom ? "128" :
                bank0 == base_sos_rom ? "SOS" :
                bank0 >= RAM_BASE_M && bank0 < ROM_BASE_M ? "RAM" : "OTHER";
-           /* verbose diagnostic output removed */
+           ((void)0);
            if ((cpu.pc & 0xFFFF) == 0x60FE)
-               /* verbose diagnostic output removed */
+               ((void)0);
        }
    }
 
@@ -310,8 +310,8 @@ void set_banks()
 
    if (trace_divmmc_map)
    {
-       /* verbose diagnostic output removed */
-       /* verbose diagnostic output removed */
+       ((void)0);
+       ((void)0);
    }
 
    unsigned char dosflags = CF_LEAVEDOSRAM;
@@ -339,7 +339,7 @@ void set_banks()
 
    // Trace actual low 16 KiB mapping changes while DivMMC is enabled.
    if (divmmc_enabled() && divmmc_old_bank0 != bankr[0]) {
-      /* verbose diagnostic output removed */
+      ((void)0);
    }
 
    if ((comp.flags & CF_DOSPORTS)? conf.floatdos : conf.floatbus)
@@ -356,11 +356,11 @@ void set_banks()
 /*
     if ((unsigned)(bankr[0] - ROM_BASE_M) < PAGE*MAX_ROM_PAGES)
     {
-        /* verbose diagnostic output removed */
-        /* verbose diagnostic output removed */
-        /* verbose diagnostic output removed */
-        /* verbose diagnostic output removed */
-        /* verbose diagnostic output removed */
+        ((void)0);
+        ((void)0);
+        ((void)0);
+        ((void)0);
+        ((void)0);
     }
 */
 }
