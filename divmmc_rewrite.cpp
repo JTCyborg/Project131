@@ -527,6 +527,15 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned page = g_bank & 0x0F;
         value = g_ram[page * PAGE_SIZE + offset];
     }
+    if ((address >= 0x3D80 && address <= 0x3D90)) {
+        static unsigned trace_reads = 0;
+        if (trace_reads < 64) {
+            printf("[DIVMMC] SHADOW-READ n=%u PC=%04X ADDR=%04X VALUE=%02X BANK=%u BANK0=%s CONMEM=%d MAPRAM=%d\n",
+                trace_reads++, cpu.pc & 0xFFFF, address, value, g_bank,
+                g_lower_bank_is_mapram ? "SRAM3" : "EEPROM",
+                g_conmem ? 1 : 0, g_mapram ? 1 : 0);
+        }
+    }
     return true;
 }
 bool divmmc_mem_write(unsigned address, unsigned char value)
@@ -544,8 +553,16 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     }
 
     const unsigned page = g_bank & 0x0F;
+    const unsigned index = page * PAGE_SIZE + offset;
+    const unsigned char old_value = g_ram[index];
     if (g_upper_bank_writable)
-        g_ram[page * PAGE_SIZE + offset] = value;
+        g_ram[index] = value;
+    static unsigned trace_writes = 0;
+    if (trace_writes < 128) {
+        printf("[DIVMMC] SHADOW-WRITE n=%u PC=%04X ADDR=%04X BANK=%u OFFSET=%04X OLD=%02X NEW=%02X ACCEPT=%d\n",
+            trace_writes++, cpu.pc & 0xFFFF, address, page, offset,
+            old_value, value, g_upper_bank_writable ? 1 : 0);
+    }
     return true;
 }
 
