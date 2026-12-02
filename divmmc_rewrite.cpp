@@ -22,7 +22,7 @@
 
 namespace
 {
-    enum { PAGE_SIZE = 0x2000, PAGE_COUNT = 64, ROM_SIZE = 0x2000 };
+    enum { PAGE_SIZE = 0x2000, PAGE_COUNT = 16, ROM_SIZE = 0x2000 };
     enum { SPI_IDLE, SPI_SAMPLE, SPI_SHIFT };
 
     struct Card
@@ -67,6 +67,11 @@ namespace
     static bool g_map_after = false;
     static bool g_unmap_after = false;
     static unsigned g_bank = 0;
+    // Spectron DivMmcMemory state: lower 8K window selects EEPROM or SRAM bank 3;
+    // upper 8K window selects one of 16 SRAM banks.
+    static bool g_lower_bank_is_mapram = false;
+    static bool g_upper_bank_writable = true;
+    static bool g_shadow_rom_active = false;
     static unsigned char g_rom[ROM_SIZE];
     static unsigned char g_ram[PAGE_COUNT * PAGE_SIZE];
     static Card g_cards[2];
@@ -373,24 +378,13 @@ namespace
 
     static bool mapped(unsigned address)
     {
-        if (!g_enabled || address >= 0x4000) return false;
-        return g_conmem || (g_automap && (!g_eprom || g_mapram));
-    }
-    static bool rom_oe(unsigned address)
-    {
-        return mapped(address) && address < 0x2000 &&
-            (g_conmem || (g_automap && !g_mapram && !g_eprom));
-    }
-    static bool ram_oe(unsigned address)
-    {
-        if (!mapped(address)) return false;
-        if (address < 0x2000) return !g_conmem && g_mapram && g_automap;
-        return true;
+        return g_enabled && g_shadow_rom_active && address < 0x4000;
     }
     static unsigned ram_page(unsigned address)
     {
-        // MAPRAM is hard-wired to physical SRAM page 3 in the lower half.
-        return (address < 0x2000) ? 3U : g_bank;
+        // Spectron maps SRAM bank 3 into 0000-1FFF in MAPRAM mode;
+        // the selected low-nibble bank occupies 2000-3FFF.
+        return address < 0x2000 ? 3U : (g_bank & 0x0F);
     }
     static void close_card(Card& c)
     {
@@ -411,6 +405,9 @@ void divmmc_reset()
     g_conmem = g_automap = g_mapcond = false; // MAPRAM and SRAM survive a soft reset.
     g_pending = g_map_after = g_unmap_after = false;
     g_bank = 0;
+    g_lower_bank_is_mapram = false;
+    g_upper_bank_writable = true;
+    g_shadow_rom_active = false;
     memset(g_rom, 0xFF, sizeof(g_rom));
 
     char path[MAX_PATH] = "";
@@ -473,45 +470,80 @@ bool divmmc_enabled() { return g_enabled; }
 void divmmc_write_control(unsigned char value)
 {
     if (!g_enabled) return;
+
+    const bool old_conmem = g_conmem;
+    const bool old_mapram = g_mapram;
+    const unsigned old_bank = g_bank;
+
     g_conmem = (value & 0x80) != 0;
-    // MAPRAM is a sticky hardware latch; only device reset clears it.
+    // Spectron: MAPRAM is sticky until reset.
     if (value & 0x40) g_mapram = true;
-    g_bank = value & 0x3F;
+    g_bank = value & 0x0F;
+
+    // Direct port of Spectron DivMmcMemory.PagingControl().
+    // In CONMEM|MAPRAM the lower-bank selection and upper write protection
+    // retain their previous state.
+    switch ((g_conmem ? 0x80 : 0) | (g_mapram ? 0x40 : 0))
+    {
+    case 0x00:
+        g_lower_bank_is_mapram = false;
+        g_upper_bank_writable = true;
+        break;
+    case 0x40:
+        g_lower_bank_is_mapram = true;
+        g_upper_bank_writable = g_bank != 3;
+        break;
+    case 0x80:
+        g_lower_bank_is_mapram = false;
+        g_upper_bank_writable = true;
+        break;
+    }
+
+    if (g_conmem)
+        g_shadow_rom_active = true;
+
+    if (old_conmem != g_conmem || old_mapram != g_mapram || old_bank != g_bank)
+        printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u BANK0=%s BANK1-WR=%d SHADOW=%d\n",
+            value, g_conmem ? 1 : 0, g_mapram ? 1 : 0, g_bank,
+            g_lower_bank_is_mapram ? "SRAM3" : "EEPROM",
+            g_upper_bank_writable ? 1 : 0, g_shadow_rom_active ? 1 : 0);
 }
 bool divmmc_mem_read(unsigned address, unsigned char& value)
 {
-    if (rom_oe(address)) { value = g_rom[address]; return true; }
-    if (ram_oe(address))
+    if (!mapped(address)) return false;
+
+    const unsigned offset = address & (PAGE_SIZE - 1);
+    if (address < ROM_SIZE)
     {
-        const unsigned page = ram_page(address);
-        value = g_ram[page * PAGE_SIZE + (address & (PAGE_SIZE - 1))];
-        return true;
+        if (g_lower_bank_is_mapram)
+            value = g_ram[3 * PAGE_SIZE + offset];
+        else
+            value = g_rom[address];
     }
-    return false;
+    else
+    {
+        const unsigned page = g_bank & 0x0F;
+        value = g_ram[page * PAGE_SIZE + offset];
+    }
+    return true;
 }
 bool divmmc_mem_write(unsigned address, unsigned char value)
 {
-    if (!g_enabled || address >= 0x4000) return false;
-    if (address < 0x2000)
+    if (!mapped(address)) return false;
+
+    const unsigned offset = address & (PAGE_SIZE - 1);
+    if (address < ROM_SIZE)
     {
-        if (g_eprom && g_conmem) { g_rom[address] = value; return true; }
-        if (g_mapram && g_automap && !g_conmem)
-        {
-            // MAPRAM protects the firmware half; page 3 is writable only
-            // in the upper 8 KiB window, as on the MicroDRV board.
-            return false;
-        }
-        return false;
+        // Spectron only writes the EEPROM window when EEPROM programming
+        // is enabled. MAPRAM bank 3 is protected in the lower window.
+        if (!g_lower_bank_is_mapram && g_eprom)
+            g_rom[address] = value;
+        return true;
     }
-    if (!ram_oe(address)) return false;
-    const unsigned page = ram_page(address);
-    // CPLD RAMWR gating: the selected page-3 MAPRAM bank is protected,
-    // writes outside an active overlay pass through to host RAM, and an
-    // EPROM-fitted device only writes SRAM while MAPRAM is latched.
-    if (!g_conmem && g_mapram && page == 3) return false;
-    if (!g_conmem && !g_automap) return false;
-    if (!g_conmem && g_eprom && !g_mapram) return false;
-    g_ram[page * PAGE_SIZE + (address & (PAGE_SIZE - 1))] = value;
+
+    const unsigned page = g_bank & 0x0F;
+    if (g_upper_bank_writable)
+        g_ram[page * PAGE_SIZE + offset] = value;
     return true;
 }
 
@@ -525,18 +557,25 @@ void divmmc_m1_pre_fetch(unsigned address)
         address == 0x04C6 || address == 0x0562;
     const bool map3d = address >= 0x3D00 && address <= 0x3DFF;
     const bool exit = address >= 0x1FF8 && address <= 0x1FFF;
-    if (!g_automap)
+    // Spectron BeforeFetch(): 3Dxx pages the DivMMC ROM immediately;
+    // vectors/tape entry points page it after the current opcode; 1FF8-1FFF
+    // pages it out after the current opcode.
+    if (map3d)
     {
-        if (map3d) { g_automap = true; g_mapcond = true; }
-        else if (entry) g_map_after = true;
+        g_automap = true;
+        g_mapcond = true;
+        if (!g_eprom) g_shadow_rom_active = true;
     }
-    if (g_automap && exit) g_unmap_after = true;
+    else if (entry)
+        g_map_after = true;
+    else if (exit)
+        g_unmap_after = true;
 }
 void divmmc_m1_post_fetch()
 {
     if (!g_enabled || !g_pending) return;
-    if (g_map_after) { g_automap = true; g_mapcond = true; }
-    if (g_unmap_after) { g_automap = false; g_mapcond = false; }
+    if (g_map_after) { g_automap = true; g_mapcond = true; if (!g_eprom) g_shadow_rom_active = true; }
+    if (g_unmap_after) { g_automap = false; g_mapcond = false; if (!g_eprom) g_shadow_rom_active = false; }
     g_pending = g_map_after = g_unmap_after = false;
 }
 bool divmmc_take_history_dump_request() { return false; }
