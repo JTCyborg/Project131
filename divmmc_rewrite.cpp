@@ -376,9 +376,16 @@ namespace
         while (g_last_time < now) { spi_edge(false, false, 0xFF); ++g_last_time; }
     }
 
+    static void update_shadow_state()
+    {
+        // CONMEM is the explicit paging request. Automapping is a separate
+        // source of ROMCS and is suppressed while EEPROM programming is enabled.
+        g_shadow_rom_active = g_conmem || (g_automap && !g_eprom);
+    }
     static bool mapped(unsigned address)
     {
-        return g_enabled && g_shadow_rom_active && address < 0x4000;
+        return g_enabled && address < 0x4000 &&
+            (g_conmem || (g_automap && !g_eprom));
     }
     static unsigned ram_page(unsigned address)
     {
@@ -501,8 +508,7 @@ void divmmc_write_control(unsigned char value)
         break;
     }
 
-    if (g_conmem)
-        g_shadow_rom_active = true;
+    update_shadow_state();
 
     if (old_conmem != g_conmem || old_mapram != g_mapram || old_bank != g_bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u BANK0=%s BANK1-WR=%d SHADOW=%d\n",
@@ -583,7 +589,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     {
         g_automap = true;
         g_mapcond = true;
-        if (!g_eprom) g_shadow_rom_active = true;
+        update_shadow_state();
     }
     else if (entry)
         g_map_after = true;
@@ -593,8 +599,9 @@ void divmmc_m1_pre_fetch(unsigned address)
 void divmmc_m1_post_fetch()
 {
     if (!g_enabled || !g_pending) return;
-    if (g_map_after) { g_automap = true; g_mapcond = true; if (!g_eprom) g_shadow_rom_active = true; }
-    if (g_unmap_after) { g_automap = false; g_mapcond = false; if (!g_eprom) g_shadow_rom_active = false; }
+    if (g_map_after) { g_automap = true; g_mapcond = true; }
+    if (g_unmap_after) { g_automap = false; g_mapcond = false; }
+    if (g_map_after || g_unmap_after) update_shadow_state();
     g_pending = g_map_after = g_unmap_after = false;
 }
 bool divmmc_take_history_dump_request() { return false; }
