@@ -36,6 +36,25 @@ if not "%CURRENT_BRANCH%"=="%BRANCH%" (
     goto :error
 )
 
+echo Checking the remote branch before creating a log commit...
+git -C "%ROOT%" fetch origin
+if errorlevel 1 goto :error
+git -C "%ROOT%" merge-base --is-ancestor HEAD "origin/%BRANCH%"
+if not errorlevel 1 (
+    for /f "delims=" %%L in ('git -C "%ROOT%" rev-parse HEAD') do set "LOCAL_SHA=%%L"
+    for /f "delims=" %%R in ('git -C "%ROOT%" rev-parse "origin/%BRANCH%"') do set "REMOTE_SHA=%%R"
+    if not "%LOCAL_SHA%"=="%REMOTE_SHA%" (
+        echo [ERROR] Local branch is behind origin. Run the sync script before uploading.
+        goto :error
+    )
+) else (
+    git -C "%ROOT%" merge-base --is-ancestor "origin/%BRANCH%" HEAD
+    if errorlevel 1 (
+        echo [ERROR] Local and remote histories have diverged. Log upload is stopped.
+        goto :error
+    )
+)
+
 rem Never include pre-staged user changes in the diagnostic-log commit.
 git -C "%ROOT%" diff --cached --quiet
 if errorlevel 1 (
