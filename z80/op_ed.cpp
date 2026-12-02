@@ -7,16 +7,6 @@
 
 static void divmmc_trace_ed_out(Z80 *cpu, unsigned port, unsigned char value)
 {
-   if ((port & 0xFF) == 0xE3 || (port & 0xFF) == 0xE7 || (port & 0xFF) == 0xEB)
-   {
-      static unsigned trace_count = 0;
-      if (trace_count < 128) {
-         printf("[DIVMMC] Z80-OUT-ED CPU=%p INSN_PC=%04X PC_AFTER=%04X PORT=%04X VALUE=%02X A=%02X BC=%04X\n",
-             (void*)cpu, (cpu->pc - 2) & 0xFFFF, cpu->pc & 0xFFFF,
-             port & 0xFFFF, value, cpu->a, cpu->bc);
-         ++trace_count;
-      }
-   }
    cpu->out(port, value);
 }
 
@@ -570,12 +560,7 @@ static Z80OPCODE ope_B2(Z80 *cpu) { // inir | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | B
     else
     {
         cpu->f &= ~PV;
-        if ((cpu->pc & 0xFFFF) >= 0x1E00 &&
-            (cpu->pc & 0xFFFF) <= 0x1FFF) {
-            printf("[DIVMMC] MBR-INIR-COMPLETE PC=%04X HL_END=%04X BC=%04X\n",
-                cpu->pc & 0xFFFF, cpu->hl & 0xFFFF, cpu->bc & 0xFFFF);
-            divmmc_debug_mbr_post_inir_begin(cpu->pc, cpu->hl);
-        }
+        // Do not log every completed INIR block; this is normal boot traffic.
     }
 }
 static Z80OPCODE ope_B3(Z80 *cpu) { // otir | B!=0 M:5 T:21 (4, 5, 3, 4, 5) | B==0 M:4 T:16 (4, 5, 3, 4)
