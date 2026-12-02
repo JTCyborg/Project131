@@ -379,7 +379,7 @@ namespace
                 if (g_spi_byte_trace_count < 8192)
                 {
                     ++g_spi_byte_trace_count;
-                    printf("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%02X SELECTED=%u MOSI=%02X CARD-RX=%02X CPU=%02X T=%llu\\n",
+                    printf("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%02X SELECTED=%u MOSI=%02X CARD-RX=%02X CPU=%02X T=%llu\n",
                         g_spi_byte_trace_count, g_spi_pc & 0xFFFF, g_cs_value,
                         g_cs_valid ? 1 : 0, g_mosi, g_card_rx, g_spi_cpu,
                         (unsigned long long)g_last_time);
@@ -688,7 +688,7 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
     if (g_spi_io_trace_count < 512)
     {
         ++g_spi_io_trace_count;
-        printf("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\\n",
+        printf("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\n",
             g_spi_io_trace_count, pc & 0xFFFF, value, now, g_spi_state,
             g_tstate, g_cs_value, g_cs_valid ? 1 : 0);
     }
@@ -709,7 +709,7 @@ unsigned char divmmc_sd_read(unsigned pc)
     if (g_spi_io_trace_count < 512)
     {
         ++g_spi_io_trace_count;
-        printf("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\\n",
+        printf("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\n",
             g_spi_io_trace_count, pc & 0xFFFF, g_spi_cpu, now, g_spi_state,
             g_tstate, g_cs_value, g_cs_valid ? 1 : 0);
     }
