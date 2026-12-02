@@ -1,5 +1,6 @@
 #include "vga_adapter.h"
 #include "divmmc.h"
+#include <stdio.h>
 
 // Source of the most recent xm() read; consumed immediately after opcode fetch.
 static int divmmc_last_fetch_source = 0; // 0=base RAM, 1=DivMMC, 2=VGA
@@ -269,7 +270,30 @@ void Z80FAST step()
    const unsigned trace_a = cpu.a, trace_f = cpu.f;
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
+   // Compact execution trace for DivMMC RST/interrupt-vector handoff.
+   // It records the caller (RST 38), the mapped 0038 stub and its 1FFA return,
+   // without changing paging or CPU execution.
+   const bool divmmc_vector_trace = divmmc_enabled() &&
+       (instruction_pc == 0x0038 || instruction_pc == 0x1FFA ||
+        (opcode == 0xFF && instruction_pc < 0x4000));
+   const unsigned divmmc_stack_before = divmmc_vector_trace ?
+       ((unsigned)rm(cpu.sp) | ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
    (normal_opcode[opcode])(&cpu);
+   if (divmmc_vector_trace) {
+       static unsigned divmmc_vector_trace_count = 0;
+       if (divmmc_vector_trace_count < 256) {
+           const unsigned stack_after = (unsigned)rm(cpu.sp) |
+               ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8);
+           printf("[DIVMMC] CPU-TRACE n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
+               "SP0=%04X SP1=%04X STACK0=%04X STACK1=%04X "
+               "A0=%02X F0=%02X A1=%02X F1=%02X\\n",
+               divmmc_vector_trace_count++, instruction_pc, opcode,
+               (unsigned)instruction_source, (unsigned)(cpu.pc & 0xFFFF),
+               trace_sp, (unsigned)(cpu.sp & 0xFFFF), divmmc_stack_before,
+               stack_after, trace_a & 0xFF, trace_f & 0xFF,
+               cpu.a, cpu.f);
+       }
+   }
    if (trace_rom_pc) {
        ((void)0);
        --divmmc_rom_pc_trace_remaining;
