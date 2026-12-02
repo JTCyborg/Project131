@@ -7,29 +7,41 @@ set "EMU_DIR=%ROOT%x32"
 set "EMU=%EMU_DIR%\emul.exe"
 set "BUILD_INFO=%EMU_DIR%\build-info.txt"
 set "LOG=%ROOT%divmmc_console.txt"
+set "P131_ROOT=%ROOT%"
 set "P131_EMU=%EMU%"
 set "P131_BUILD_INFO=%BUILD_INFO%"
+set "P131_MAKEFILE=%ROOT%Makefile"
+set "P131_DIVMMC_SOURCE=%ROOT%divmmc_rewrite.cpp"
 
 if not exist "%EMU%" (
-    echo [ERROR] Emulator not found:
-    echo         "%EMU%"
+    echo [ERROR] Emulator not found: "%EMU%"
     echo Run Build-Project131-Debug.bat first.
     pause
     exit /b 1
 )
 if not exist "%BUILD_INFO%" (
-    echo [ERROR] Build manifest not found:
-    echo         "%BUILD_INFO%"
+    echo [ERROR] Build manifest not found: "%BUILD_INFO%"
     echo Run Build-Project131-Debug.bat first.
     pause
     exit /b 1
 )
+if not exist "%P131_MAKEFILE%" (
+    echo [ERROR] Root Makefile not found.
+    pause
+    exit /b 1
+)
+if not exist "%P131_DIVMMC_SOURCE%" (
+    echo [ERROR] Active DivMMC source divmmc_rewrite.cpp not found.
+    pause
+    exit /b 1
+)
 
-echo Verifying emulator against build manifest...
+echo Verifying emulator and active build inputs against the manifest...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
- "$ErrorActionPreference='Stop'; $m=Get-Content -LiteralPath $env:P131_BUILD_INFO; $line=$m | Where-Object { $_ -match '^EXE_SHA256=' } | Select-Object -First 1; if(-not $line){throw 'EXE_SHA256 is missing from build manifest'}; $expected=$line.Substring('EXE_SHA256='.Length); $actual=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:P131_EMU).Hash; if($actual -ne $expected){throw 'emul.exe SHA-256 does not match the last successful build manifest'}; Write-Host ('[OK] EXE SHA-256: '+$actual)"
+ "$ErrorActionPreference='Stop'; $d=@{}; foreach($line in Get-Content -LiteralPath $env:P131_BUILD_INFO){ if($line -match '^([^=]+)=(.*)$'){$d[$matches[1]]=$matches[2]} }; foreach($k in @('EXE_SHA256','MAKEFILE_SHA256','DIVMMC_SOURCE_SHA256')){if(-not $d.ContainsKey($k)){throw ('Manifest field missing: '+$k)}}; $checks=@(@($env:P131_EMU,'EXE_SHA256'),@($env:P131_MAKEFILE,'MAKEFILE_SHA256'),@($env:P131_DIVMMC_SOURCE,'DIVMMC_SOURCE_SHA256')); foreach($c in $checks){$actual=(Get-FileHash -Algorithm SHA256 -LiteralPath $c[0]).Hash; if($actual -ne $d[$c[1]]){throw ($c[0]+' does not match the successful build manifest')}}; Write-Host '[OK] EXE, Makefile and divmmc_rewrite.cpp match the last successful build.'"
 if errorlevel 1 (
-    echo [ERROR] Emulator verification failed. Rebuild before running.
+    echo [ERROR] Build verification failed.
+    echo Rebuild before running. The emulator will not be started.
     pause
     exit /b 1
 )
@@ -44,7 +56,7 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command ^
 
 set "RUN_RC=%ERRORLEVEL%"
 echo.
-echo Emulator closed. Log saved to:
-echo "%LOG%"
+echo Emulator closed with exit code %RUN_RC%.
+echo Log saved to: "%LOG%"
 pause
 exit /b %RUN_RC%
