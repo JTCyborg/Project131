@@ -408,10 +408,9 @@ void divmmc_reset()
 {
     g_enabled = GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     g_eprom = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
-    g_conmem = g_mapram = g_automap = g_mapcond = false;
+    g_conmem = g_automap = g_mapcond = false; // MAPRAM and SRAM survive a soft reset.
     g_pending = g_map_after = g_unmap_after = false;
     g_bank = 0;
-    memset(g_ram, 0, sizeof(g_ram));
     memset(g_rom, 0xFF, sizeof(g_rom));
 
     char path[MAX_PATH] = "";
