@@ -185,3 +185,62 @@ Added a one-shot trace of Z80 control-transfer instructions. It arms on the firs
 **Current diagnosis:** the observed stall is caused by the interaction between the ESXDOS 0.8.9 `SD_R1` polling helper and the emulator's CMD58 OCR payload. The SD response is present; the helper consumes the legitimate `FF` OCR byte as if it were idle fill and then waits beyond the end of the response. Do not change DivMMC automapping or the `#0010` handoff on the basis of this run.
 
 **Next fix decision:** preserve the SD protocol response and correct the ROM-side fixed-length OCR read semantics if the ROM implementation is under our control. If the ROM binary must remain bit-exact, isolate this compatibility issue before altering the emulated card's OCR bytes; changing a valid OCR byte to avoid `FF` would be a compatibility workaround, not a faithful SD-card response.
+
+
+## Checkpoint — ESXDOS 0.8.9 boot-file sequence reviewed against the extracted SYS directory
+
+**Review date:** 2026-12-02  
+**ROM disassembly:** `0/ESXMMC.asm` (ESXDOS 0.8.9)  
+**Card file tree:** `0/esxdos089/SYS/`
+
+### Actual startup sequence in the ROM
+
+The cold-start path at `#01E3–#026A` performs these operations:
+
+1. Calls `DEV_MMC` for device IDs `80h` and `88h` (`#01E3–#01EA`).
+2. Calls `GETDRVS` to enumerate and mount devices (`#01F3`).
+3. Opens and loads `/SYS/ESXDOS.SYS` (`LOAD_ESX`, `#0205–#0213`):
+   - page 0, destination `#2000`, requested length `#07FB` = 2043 bytes;
+   - page 1, destination `#3000`, requested length `#07FF` = 2047 bytes;
+   - total requested: 4090 bytes.
+4. Calls `loc_26E9`, then opens `/SYS/RTC.SYS` and requests 256 bytes at `#2700` (`LOAD_RTC`, `#0218–#0227`, routine at `#0585`).
+5. Opens `/SYS/NMI.SYS` and requests `#0E00` = 3584 bytes at `#2F00` (`LOAD_NMI`, `#022A–#0233`).
+6. If the RAM-size conditions permit, opens `/SYS/BETADISK.SYS`, requests `#1C00` = 7168 bytes at `#2000` in SRAM page 3, and calls its initializer on successful load (`#0238–#024C`).
+7. Continues to `BOOT_START` / `BOOT_SKIP` logic. The ROM can return to the ZX system ROM through `JUMP2ZX` at `#1FFB`; that transfer alone does not prove that the preceding file reads failed.
+
+The system filename builder at `#0302–#032E` constructs names under `/SYS/`. These are system-file loads, not a general scan or automatic launch of every file on the card.
+
+### Comparison with the checked-in SYS files
+
+| File in `0/esxdos089/SYS` | Repository size | ROM requested size | Observation |
+|---|---:|---:|---|
+| `ESXDOS.SYS` | 4090 | 4090 | Exact size match |
+| `RTC.SYS` | Not present in the listed SYS directory | 256 | Expected open failure unless supplied elsewhere on the actual card |
+| `NMI.SYS` | 3539 | 3584 | File is 45 bytes shorter than the requested read |
+| `BETADISK.SYS` | 2233 | 7168 | File is 4935 bytes shorter than the requested read |
+
+The read API is invoked with the requested length in `BC` (`RST 08h; db 9Dh`). The disassembly does not show a comparison of the returned byte count against the requested length after these reads. Therefore the requested length must not be reported as proof that the same number of file bytes was actually read. The emulator trace should record both requested and returned `BC`, the destination page/address, and the actual bytes transferred.
+
+The RTC open failure is not an immediate branch to `BOOT_ERR`: the caller prints the status and proceeds to the NMI stage. The NMI status is followed by a conditional branch at `#0236`; its exact runtime outcome must be established from the CPU trace and flags, not inferred from the file listing alone. BETADISK is conditional on the RAM-size checks.
+
+### Important scope correction
+
+`TRDBOOT.BIN` (15360 bytes in the extracted tree) is **not referenced by name in this DivMMC ROM startup sequence**. This ROM's startup list is ESXDOS.SYS, RTC.SYS, NMI.SYS, and conditionally BETADISK.SYS. A separate command, loader, or later boot stage would have to open and execute TRDBOOT.BIN; its presence in `/SYS` does not mean this ROM automatically launches it.
+
+The extracted GitHub directory listing and file sizes do not, by themselves, map the CMD17 LBA sequence to filenames. That requires parsing the actual FAT image's directory entries and cluster chains, then correlating those LBAs with the read trace.
+
+### Relation to the runtime logs
+
+A successful `CMD17 / RESULT=OK` proves that the emulator's sector-read operation completed; it does not alone prove that ESXDOS opened a named file, received its full contents, or copied those bytes to the intended SRAM destination. Conversely, visible file-loading messages are evidence that the ROM reached its loading routines, but the log still needs filename/open/read-result/destination records to prove each transfer.
+
+Do not merge the older CMD58/OCR-stall checkpoint above with later runs that show CMD41 initialization and CMD17 sector reads. They are separate run observations. For the latest run, use its own split-log evidence and establish the first failing file/API operation rather than carrying forward the older CMD58 diagnosis.
+
+### Next diagnostic actions
+
+1. Trace API `9Ah` (open): capture the complete UFN/path, result flags, and descriptor.
+2. Trace API `9Dh` (read): capture requested `BC`, returned `BC`, destination `HL`, active SRAM page, and actual data written.
+3. For each file, compare the actual read byte count with the file size and the ROM's requested count.
+4. Parse the actual `ESXMMC.MMC` FAT32 image and map each logged LBA to the directory entry and cluster chain.
+5. Trace the branch and flags at `#0233–#0236`, then the later boot/handoff path. Do not change SPI or FAT behavior without identifying a concrete divergence.
+
+**Status:** source-level startup sequence and size mismatches are documented. No emulator fix, successful rebuild, or successful full boot is claimed by this checkpoint.
