@@ -651,9 +651,6 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     const bool old_cs_valid = g_cs_valid;
     g_cs_value = value & 3;
     g_cs_valid = (g_cs_value == 2 || g_cs_value == 1);
-    if (old_cs_value != g_cs_value || old_cs_valid != g_cs_valid)
-        printf("[DIVMMC] SD-CS VALUE=%02X PC=%04X SELECTED=%d CARD=%u\n",
-            g_cs_value, pc & 0xFFFF, g_cs_valid ? 1 : 0, g_card);
     if (g_cs_valid)
     {
         g_card = (g_cs_value == 2) ? 0 : 1;
@@ -662,6 +659,9 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
         c.response_size = c.response_pos = 0;
         c.write_wait = c.write_data = c.multi_read = c.multi_write = false;
     }
+    if (old_cs_value != g_cs_value || old_cs_valid != g_cs_valid)
+        printf("[DIVMMC] SD-CS VALUE=%02X PC=%04X SELECTED=%d CARD=%u\n",
+            g_cs_value, pc & 0xFFFF, g_cs_valid ? 1 : 0, g_card);
 }
 void divmmc_sd_write(unsigned char value, unsigned pc)
 {
