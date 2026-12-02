@@ -20,7 +20,7 @@ if errorlevel 1 (
     echo [ERROR] Windows PowerShell was not found in PATH.
     goto :error
 )
-if not exist "%ROOT%\.git\" (
+if not exist "%ROOT%\.git" (
     echo [ERROR] Git repository not found: "%ROOT%"
     goto :error
 )
