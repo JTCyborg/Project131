@@ -228,7 +228,8 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
 
 void Z80FAST step()
 {
-   if (comp.flags & CF_SETDOSROM)
+   // DivMMC active: suppress Beta/TR-DOS ROM transitions and WD traps.
+   if (!divmmc_enabled() && (comp.flags & CF_SETDOSROM))
    {
       if (cpu.pch == 0x3D)
       {
@@ -236,7 +237,7 @@ void Z80FAST step()
            set_banks();
       }
    }
-   else if (comp.flags & CF_LEAVEDOSADR)
+   else if (!divmmc_enabled() && (comp.flags & CF_LEAVEDOSADR))
    {
       if (cpu.pch & 0xC0) // PC > 3FFF closes TR-DOS
       {
@@ -246,7 +247,7 @@ void Z80FAST step()
       if (conf.trdos_traps)
           comp.wd.trdos_traps();
    }
-   else if (comp.flags & CF_LEAVEDOSRAM)
+   else if (!divmmc_enabled() && (comp.flags & CF_LEAVEDOSRAM))
    {
       // executing RAM closes TR-DOS
       if (bankr[(cpu.pc >> 14) & 3] < RAM_BASE_M+PAGE*MAX_RAM_PAGES)
