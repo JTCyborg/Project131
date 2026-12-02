@@ -2,8 +2,13 @@
 setlocal EnableExtensions
 title Project131 - Git synchronization
 
-set "PROJECT_DIR=%~dp0"
-for %%I in ("%PROJECT_DIR%.") do set "PROJECT_DIR=%%~fI"
+rem Pass the repository path as the first argument when this script is stored outside it.
+if not "%~1"=="" (
+    set "PROJECT_DIR=%~1"
+) else (
+    set "PROJECT_DIR=%~dp0"
+)
+for %%I in ("%PROJECT_DIR%\.") do set "PROJECT_DIR=%%~fI"
 set "BRANCH=feature/divmmc-clean-rewrite"
 set "STASH_SHA="
 set "DIRTY="
