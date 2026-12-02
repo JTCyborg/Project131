@@ -168,3 +168,20 @@ Commit d346aeeea816f3cd638fc359f95ec222c112aed7 adds a one-shot emulator-side di
 Added a one-shot trace of Z80 control-transfer instructions. It arms on the first DivMMC-enabled fetch at `PC=#0010` (the ESXDOS/DivMMC entry vector) and records conditional/unconditional `JR`, `DJNZ`, `JP`, `CALL`, `RET`, `RST`, `JP (HL/IX/IY)`, `RETN/RETI`, and repeating block instructions. Each `[DIVMMC] FLOW` record contains the instruction address/opcode, actual post-instruction `NEXT` address, fetch source, pre/post registers, stack return word, and DivMMC-enabled state. The trace ends if execution reaches `PC=#0001` (ZX BASIC fallback), or after 32,768 branch records. It does not modify CPU state, paging, SD transfers, ROM contents, or execution timing beyond diagnostic output.
 
 **Next run:** rebuild the emulator from this commit and perform one hardware reset with the same ESXDOS 0.8.9 ROM and SD image. Upload the complete console log (all split parts). The relevant records are `FLOW-BEGIN`, chronological `FLOW` lines, and `FLOW-END`. This is instrumentation only; no build or runtime success is claimed. Once the full path and failing transfer are identified, remove this temporary trace.
+
+
+## Event: full execution trace identifies the SD initialization stall
+
+**Log commit:** `dc2fc42` (8 split parts; `divmmc_console.part001.txt`–`part008.txt`).
+**Confirmed source:** `0/ESXMMC.asm` (ESXDOS 0.8.9 disassembly), `divmmc.cpp`.
+
+1. The handoff itself is working: DivMMC entry `PC=#0010` jumps to `#0856`; the RST 18 path goes through `#0018 -> #0CCD -> #1FFA`, and the return reaches the caller at `#0010`. Execution then continues in RAM at `#15F2`. This is not the point where execution breaks.
+2. ESXDOS reaches SD initialization and issues **CMD58 (READ_OCR)**: `PC=#1D3D`, `A=#7A`, argument `00000000`. The command is logged for card 0, selected as the active card.
+3. The command's R1 response is `#00`. ESXDOS then reads the four OCR bytes in `SD_CMD_R7` using four calls to `SD_R1` (`#1E09`, `#1E0D`, `#1E11`, `#1E15`).
+4. The emulator's CMD58 response queue in `divmmc.cpp` is six bytes: NCR `FF`, R1 `00`, then OCR `80 FF 80 00` for this non-high-capacity card. The log confirms the first three OCR reads are returned as `80`, `80`, `00`; the OCR byte `FF` is skipped.
+5. The reason is in the ROM helper `SD_R1` at `#1E58`: `IN A,(SPI)`; `CP #FF`; `RET NZ`; `DJNZ #1E58`; `DEC C`; `JR NZ,#1E58`. It treats every `#FF` as “no response”, even when `#FF` is a legitimate byte inside the fixed-length OCR payload. The fourth `SD_R1` call therefore waits for a fifth non-`FF` byte that does not exist in the response.
+6. The flow trace reaches its 32,768-record cap while still in this loop: `PC=#1E5C`, `A=#FF`, `BC=#2403`, return address `#1E18`. This is a diagnostic output cap, not evidence that the ROM reached BASIC or reset.
+
+**Current diagnosis:** the observed stall is caused by the interaction between the ESXDOS 0.8.9 `SD_R1` polling helper and the emulator's CMD58 OCR payload. The SD response is present; the helper consumes the legitimate `FF` OCR byte as if it were idle fill and then waits beyond the end of the response. Do not change DivMMC automapping or the `#0010` handoff on the basis of this run.
+
+**Next fix decision:** preserve the SD protocol response and correct the ROM-side fixed-length OCR read semantics if the ROM implementation is under our control. If the ROM binary must remain bit-exact, isolate this compatibility issue before altering the emulated card's OCR bytes; changing a valid OCR byte to avoid `FF` would be a compatibility workaround, not a faithful SD-card response.
