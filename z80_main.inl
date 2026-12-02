@@ -38,9 +38,8 @@ u8 xm(unsigned addr)
        return overlay_value;
    }
 
-   // Read the underlying machine memory first, then let DivMMC override the
-   // returned byte. This mirrors ZEsarUX diviface_peek_byte(): it calls the
-   // previous memory handler before substituting the DivMMC ROM/SRAM byte.
+   // Read the underlying machine memory first, then let the active Spectron-
+   // style ShadowRom overlay substitute the byte from DivMMC memory.
    u8 value;
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
