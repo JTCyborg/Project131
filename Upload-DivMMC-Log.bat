@@ -3,7 +3,7 @@ setlocal
 
 rem Project131: commit the DivMMC console log and readable sub-1MB parts.
 rem GitHub's file viewer/API may omit the content of files larger than 1 MB.
-set "BRANCH=feature/divmmc-divide-esxdos"
+set "BRANCH=feature/divmmc-clean-rewrite"
 set "LOG=%~dp0divmmc_console.txt"
 set "DIVMMC_LOG=%LOG%"
 set "DIVMMC_DIR=%~dp0"
