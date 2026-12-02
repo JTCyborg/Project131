@@ -159,3 +159,12 @@ The ROM does **not** enter BOOT_ERR through the LOAD_ESX failure branch at $0213
 ## Temporary bypass — BOOT_ERR
 
 Commit d346aeeea816f3cd638fc359f95ec222c112aed7 adds a one-shot emulator-side diagnostic stub in divmmc.cpp. It triggers only on the opcode fetch at ROM address $026A (BOOT_ERR entry), logs the register/stack state, consumes that fetch as NOP, and sets PC=$0215. This skips the BOOT_ERR keyboard wait and jump to ZX BASIC, resuming at the normal continuation immediately after the LOAD_ESX error branch. The stub does not patch ESXDOS ROM bytes, does not alter SD/FAT state, and does not change the earlier BOOT_SKIP decision. It is temporary and intended only to expose the next stage of execution. Expected log marker: [DIVMMC] BOOT_ERR STUB. Build/runtime behavior remains unverified until the user rebuilds and runs this commit.
+
+
+## Diagnostic instrumentation — one-shot Z80 control-flow trace
+
+**Commit:** `b7368a6787f546a82af3be3117c5eab676beeaba` (`z80_main.inl`).
+
+Added a one-shot trace of Z80 control-transfer instructions. It arms on the first DivMMC-enabled fetch at `PC=#0010` (the ESXDOS/DivMMC entry vector) and records conditional/unconditional `JR`, `DJNZ`, `JP`, `CALL`, `RET`, `RST`, `JP (HL/IX/IY)`, `RETN/RETI`, and repeating block instructions. Each `[DIVMMC] FLOW` record contains the instruction address/opcode, actual post-instruction `NEXT` address, fetch source, pre/post registers, stack return word, and DivMMC-enabled state. The trace ends if execution reaches `PC=#0001` (ZX BASIC fallback), or after 32,768 branch records. It does not modify CPU state, paging, SD transfers, ROM contents, or execution timing beyond diagnostic output.
+
+**Next run:** rebuild the emulator from this commit and perform one hardware reset with the same ESXDOS 0.8.9 ROM and SD image. Upload the complete console log (all split parts). The relevant records are `FLOW-BEGIN`, chronological `FLOW` lines, and `FLOW-END`. This is instrumentation only; no build or runtime success is claimed. Once the full path and failing transfer are identified, remove this temporary trace.
