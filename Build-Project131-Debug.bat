@@ -8,6 +8,11 @@ if errorlevel 1 goto :error
 set "P131_ROOT=%CD%"
 set "EMU=%P131_ROOT%\x32\emul.exe"
 set "BUILD_INFO=%P131_ROOT%\x32\build-info.txt"
+set "BACKUP_TAG=%RANDOM%_%RANDOM%"
+set "EMU_BACKUP=%TEMP%\Project131-emul-%BACKUP_TAG%.exe"
+set "INFO_BACKUP=%TEMP%\Project131-build-info-%BACKUP_TAG%.txt"
+set "HAD_OLD_EMU="
+set "HAD_OLD_INFO="
 
 echo ========================================
 echo   Project131 - x86 Debug Build
@@ -27,10 +32,27 @@ if not exist "%P131_ROOT%\divmmc_rewrite.cpp" (
     goto :error
 )
 
-echo [1/4] Removing any previous executable and build manifest...
+echo [1/4] Preserving the previous executable and manifest...
+if exist "%EMU%" (
+    copy /y "%EMU%" "%EMU_BACKUP%" >nul
+    if errorlevel 1 (
+        echo [ERROR] Could not back up the previous emulator.
+        goto :error
+    )
+    set "HAD_OLD_EMU=1"
+)
+if exist "%BUILD_INFO%" (
+    copy /y "%BUILD_INFO%" "%INFO_BACKUP%" >nul
+    if errorlevel 1 (
+        echo [ERROR] Could not back up the previous build manifest.
+        goto :error
+    )
+    set "HAD_OLD_INFO=1"
+)
+
 if exist "%EMU%" del /f /q "%EMU%"
 if exist "%EMU%" (
-    echo [ERROR] Cannot remove previous emulator executable.
+    echo [ERROR] Cannot move the previous emulator out of the build path.
     goto :error
 )
 if exist "%BUILD_INFO%" del /f /q "%BUILD_INFO%"
@@ -58,6 +80,7 @@ if "%EMU_SIZE%"=="0" (
 
 echo.
 echo [4/4] Recording build and source fingerprints...
+set "P131_ROOT=%P131_ROOT%"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
  "$ErrorActionPreference='Stop'; $r=$env:P131_ROOT; $e=Join-Path $r 'x32\emul.exe'; $m=Join-Path $r 'x32\build-info.txt'; $git='UNKNOWN'; $dirty='UNKNOWN'; try { $git=(& git -C $r rev-parse HEAD 2>$null); if($LASTEXITCODE -ne 0){$git='UNKNOWN'}; $s=(& git -C $r status --porcelain 2>$null); if($LASTEXITCODE -eq 0){$dirty=if($s){'YES'}else{'NO'}} } catch {}; $lines=@('COMMIT='+$git,'WORKTREE_DIRTY='+$dirty,'EXE=x32/emul.exe','EXE_SIZE='+ (Get-Item -LiteralPath $e).Length,'EXE_SHA256='+ (Get-FileHash -Algorithm SHA256 -LiteralPath $e).Hash,'MAKEFILE_SHA256='+ (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $r 'Makefile')).Hash,'DIVMMC_SOURCE_SHA256='+ (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $r 'divmmc_rewrite.cpp')).Hash,'BUILT_UTC='+[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')); Set-Content -LiteralPath $m -Value $lines -Encoding ASCII"
 if errorlevel 1 (
@@ -69,10 +92,12 @@ if not exist "%BUILD_INFO%" (
     goto :error
 )
 
+del /q "%EMU_BACKUP%" "%INFO_BACKUP%" 2>nul
 echo.
 type "%BUILD_INFO%"
 echo.
-echo [OK] New emulator built. Run-DivMMC.bat will verify its SHA-256 before launch.
+echo [OK] New emulator built. Previous executable was retained until this build passed.
+echo Run-DivMMC.bat will verify the EXE and active source fingerprints.
 echo.
 pause
 exit /b 0
@@ -80,7 +105,18 @@ exit /b 0
 :error
 echo.
 echo [ERROR] Project131 build pipeline failed.
-echo Do not run the emulator or upload a diagnostic log.
+if defined HAD_OLD_EMU (
+    if exist "%EMU%" del /f /q "%EMU%"
+    if exist "%EMU_BACKUP%" copy /y "%EMU_BACKUP%" "%EMU%" >nul
+    if exist "%EMU%" echo [RECOVERY] Previous emulator restored.
+) else (
+    if exist "%EMU%" del /f /q "%EMU%"
+)
+if defined HAD_OLD_INFO (
+    if exist "%BUILD_INFO%" del /f /q "%BUILD_INFO%"
+    if exist "%INFO_BACKUP%" copy /y "%INFO_BACKUP%" "%BUILD_INFO%" >nul
+)
+echo Do not run a partially built executable.
 echo.
 pause
 exit /b 1
