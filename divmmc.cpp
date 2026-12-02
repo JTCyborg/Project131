@@ -865,35 +865,27 @@ void divmmc_m1_pre_fetch(unsigned address)
         address == 0x0000 || address == 0x0008 ||
         address == 0x0038 || address == 0x0066 ||
         address == 0x04C6 || address == 0x0562;
-    const bool map_3dxx = address >= 0x3D00 && address <= 0x3DFF;
-    const bool unmap_exit = address >= 0x1FF8 && address <= 0x1FFF;
+    const bool map_3dxx = (address & 0xFF00) == 0x3D00;
+    const bool unmap_exit = (address & 0xFFFF8) == 0x1FF8;
 
-    const bool old_automapped = automapped;
+    m1_was_automapped = automapped;
 
-    // Match Spectron DivMmcDevice.BeforeFetch()/AfterFetch():
-    // 3Dxx pages immediately before the opcode fetch; vector/tape entry
-    // points and 1FF8-1FFF exits change mapping only after that opcode
-    // has been fetched. Applying all transitions before xm() changes which
-    // memory supplies the trigger instruction and breaks ESXDOS startup.
-    if (!automapped)
+    // Direct translation of Spectron DivMmcDevice.BeforeFetch():
+    // vectors/tape entry points schedule Paging(On) after this opcode;
+    // 3Dxx invokes Paging(On) before this opcode; 1FF8-1FFF schedules
+    // Paging(Off) after this opcode. The conditions are mutually exclusive.
+    if (map_entry)
+        m1_map_after_fetch = true;
+    else if (map_3dxx)
     {
-        if (map_3dxx)
-        {
-            automapped = true;
-            mapcond = true;
-            if (!eprom_enabled)
-                shadow_rom_active = true;
-        }
-        else if (map_entry)
-        {
-            m1_map_after_fetch = true;
-        }
+        automapped = true;
+        mapcond = true;
+        if (!eprom_enabled)
+            shadow_rom_active = true;
     }
-
-    if (automapped && unmap_exit)
+    else if (unmap_exit)
         m1_unmap_after_fetch = true;
 
-    m1_was_automapped = old_automapped;
     m1_is_automapped = m1_map_after_fetch ? true :
         (m1_unmap_after_fetch ? false : automapped);
     m1_state_pending = true;
@@ -901,13 +893,14 @@ void divmmc_m1_pre_fetch(unsigned address)
     if (divmmc_post_esx_m1_trace_active &&
         divmmc_post_esx_m1_trace_count < 4096)
     {
-        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\n",
+        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d SHADOW=%d EXIT-SEEN=%d\n",
             ++divmmc_post_esx_m1_trace_count, address & 0xFFFF,
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
             cpu.iy & 0xFFFF, cpu.sp & 0xFFFF, (unsigned)bank,
             conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
-            mapcond ? 1 : 0, divmmc_post_esx_saw_automap_exit ? 1 : 0);
+            mapcond ? 1 : 0, shadow_rom_active ? 1 : 0,
+            divmmc_post_esx_saw_automap_exit ? 1 : 0);
     }
 
     if (map_3dxx || map_entry)
