@@ -411,13 +411,14 @@ void divmmc_reset()
 {
     g_enabled = GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     g_eprom = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
-    g_conmem = g_automap = g_mapcond = false; // MAPRAM and SRAM survive a soft reset.
+    g_conmem = g_mapram = g_automap = g_mapcond = false;
     g_pending = g_map_after = g_unmap_after = false;
     g_bank = 0;
-    // MAPRAM is intentionally sticky across this reset path in Project131.
-    // Reconstruct the bank-0 mapping and bank-1 write gate from that latch.
-    g_lower_bank_is_mapram = g_mapram;
-    g_upper_bank_writable = !g_mapram || g_bank != 3;
+    // F12 is Project131's hardware reset. Spectron keeps SRAM contents,
+    // but clears the MAPRAM latch on hardware reset. Rebuild the default
+    // EEPROM + SRAM-bank-0 mapping and its write permissions.
+    g_lower_bank_is_mapram = false;
+    g_upper_bank_writable = true;
     g_shadow_rom_active = false;
     memset(g_rom, 0xFF, sizeof(g_rom));
 
