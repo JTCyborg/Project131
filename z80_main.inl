@@ -65,7 +65,7 @@ u8 xm(unsigned addr)
    static unsigned divmmc_vector_read_samples = 0;
    if (divmmc_vector_read_samples < 12 && cpu.pc <= 0x0013 && addr <= 0x0012) {
       ++divmmc_vector_read_samples;
-      /* verbose diagnostic output removed */
+      ((void)0);
    }
 
    if (divmmc_mem_read(addr, overlay_value)) {
@@ -98,7 +98,7 @@ unsigned char rm(unsigned addr)
       if (divmmc_partition_check_read_count < 256) {
          unsigned slot = (addr >> 14) & 3;
          unsigned char *mapped = am_r(addr);
-         /* verbose diagnostic output removed */
+         ((void)0);
       }
       // Start tracing on the first real MBR signature/partition-entry read.
       // This avoids relying on a guessed ESXDOS ROM address or RAM write.
@@ -108,7 +108,7 @@ unsigned char rm(unsigned addr)
          divmmc_post_partition_trace_started = true;
          divmmc_post_partition_trace = true;
          divmmc_post_partition_trace_count = 0;
-         /* verbose diagnostic output removed */
+         ((void)0);
       }
    }
    return value;
@@ -163,13 +163,13 @@ void wm(unsigned addr, unsigned char val)
        addr >= 0x50D0 && addr <= 0x5110) {
       static unsigned divmmc_partition_lookup_atm_writes = 0;
       if (divmmc_partition_lookup_atm_writes < 128) {
-         /* verbose diagnostic output removed */
+         ((void)0);
       }
       if (!divmmc_post_partition_trace_started && !divmmc_post_partition_trace && (cpu.pc & 0xFFFF) == 0x0BBD) {
          divmmc_post_partition_trace_started = true;
          divmmc_post_partition_trace = true;
          divmmc_post_partition_trace_count = 0;
-         /* verbose diagnostic output removed */
+         ((void)0);
       }
    }
    if ((unsigned)(a - temp.base_2) < 0x1B00)
@@ -199,7 +199,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
        fetch_address == 0x0010) {
       static unsigned divmmc_entry_m1_samples = 0;
       if (divmmc_entry_m1_samples < 512) {
-         /* verbose diagnostic output removed */
+         ((void)0);
          ++divmmc_entry_m1_samples;
       }
    }
@@ -258,23 +258,23 @@ void Z80FAST step()
    const bool trace_rom_pc = divmmc_rom_pc_trace_remaining != 0;
    unsigned char* const trace_bank0_before = trace_rom_pc ? bankr[0] : 0;
    if (trace_rom_pc) {
-       /* verbose diagnostic output removed */
+       ((void)0);
        if (instruction_pc == 0x0000)
-           /* verbose diagnostic output removed */
+           ((void)0);
    }
    unsigned char opcode = m1_cycle(&cpu);
    const unsigned char instruction_source = (unsigned char)divmmc_last_fetch_source;
    if (trace_rom_pc)
-       /* verbose diagnostic output removed */
+       ((void)0);
    const unsigned trace_a = cpu.a, trace_f = cpu.f;
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
    (normal_opcode[opcode])(&cpu);
    if (trace_rom_pc) {
-       /* verbose diagnostic output removed */
+       ((void)0);
        --divmmc_rom_pc_trace_remaining;
        if ((cpu.pc & 0xFFFF) == 0x0000)
-           /* verbose diagnostic output removed */
+           ((void)0);
    }
 
    // Save every executed instruction in a 32-entry ring. When the M1
@@ -301,10 +301,10 @@ void Z80FAST step()
        unsigned char *post_unmap_map = am_r(instruction_pc);
        unsigned char *post_unmap_bank = bankr[post_unmap_slot];
        const unsigned post_unmap_base_value = post_unmap_map ? *post_unmap_map : 0x100;
-       /* verbose diagnostic output removed */
+       ((void)0);
        if (divmmc_post_unmap_trace_count == 64) {
            divmmc_post_unmap_trace = false;
-           /* verbose diagnostic output removed */
+           ((void)0);
        }
    }
 
@@ -315,33 +315,33 @@ void Z80FAST step()
        if (divmmc_string_call_count < 16) {
            static const char* source_name[] = { "BASE", "DIVMMC", "VGA" };
            unsigned call_no = divmmc_string_call_count++;
-           /* verbose diagnostic output removed */
+           ((void)0);
            unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
            for (unsigned i = 0; i < divmmc_history_count; ++i) {
                const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
                const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
-               /* verbose diagnostic output removed */
+               ((void)0);
            }
-           /* verbose diagnostic output removed */
+           ((void)0);
            for (unsigned i = 0; i < 48; ++i) {
                unsigned char ch = rm((cpu.hl + i) & 0xFFFF);
-               /* verbose diagnostic output removed */
+               ((void)0);
                if (ch == 0) break;
            }
-           /* verbose diagnostic output removed */
+           ((void)0);
        }
    }
 
    if (divmmc_take_history_dump_request() && divmmc_history_dump_count < 16) {
        static const char* source_name[] = { "RAM", "DIVMMC", "VGA" };
-       /* verbose diagnostic output removed */
+       ((void)0);
        unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
        for (unsigned i = 0; i < divmmc_history_count; ++i) {
            const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
            const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
-           /* verbose diagnostic output removed */
+           ((void)0);
        }
-       /* verbose diagnostic output removed */
+       ((void)0);
        if (divmmc_history_dump_count == 0) {
            divmmc_post_unmap_trace = true;
            divmmc_post_unmap_trace_count = 0;
@@ -357,7 +357,7 @@ void Z80FAST step()
        divmmc_post_partition_trace_started = true;
        divmmc_post_partition_trace = true;
        divmmc_post_partition_trace_count = 0;
-       /* verbose diagnostic output removed */
+       ((void)0);
    }
    if (divmmc_post_partition_trace) {
        const unsigned next_pc = cpu.pc & 0xFFFF;
@@ -367,17 +367,17 @@ void Z80FAST step()
        if (entered_high_ram) {
            const unsigned op1 = rm((instruction_pc + 1) & 0xFFFF);
            const unsigned op2 = rm((instruction_pc + 2) & 0xFFFF);
-           /* verbose diagnostic output removed */
+           ((void)0);
            divmmc_post_partition_trace = false;
        } else if (divmmc_post_partition_trace_count < 4096) {
-           /* verbose diagnostic output removed */
+           ((void)0);
        } else {
            divmmc_post_partition_trace = false;
-           /* verbose diagnostic output removed */
+           ((void)0);
        }
    }
    if (conf.mem_model == MM_ATM710 && instruction_pc == 0x0110 && opcode == 0xCD) {
-       /* verbose diagnostic output removed */
+       ((void)0);
    }
 
 /* [vv]
@@ -426,7 +426,7 @@ void z80loop()
       {
          unsigned char int_vector = cpu.IntVec();
          if (divmmc_post_partition_trace_started && divmmc_post_partition_trace_interrupt_count < 128) {
-            /* verbose diagnostic output removed */
+            ((void)0);
          }
          handle_int(&cpu, int_vector); // Начало обработки int (запись в стек адреса возврата и т.п.)
       }
@@ -479,7 +479,7 @@ void z80loop()
              nmi_pending--;
              if(cpu.pc >= 0x4000)
              {
-    //             /* verbose diagnostic output removed */
+    //             ((void)0);
                  ::m_nmi(RM_DOS);
                  nmi_pending = 0;
              }
