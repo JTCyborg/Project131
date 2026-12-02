@@ -2,9 +2,9 @@
 setlocal EnableExtensions
 title Project131 - Git synchronization
 
-rem Pass the repository path as the first argument when this script is stored outside it.
-if not "%~1"=="" (
-    set "PROJECT_DIR=%~1"
+rem PROJECT131_REPO may point to the checkout when this BAT is outside it.
+if defined PROJECT131_REPO (
+    set "PROJECT_DIR=%PROJECT131_REPO%"
 ) else (
     set "PROJECT_DIR=%~dp0"
 )
