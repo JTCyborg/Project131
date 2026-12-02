@@ -1303,7 +1303,7 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
     if (!enabled)
         return;
     if (spi_io_trace_count < 512)
-        printf("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%u SELECTED=%u\\n",
+        printf("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%u SELECTED=%u\n",
             ++spi_io_trace_count, pc & 0xFFFF, value,
             (unsigned long long)comp.t_states + cpu.t,
             (unsigned)spi_state, (unsigned)spi_tstate,
@@ -1316,7 +1316,7 @@ unsigned char divmmc_sd_read(unsigned pc)
     if (!enabled)
         return 0xFF;
     if (spi_io_trace_count < 512)
-        printf("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X T=%llu STATE=%u TSTATE=%u CS=%u SELECTED=%u\\n",
+        printf("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X T=%llu STATE=%u TSTATE=%u CS=%u SELECTED=%u\n",
             ++spi_io_trace_count, pc & 0xFFFF,
             (unsigned long long)comp.t_states + cpu.t,
             (unsigned)spi_state, (unsigned)spi_tstate,
