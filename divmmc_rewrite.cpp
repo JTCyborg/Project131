@@ -38,7 +38,7 @@ namespace
         unsigned char block[512];
         unsigned block_pos;
         unsigned long block_sector;
-        bool write_wait, write_data, multi_read, multi_write;
+        bool write_wait, write_data, multi_read, multi_write;\n        unsigned write_crc_bytes;
         unsigned long next_sector;
         unsigned char cid[16], csd[16];
 
@@ -215,7 +215,7 @@ namespace
             response_put(0);
             c.block_sector = sector;
             c.multi_write = cmd == 25;
-            c.write_wait = true; c.write_data = false; c.block_pos = 0;
+            c.write_wait = true; c.write_data = false; c.block_pos = 0; c.write_crc_bytes = 0;
             break;
         }
         default:
@@ -230,7 +230,7 @@ namespace
         if (c.write_data)
         {
             if (c.block_pos < 512) c.block[c.block_pos++] = b;
-            else if (++c.acmd41_count >= 2)
+            else if (++c.write_crc_bytes >= 2)
             {
                 if (seek_sector(c, c.block_sector))
                 {
@@ -401,7 +401,7 @@ void divmmc_reset()
                 fseeko(c.file, 0, SEEK_SET);
 #endif
                 if (bytes > 0) c.sectors = (unsigned long)(bytes / 512);
-                c.sdhc = c.sectors != 0;
+                c.sdhc = c.sectors > 4194304UL;
                 make_registers(c);
             }
         }
@@ -503,7 +503,7 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     {
         g_card = (g_cs_value == 2) ? 0 : 1;
         Card& c = card();
-        c.command_bytes = 0; c.response_clear;
+        c.command_bytes = 0;
         c.response_size = c.response_pos = 0;
         c.write_wait = c.write_data = c.multi_read = c.multi_write = false;
     }
