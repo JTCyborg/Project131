@@ -483,10 +483,6 @@ void divmmc_write_control(unsigned char value)
 {
     if (!g_enabled) return;
 
-    const bool old_conmem = g_conmem;
-    const bool old_mapram = g_mapram;
-    const unsigned old_bank = g_bank;
-
     g_conmem = (value & 0x80) != 0;
     // Spectron: MAPRAM is sticky until reset.
     if (value & 0x40) g_mapram = true;
@@ -515,11 +511,6 @@ void divmmc_write_control(unsigned char value)
     // memory as the shadow ROM. Clearing CONMEM alone does not remove it.
     if (g_conmem) g_shadow_rom_active = true;
 
-    if (old_conmem != g_conmem || old_mapram != g_mapram || old_bank != g_bank)
-        printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u BANK0=%s BANK1-WR=%d SHADOW=%d\n",
-            value, g_conmem ? 1 : 0, g_mapram ? 1 : 0, g_bank,
-            g_lower_bank_is_mapram ? "SRAM3" : "EEPROM",
-            g_upper_bank_writable ? 1 : 0, g_shadow_rom_active ? 1 : 0);
 }
 bool divmmc_mem_read(unsigned address, unsigned char& value)
 {
