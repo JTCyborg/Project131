@@ -1,0 +1,533 @@
+#include "std.h"
+#include "emul.h"
+#include "vars.h"
+#include "divmmc.h"
+
+#include <stdio.h>
+#include <string.h>
+#ifdef _MSC_VER
+#include <io.h>
+#else
+#include <sys/types.h>
+#endif
+
+// Project131 DivMMC device rewrite.
+// The device is deliberately split into three state machines:
+//   1. ROMCS/MAPRAM/banked SRAM and M1 automapping;
+//   2. E7 physical card selection;
+//   3. EB SPI bit shifter + SD command/data protocol.
+// No CPU memory pointers are patched: the existing memory callbacks query
+// this device and fall through to the machine memory when it is not driving
+// the bus.
+
+namespace
+{
+    enum { PAGE_SIZE = 0x2000, PAGE_COUNT = 64, ROM_SIZE = 0x2000 };
+    enum { SPI_IDLE, SPI_SAMPLE, SPI_SHIFT };
+
+    struct Card
+    {
+        FILE* file;
+        unsigned long sectors;
+        bool idle, app, sdhc;
+        unsigned acmd41_count;
+        unsigned char command[6];
+        unsigned command_bytes;
+        unsigned char response[520];
+        unsigned response_size, response_pos;
+        unsigned char block[512];
+        unsigned block_pos;
+        unsigned long block_sector;
+        bool write_wait, write_data, multi_read, multi_write;
+        unsigned long next_sector;
+        unsigned char cid[16], csd[16];
+
+        Card() : file(0), sectors(0), idle(true), app(false), sdhc(false),
+            acmd41_count(0), command_bytes(0), response_size(0),
+            response_pos(0), block_pos(0), block_sector(0),
+            write_wait(false), write_data(false), multi_read(false),
+            multi_write(false), next_sector(0)
+        {
+            memset(command, 0, sizeof(command));
+            memset(response, 0xFF, sizeof(response));
+            memset(block, 0, sizeof(block));
+            memset(cid, 0, sizeof(cid));
+            memset(csd, 0, sizeof(csd));
+        }
+    };
+
+    static bool g_enabled = false;
+    static bool g_eprom = false;
+    static bool g_conmem = false;
+    static bool g_mapram = false;
+    static bool g_automap = false;
+    static bool g_mapcond = false;
+    static bool g_pending = false;
+    static bool g_map_after = false;
+    static bool g_unmap_after = false;
+    static unsigned g_bank = 0;
+    static unsigned char g_rom[ROM_SIZE];
+    static unsigned char g_ram[PAGE_COUNT * PAGE_SIZE];
+    static Card g_cards[2];
+    static unsigned g_card = 0;
+    static bool g_cs_valid = false;
+    static unsigned char g_cs_value = 3;
+
+    // MicroDRV-compatible SPI shifter. One complete byte is transferred
+    // over sixteen half-clock states; the last state latches the CPU byte.
+    static unsigned char g_spi_tx = 0xFF;
+    static unsigned char g_spi_rx = 0xFF;
+    static unsigned char g_spi_cpu = 0xFF;
+    static unsigned char g_miso = 0xFF;
+    static unsigned char g_mosi = 0;
+    static unsigned char g_tstate = 0;
+    static unsigned g_spi_state = SPI_IDLE;
+    static unsigned long long g_last_time = 0;
+    static bool g_time_valid = false;
+
+    static Card& card() { return g_cards[g_card]; }
+    static void response_clear()
+    {
+        card().response_size = card().response_pos = 0;
+    }
+    static void response_put(unsigned char b)
+    {
+        Card& c = card();
+        if (c.response_size < sizeof(c.response))
+            c.response[c.response_size++] = b;
+    }
+    static unsigned short crc16(const unsigned char* p, unsigned n)
+    {
+        unsigned short crc = 0;
+        while (n--)
+        {
+            crc ^= (unsigned short)(*p++) << 8;
+            for (unsigned i = 0; i != 8; ++i)
+                crc = (unsigned short)((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
+        }
+        return crc;
+    }
+    static void response_data(const unsigned char* p, unsigned n)
+    {
+        response_put(0xFE);
+        for (unsigned i = 0; i < n; ++i) response_put(p[i]);
+        const unsigned short crc = crc16(p, n);
+        response_put((unsigned char)(crc >> 8));
+        response_put((unsigned char)crc);
+    }
+    static bool seek_sector(Card& c, unsigned long sector)
+    {
+        if (!c.file || sector >= c.sectors) return false;
+#ifdef _MSC_VER
+        return _fseeki64(c.file, (__int64)sector * 512, SEEK_SET) == 0;
+#else
+        return fseeko(c.file, (off_t)sector * 512, SEEK_SET) == 0;
+#endif
+    }
+    static bool read_sector(Card& c, unsigned long sector)
+    {
+        return seek_sector(c, sector) &&
+            fread(c.block, 1, sizeof(c.block), c.file) == sizeof(c.block);
+    }
+    static void make_registers(Card& c)
+    {
+        memset(c.cid, 0, sizeof(c.cid));
+        c.cid[0] = 0x03; c.cid[1] = 'P'; c.cid[2] = '1';
+        c.cid[3] = '3'; c.cid[4] = '1'; c.cid[8] = 0x10;
+        c.cid[15] = 1;
+        memset(c.csd, 0, sizeof(c.csd));
+        c.csd[0] = 0x40; c.csd[3] = 0x32; c.csd[4] = 0x5B;
+        c.csd[5] = 0x59; c.csd[10] = 0x7E; c.csd[12] = 0x0A;
+        c.csd[13] = 0x40; c.csd[15] = 1;
+        unsigned long size = c.sectors >= 1024 ? c.sectors / 1024 - 1 : 0;
+        c.csd[7] = (unsigned char)((size >> 16) & 0x3F);
+        c.csd[8] = (unsigned char)(size >> 8);
+        c.csd[9] = (unsigned char)size;
+    }
+    static void execute_command()
+    {
+        Card& c = card();
+        const unsigned cmd = c.command[0] & 0x3F;
+        const unsigned long arg = ((unsigned long)c.command[1] << 24) |
+            ((unsigned long)c.command[2] << 16) |
+            ((unsigned long)c.command[3] << 8) | c.command[4];
+        response_clear();
+        switch (cmd)
+        {
+        case 0: // CMD0
+            c.idle = true; c.app = false; c.acmd41_count = 0;
+            c.multi_read = c.multi_write = c.write_wait = c.write_data = false;
+            response_put(0x01);
+            break;
+        case 8: // CMD8 / R7
+            response_put(0xFF); response_put(c.idle ? 0x01 : 0x00);
+            response_put((unsigned char)(arg >> 24));
+            response_put((unsigned char)(arg >> 16));
+            response_put((unsigned char)(arg >> 8));
+            response_put((unsigned char)arg);
+            break;
+        case 55: // CMD55
+            c.app = true; response_put(c.idle ? 0x01 : 0x00);
+            break;
+        case 41: // ACMD41
+            if (c.app && ++c.acmd41_count >= 2) c.idle = false;
+            c.app = false; response_put(c.idle ? 0x01 : 0x00);
+            break;
+        case 58: // CMD58 / OCR
+            response_put(0xFF); response_put(c.idle ? 1 : 0);
+            response_put(c.idle ? 0x00 : (c.sdhc ? 0xC0 : 0x80));
+            response_put(0xFF); response_put(0x80); response_put(0x00);
+            break;
+        case 16: // CMD16
+            response_put(arg == 512 ? 0 : 4);
+            break;
+        case 9: // CMD9 / CSD
+        case 10: // CMD10 / CID
+            if (c.idle || !c.file) { response_put(c.idle ? 1 : 4); break; }
+            response_put(0xFF); response_put(0);
+            response_data(cmd == 9 ? c.csd : c.cid, 16);
+            break;
+        case 13: // CMD13 / R2
+            response_put(c.idle ? 1 : 0); response_put(0);
+            break;
+        case 12: // CMD12
+            c.multi_read = false; response_put(0xFF); response_put(0);
+            break;
+        case 17: // CMD17
+        case 18: // CMD18
+        {
+            const unsigned long sector = c.sdhc ? arg : arg / 512;
+            if (c.idle || (!c.sdhc && (arg & 511)) ||
+                !read_sector(c, sector))
+            { response_put(c.idle ? 1 : 4); break; }
+            response_put(0xFF); response_put(0);
+            response_data(c.block, 512);
+            if (cmd == 18) { c.multi_read = true; c.next_sector = sector + 1; }
+            break;
+        }
+        case 24: // CMD24
+        case 25: // CMD25
+        {
+            const unsigned long sector = c.sdhc ? arg : arg / 512;
+            if (c.idle || !c.file || (!c.sdhc && (arg & 511)) ||
+                sector >= c.sectors)
+            { response_put(c.idle ? 1 : 4); break; }
+            response_put(0);
+            c.block_sector = sector;
+            c.multi_write = cmd == 25;
+            c.write_wait = true; c.write_data = false; c.block_pos = 0;
+            break;
+        }
+        default:
+            response_put((unsigned char)((c.idle ? 1 : 0) | 4));
+            break;
+        }
+    }
+    static void card_write_byte(unsigned char b)
+    {
+        Card& c = card();
+        if (!g_cs_valid || !c.file) return;
+        if (c.write_data)
+        {
+            if (c.block_pos < 512) c.block[c.block_pos++] = b;
+            else if (++c.acmd41_count >= 2)
+            {
+                if (seek_sector(c, c.block_sector))
+                {
+                    fwrite(c.block, 1, 512, c.file);
+                    fflush(c.file);
+                }
+                response_clear(); response_put(0x05);
+                c.write_data = false; c.block_pos = 0;
+                if (c.multi_write) { ++c.block_sector; c.write_wait = c.block_sector < c.sectors; }
+                else c.write_wait = false;
+            }
+            return;
+        }
+        if (c.write_wait)
+        {
+            if (c.multi_write && b == 0xFD) { c.write_wait = false; c.multi_write = false; return; }
+            if (b == 0xFE || (c.multi_write && b == 0xFC))
+            { c.write_wait = false; c.write_data = true; c.block_pos = 0; c.acmd41_count = 0; }
+            return;
+        }
+        if (!c.command_bytes)
+        {
+            if ((b & 0xC0) == 0x40) c.command[c.command_bytes++] = b;
+            return;
+        }
+        c.command[c.command_bytes++] = b;
+        if (c.command_bytes == 6) { c.command_bytes = 0; execute_command(); }
+    }
+    static unsigned char card_read_byte()
+    {
+        Card& c = card();
+        if (!g_cs_valid) return 0xFF;
+        if (c.response_pos >= c.response_size)
+        {
+            response_clear();
+            if (c.multi_read)
+            {
+                if (c.next_sector < c.sectors && read_sector(c, c.next_sector++))
+                    response_data(c.block, 512);
+                else c.multi_read = false;
+            }
+        }
+        return c.response_pos < c.response_size ?
+            c.response[c.response_pos++] : 0xFF;
+    }
+
+    static void spi_edge(bool active, bool write, unsigned char data)
+    {
+        switch (g_spi_state)
+        {
+        case SPI_IDLE:
+            if (active) g_spi_state = SPI_SAMPLE;
+            break;
+        case SPI_SAMPLE:
+            if (write) g_spi_tx = data;
+            g_spi_state = SPI_SHIFT;
+            break;
+        case SPI_SHIFT:
+        {
+            const unsigned old = g_tstate;
+            g_tstate = (unsigned char)((g_tstate + 1) & 15);
+            if (old == 0) { g_miso = card_read_byte(); g_mosi = 0; }
+            if (old < 15)
+            {
+                if (old & 1)
+                {
+                    g_spi_rx = (unsigned char)((g_spi_rx << 1) |
+                        ((g_cs_valid ? (g_miso >> 7) : 1) & 1));
+                    g_miso = (unsigned char)((g_miso << 1) | 1);
+                    g_spi_tx = (unsigned char)((g_spi_tx << 1) | 1);
+                }
+                else g_mosi = (unsigned char)((g_mosi << 1) | ((g_spi_tx >> 7) & 1));
+            }
+            else
+            {
+                g_spi_cpu = (unsigned char)((g_spi_rx << 1) |
+                    ((g_cs_valid ? (g_miso >> 7) : 1) & 1));
+                card_write_byte(g_mosi);
+                if (active && write) g_spi_tx = data;
+                else g_spi_state = SPI_IDLE;
+            }
+            break;
+        }
+        }
+    }
+    static void spi_advance(unsigned long long now)
+    {
+        if (!g_enabled) return;
+        if (!g_time_valid) { g_last_time = now; g_time_valid = true; return; }
+        if (now < g_last_time) { g_last_time = now; return; }
+        while (g_last_time < now) { spi_edge(false, false, 0xFF); ++g_last_time; }
+    }
+
+    static bool mapped(unsigned address)
+    {
+        if (!g_enabled || address >= 0x4000) return false;
+        return g_conmem || (g_automap && (!g_eprom || g_mapram));
+    }
+    static bool rom_oe(unsigned address)
+    {
+        return mapped(address) && address < 0x2000 &&
+            (g_conmem || (g_automap && !g_mapram && !g_eprom));
+    }
+    static bool ram_oe(unsigned address)
+    {
+        if (!mapped(address)) return false;
+        if (address < 0x2000) return !g_conmem && g_mapram && g_automap;
+        return true;
+    }
+    static unsigned ram_page(unsigned address)
+    {
+        // MAPRAM is hard-wired to physical SRAM page 3 in the lower half.
+        return (address < 0x2000) ? 3U : g_bank;
+    }
+    static void close_card(Card& c)
+    {
+        if (c.file) fclose(c.file);
+        c.file = 0; c.sectors = 0; c.idle = true; c.app = false;
+        c.command_bytes = c.response_size = c.response_pos = 0;
+        c.write_wait = c.write_data = c.multi_read = c.multi_write = false;
+    }
+}
+
+void divmmc_reset()
+{
+    g_enabled = GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
+    g_eprom = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
+    g_conmem = g_mapram = g_automap = g_mapcond = false;
+    g_pending = g_map_after = g_unmap_after = false;
+    g_bank = 0;
+    memset(g_ram, 0, sizeof(g_ram));
+    memset(g_rom, 0xFF, sizeof(g_rom));
+
+    char path[MAX_PATH] = "";
+    GetPrivateProfileString("DIVMMC", "ROM", "esxdos.rom", path, sizeof(path), ininame);
+    if (g_enabled && path[0])
+    {
+        FILE* f = fopen(path, "rb");
+        if (f)
+        {
+            const size_t n = fread(g_rom, 1, sizeof(g_rom), f);
+            const int extra = fgetc(f);
+            fclose(f);
+            if (n != sizeof(g_rom) || extra != EOF) memset(g_rom, 0xFF, sizeof(g_rom));
+        }
+    }
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        close_card(g_cards[i]);
+        char key[16], image[MAX_PATH] = "";
+        sprintf(key, "Image%u", i + 1);
+        GetPrivateProfileString("DIVMMC", key, "", image, sizeof(image), ininame);
+        if (i == 0 && !image[0])
+            GetPrivateProfileString("DIVMMC", "Image", "", image, sizeof(image), ininame);
+        if (g_enabled && image[0])
+        {
+            Card& c = g_cards[i];
+            c.file = fopen(image, "r+b");
+            if (c.file)
+            {
+#ifdef _MSC_VER
+                _fseeki64(c.file, 0, SEEK_END);
+                const __int64 bytes = _ftelli64(c.file);
+                _fseeki64(c.file, 0, SEEK_SET);
+#else
+                fseeko(c.file, 0, SEEK_END);
+                const off_t bytes = ftello(c.file);
+                fseeko(c.file, 0, SEEK_SET);
+#endif
+                if (bytes > 0) c.sectors = (unsigned long)(bytes / 512);
+                c.sdhc = c.sectors != 0;
+                make_registers(c);
+            }
+        }
+    }
+    g_card = 0; g_cs_value = 3; g_cs_valid = false;
+    g_spi_tx = g_spi_rx = g_spi_cpu = g_miso = 0xFF;
+    g_mosi = g_tstate = 0; g_spi_state = SPI_IDLE;
+    g_last_time = 0; g_time_valid = false;
+    printf("[DIVMMC] REWRITE RESET enabled=%d ROM=%s CS0=%lu sectors CS1=%lu sectors\n",
+        g_enabled ? 1 : 0, path, g_cards[0].sectors, g_cards[1].sectors);
+}
+
+void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
+{
+    printf("[DIVMMC] MBR-POST-INIR PC=%04X HL=%04X (diagnostic hook)\n", pc & 0xFFFF, hl & 0xFFFF);
+}
+bool divmmc_take_mbr_field_trace_trigger() { return false; }
+bool divmmc_enabled() { return g_enabled; }
+
+void divmmc_write_control(unsigned char value)
+{
+    if (!g_enabled) return;
+    g_conmem = (value & 0x80) != 0;
+    // MAPRAM is a sticky hardware latch; only device reset clears it.
+    if (value & 0x40) g_mapram = true;
+    g_bank = value & 0x3F;
+}
+bool divmmc_mem_read(unsigned address, unsigned char& value)
+{
+    if (rom_oe(address)) { value = g_rom[address]; return true; }
+    if (ram_oe(address))
+    {
+        const unsigned page = ram_page(address);
+        value = g_ram[page * PAGE_SIZE + (address & (PAGE_SIZE - 1))];
+        return true;
+    }
+    return false;
+}
+bool divmmc_mem_write(unsigned address, unsigned char value)
+{
+    if (!g_enabled || address >= 0x4000) return false;
+    if (address < 0x2000)
+    {
+        if (g_eprom && g_conmem) { g_rom[address] = value; return true; }
+        if (g_mapram && g_automap && !g_conmem)
+        {
+            // MAPRAM protects the firmware half; page 3 is writable only
+            // in the upper 8 KiB window, as on the MicroDRV board.
+            return false;
+        }
+        return false;
+    }
+    if (!ram_oe(address)) return false;
+    const unsigned page = ram_page(address);
+    g_ram[page * PAGE_SIZE + (address & (PAGE_SIZE - 1))] = value;
+    return true;
+}
+
+void divmmc_m1_pre_fetch(unsigned address)
+{
+    if (!g_enabled) return;
+    address &= 0xFFFF;
+    g_pending = true; g_map_after = g_unmap_after = false;
+    const bool entry = address == 0x0000 || address == 0x0008 ||
+        address == 0x0038 || address == 0x0066 ||
+        address == 0x04C6 || address == 0x0562;
+    const bool map3d = address >= 0x3D00 && address <= 0x3DFF;
+    const bool exit = address >= 0x1FF8 && address <= 0x1FFF;
+    if (!g_automap)
+    {
+        if (map3d) { g_automap = true; g_mapcond = true; }
+        else if (entry) g_map_after = true;
+    }
+    if (g_automap && exit) g_unmap_after = true;
+}
+void divmmc_m1_post_fetch()
+{
+    if (!g_enabled || !g_pending) return;
+    if (g_map_after) { g_automap = true; g_mapcond = true; }
+    if (g_unmap_after) { g_automap = false; g_mapcond = false; }
+    g_pending = g_map_after = g_unmap_after = false;
+}
+bool divmmc_take_history_dump_request() { return false; }
+void divmmc_debug_trace_state(unsigned address) { (void)address; }
+
+void divmmc_spi_reset_clock(unsigned long long now)
+{
+    g_last_time = now; g_time_valid = true;
+}
+void divmmc_spi_advance_time(unsigned long long now) { spi_advance(now); }
+
+void divmmc_sd_select(unsigned char value, unsigned pc)
+{
+    (void)pc;
+    spi_advance((unsigned long long)comp.t_states + cpu.t);
+    g_cs_value = value & 3;
+    g_cs_valid = (g_cs_value == 2 || g_cs_value == 1);
+    if (g_cs_valid)
+    {
+        g_card = (g_cs_value == 2) ? 0 : 1;
+        Card& c = card();
+        c.command_bytes = 0; c.response_clear;
+        c.response_size = c.response_pos = 0;
+        c.write_wait = c.write_data = c.multi_read = c.multi_write = false;
+    }
+}
+void divmmc_sd_write(unsigned char value, unsigned pc)
+{
+    (void)pc;
+    if (!g_enabled) return;
+    const unsigned long long now = (unsigned long long)comp.t_states + cpu.t;
+    const unsigned long long start = now ? now - 1 : 0;
+    spi_advance(start);
+    spi_edge(true, true, value);
+    spi_edge(true, true, value);
+    g_last_time = now; g_time_valid = true;
+}
+unsigned char divmmc_sd_read(unsigned pc)
+{
+    (void)pc;
+    if (!g_enabled) return 0xFF;
+    const unsigned long long now = (unsigned long long)comp.t_states + cpu.t;
+    const unsigned long long start = now ? now - 1 : 0;
+    spi_advance(start);
+    spi_edge(true, false, 0xFF);
+    spi_edge(true, false, 0xFF);
+    g_last_time = now; g_time_valid = true;
+    return g_spi_cpu;
+}
