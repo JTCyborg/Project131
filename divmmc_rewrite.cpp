@@ -456,6 +456,12 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     }
     if (!ram_oe(address)) return false;
     const unsigned page = ram_page(address);
+    // CPLD RAMWR gating: the selected page-3 MAPRAM bank is protected,
+    // writes outside an active overlay pass through to host RAM, and an
+    // EPROM-fitted device only writes SRAM while MAPRAM is latched.
+    if (!g_conmem && g_mapram && page == 3) return false;
+    if (!g_conmem && !g_automap) return false;
+    if (!g_conmem && g_eprom && !g_mapram) return false;
     g_ram[page * PAGE_SIZE + (address & (PAGE_SIZE - 1))] = value;
     return true;
 }
