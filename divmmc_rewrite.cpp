@@ -46,7 +46,7 @@ namespace
             acmd41_count(0), command_bytes(0), response_size(0),
             response_pos(0), block_pos(0), block_sector(0),
             write_wait(false), write_data(false), multi_read(false),
-            multi_write(false), next_sector(0)
+            multi_write(false), write_crc_bytes(0), next_sector(0)
         {
             memset(command, 0, sizeof(command));
             memset(response, 0xFF, sizeof(response));
