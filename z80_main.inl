@@ -288,7 +288,65 @@ void Z80FAST step()
         (instruction_pc >= 0x3DFD && instruction_pc <= 0x3E10));
    const unsigned handoff_stack_before = divmmc_handoff_trace ?
        ((unsigned)rm(cpu.sp) | ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
+   // One-shot DivMMC control-flow trace: start at the ESXDOS entry vector
+   // and record each Z80 control-transfer instruction with its actual NEXT PC.
+   static bool divmmc_flow_trace_started = false;
+   static bool divmmc_flow_trace_active = false;
+   static unsigned divmmc_flow_trace_count = 0;
+   if (!divmmc_flow_trace_started && divmmc_mapped_before_fetch &&
+       instruction_pc == 0x0010) {
+      divmmc_flow_trace_started = true;
+      divmmc_flow_trace_active = true;
+      divmmc_flow_trace_count = 0;
+      printf("[DIVMMC] FLOW-BEGIN PC=%04X OP=%02X SRC=%u A=%02X F=%02X "
+         "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\\n",
+         instruction_pc, opcode, (unsigned)instruction_source,
+         trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+         (unsigned)(cpu.ix & 0xFFFF), (unsigned)(cpu.iy & 0xFFFF), trace_sp);
+   }
+   const unsigned char flow_opcode2 = (opcode == 0xED || opcode == 0xDD ||
+      opcode == 0xFD) ? rm((instruction_pc + 1) & 0xFFFF) : 0;
+   const bool divmmc_flow_instruction =
+      opcode == 0x10 || opcode == 0x18 ||
+      opcode == 0x20 || opcode == 0x28 ||
+      opcode == 0x30 || opcode == 0x38 ||
+      opcode == 0xC3 || opcode == 0xC9 || opcode == 0xCD ||
+      opcode == 0xE9 ||
+      (opcode & 0xC7) == 0xC0 || // RET cc
+      (opcode & 0xC7) == 0xC2 || // JP cc
+      (opcode & 0xC7) == 0xC4 || // CALL cc
+      (opcode & 0xC7) == 0xC7 || // RST
+      ((opcode == 0xED) &&
+         (flow_opcode2 == 0x45 || flow_opcode2 == 0x4D ||
+          (flow_opcode2 & 0xF4) == 0xB0)) ||
+      ((opcode == 0xDD || opcode == 0xFD) && flow_opcode2 == 0xE9);
+   const unsigned divmmc_flow_stack = divmmc_flow_trace_active &&
+      divmmc_flow_instruction ?
+      ((unsigned)rm(cpu.sp) |
+       ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
    (normal_opcode[opcode])(&cpu);
+   if (divmmc_flow_trace_active && divmmc_flow_instruction) {
+      if (divmmc_flow_trace_count < 32768) {
+         printf("[DIVMMC] FLOW n=%u PC=%04X OP=%02X OP2=%02X NEXT=%04X "
+            "SRC=%u A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
+            "SP0=%04X STACK0=%04X A1=%02X F1=%02X SP1=%04X MAP=%d\\n",
+            ++divmmc_flow_trace_count, instruction_pc, opcode,
+            flow_opcode2, (unsigned)(cpu.pc & 0xFFFF),
+            (unsigned)instruction_source, trace_a & 0xFF, trace_f & 0xFF,
+            trace_bc, trace_de, trace_hl, trace_sp, divmmc_flow_stack,
+            cpu.a, cpu.f, (unsigned)(cpu.sp & 0xFFFF),
+            divmmc_mapped_before_fetch ? 1 : 0);
+      } else {
+         printf("[DIVMMC] FLOW-END reason=LIMIT count=%u PC=%04X\\n",
+            divmmc_flow_trace_count, instruction_pc);
+         divmmc_flow_trace_active = false;
+      }
+      if (divmmc_flow_trace_active && (cpu.pc & 0xFFFF) == 0x0001) {
+         printf("[DIVMMC] FLOW-END reason=ZX-BASIC count=%u FROM=%04X OP=%02X\\n",
+            divmmc_flow_trace_count, instruction_pc, opcode);
+         divmmc_flow_trace_active = false;
+      }
+   }
    if (divmmc_handoff_trace) {
        static unsigned divmmc_handoff_trace_count = 0;
        if (divmmc_handoff_trace_count < 1024) {
