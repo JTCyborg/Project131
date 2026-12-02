@@ -26,7 +26,7 @@ namespace
     static bool mapcond = false;
     // Last M1 /MREQ falling-edge transition, retained only for trace reporting.
     static bool m1_state_pending = false;
-    // ZEsarUX-compatible delayed automap transitions around M1 opcode fetch.
+    // Spectron-compatible delayed automap transitions around M1 opcode fetch.
     static bool m1_map_after_fetch = false;
     static bool m1_unmap_after_fetch = false;
     static bool m1_was_automapped = false;
@@ -75,9 +75,8 @@ namespace
     }
 
     // Keep DivMMC firmware and SRAM in one physical backing region.
-    // ZX-Uno's ZEsarUX DiviFace reserves the first 64 KiB for firmware and
-    // starts its RAM immediately afterwards. Project131 models the
-    // MicroDRV 64 x 8 KiB SRAM geometry in that same contiguous layout.
+    // Keep the 8 KiB firmware image in a 64 KiB allocation slot and place
+    // the MicroDRV 64 x 8 KiB SRAM backing store immediately afterwards.
     static const unsigned DIVMMC_FIRMWARE_ALLOCATED_SIZE = 64 * 1024;
     static const unsigned DIVMMC_SRAM_SIZE =
         DIVMMC_BANK_COUNT * DIVMMC_BANK_SIZE;
@@ -656,7 +655,7 @@ void divmmc_reset()
     rom_read_count = sram_write_count = 0;
     rom_write_ignored_count = sram_write_blocked_count = 0;
     divmmc_mbr_post_inir_reads = 0;
-    // SRAM is battery-backed/persistent DivMMC RAM. Spectron's hardware reset
+    // SRAM contents survive a hardware reset. Spectron's hardware reset
     // resets the SD card devices but does not erase DivMMC SRAM. Keep its
     // contents across F12 hardware resets; the static backing store is zero
     // initialized only when the emulator process starts.
