@@ -72,6 +72,7 @@ namespace
     static bool g_lower_bank_is_mapram = false;
     static bool g_upper_bank_writable = true;
     static bool g_shadow_rom_active = false;
+    static unsigned g_transition_address = 0;
     static unsigned char g_rom[ROM_SIZE];
     static unsigned char g_ram[PAGE_COUNT * PAGE_SIZE];
     static Card g_cards[2];
@@ -199,6 +200,8 @@ namespace
             ((unsigned long)c.command[2] << 16) |
             ((unsigned long)c.command[3] << 8) | c.command[4];
         response_clear();
+        bool read_ok = true;
+        unsigned long read_sector_number = 0;
         switch (cmd)
         {
         case 0: // CMD0
@@ -249,9 +252,10 @@ namespace
         case 18: // CMD18
         {
             const unsigned long sector = c.sdhc ? arg : arg / 512;
+            read_sector_number = sector;
             if (c.idle || (!c.sdhc && (arg & 511)) ||
                 !read_sector(c, sector))
-            { response_put(c.idle ? 1 : 4); break; }
+            { read_ok = false; response_put(c.idle ? 1 : 4); break; }
             response_put(0xFF); response_put(0);
             response_data(c.block, 512);
             if (cmd == 18) { c.multi_read = true; c.next_sector = sector + 1; }
@@ -274,6 +278,12 @@ namespace
             response_put((unsigned char)((c.idle ? 1 : 0) | 4));
             break;
         }
+        if (cmd == 17 || cmd == 18)
+            printf("[DIVMMC] SD-READ CMD%u CARD=%u SECTOR=%lu RESULT=%s IDLE=%d\n",
+                cmd, g_card, read_sector_number, read_ok ? "OK" : "FAIL", c.idle ? 1 : 0);
+        else
+            printf("[DIVMMC] SD-CMD CMD%u CARD=%u ARG=%08lX IDLE=%d RSP=%u\n",
+                cmd, g_card, arg, c.idle ? 1 : 0, c.response_size);
     }
     static void card_write_byte(unsigned char b)
     {
@@ -413,6 +423,7 @@ void divmmc_reset()
     g_eprom = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
     g_conmem = g_mapram = g_automap = g_mapcond = false;
     g_pending = g_map_after = g_unmap_after = false;
+    g_transition_address = 0;
     g_bank = 0;
     // F12 is Project131's hardware reset. Spectron keeps SRAM contents,
     // but clears the MAPRAM latch on hardware reset. Rebuild the default
@@ -483,6 +494,9 @@ void divmmc_write_control(unsigned char value)
 {
     if (!g_enabled) return;
 
+    const bool old_conmem = g_conmem;
+    const bool old_mapram = g_mapram;
+    const unsigned old_bank = g_bank;
     g_conmem = (value & 0x80) != 0;
     // Spectron: MAPRAM is sticky until reset.
     if (value & 0x40) g_mapram = true;
@@ -510,6 +524,11 @@ void divmmc_write_control(unsigned char value)
     // Spectron PagingControl(): setting CONMEM explicitly installs this
     // memory as the shadow ROM. Clearing CONMEM alone does not remove it.
     if (g_conmem) g_shadow_rom_active = true;
+    if (old_conmem != g_conmem || old_mapram != g_mapram || old_bank != g_bank)
+        printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u LOWER_MAPRAM=%d UPPER_WR=%d SHADOW=%d\n",
+            value, g_conmem ? 1 : 0, g_mapram ? 1 : 0, g_bank,
+            g_lower_bank_is_mapram ? 1 : 0, g_upper_bank_writable ? 1 : 0,
+            g_shadow_rom_active ? 1 : 0);
 
 }
 bool divmmc_mem_read(unsigned address, unsigned char& value)
@@ -578,26 +597,38 @@ void divmmc_m1_pre_fetch(unsigned address)
     // pages it out after the current opcode.
     if (map3d)
     {
+        if (!g_automap)
+            printf("[DIVMMC] AUTOMAP-SET SOURCE=3DXX FETCH=%04X\n", address);
         g_automap = true;
         g_mapcond = true;
         paging(true);
     }
     else if (entry)
+    {
         g_map_after = true;
+        g_transition_address = address;
+    }
     else if (exit)
+    {
         g_unmap_after = true;
+        g_transition_address = address;
+    }
 }
 void divmmc_m1_post_fetch()
 {
     if (!g_enabled || !g_pending) return;
     if (g_map_after)
     {
+        if (!g_automap)
+            printf("[DIVMMC] AUTOMAP-SET SOURCE=ENTRY FETCH=%04X\n", g_transition_address);
         g_automap = true;
         g_mapcond = true;
         paging(true);
     }
     if (g_unmap_after)
     {
+        if (g_automap)
+            printf("[DIVMMC] AUTOMAP-CLEAR FETCH=%04X\n", g_transition_address);
         g_automap = false;
         g_mapcond = false;
         paging(false);
@@ -615,10 +646,14 @@ void divmmc_spi_advance_time(unsigned long long now) { spi_advance(now); }
 
 void divmmc_sd_select(unsigned char value, unsigned pc)
 {
-    (void)pc;
     spi_advance((unsigned long long)comp.t_states + cpu.t);
+    const unsigned char old_cs_value = g_cs_value;
+    const bool old_cs_valid = g_cs_valid;
     g_cs_value = value & 3;
     g_cs_valid = (g_cs_value == 2 || g_cs_value == 1);
+    if (old_cs_value != g_cs_value || old_cs_valid != g_cs_valid)
+        printf("[DIVMMC] SD-CS VALUE=%02X PC=%04X SELECTED=%d CARD=%u\n",
+            g_cs_value, pc & 0xFFFF, g_cs_valid ? 1 : 0, g_card);
     if (g_cs_valid)
     {
         g_card = (g_cs_value == 2) ? 0 : 1;
