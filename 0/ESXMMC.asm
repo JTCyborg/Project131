@@ -6730,21 +6730,23 @@ SD_CMDZERO:				; CODE REF: SD_INIT+16 SD_CMD_R7
 
 SD_CMD_R7:				; CODE REF: SD_START+2F
 					; SD_CMD48+5
-		call	SD_CMDZERO	; send to SD card			; $1E04 ; $CD,$F7,$1D
+		call	SD_CMDZERO	; send command and consume R1	; $1E04 ; $CD,$F7,$1D
 		ret	c		; error 				; $1E07 ; $D8
 		push	af							; $1E08 ; $F5
-		call	SD_R1		; read response 			; $1E09 ; $CD,$55,$1E
-		ld	h, a		; to HLDE				; $1E0C ; $67
-		call	SD_R1		; read R1 response			; $1E0D ; $CD,$55,$1E
-		ld	l, a							; $1E10 ; $6F
-		call	SD_R1		; read R1 response			; $1E11 ; $CD,$55,$1E
-		ld	d, a							; $1E14 ; $57
-		call	SD_R1		; read R1 response			; $1E15 ; $CD,$55,$1E
-		ld	e, a							; $1E18 ; $5F
-		ld	b, h		; HL to BC				; $1E19 ; $44
-		ld	c, l							; $1E1A ; $4D
-		pop	af							; $1E1B ; $F1
-		ret								; $1E1C ; $C9
+; CMD58 OCR is a fixed four-byte payload. Unlike R1/NCR polling,
+; each byte must be read exactly once: FF is valid payload data.
+		in	a, (SPI)	; OCR byte 3				; $1E09
+		ld	h, a		; to HLDE				; $1E0B
+		in	a, (SPI)	; OCR byte 2				; $1E0C
+		ld	l, a							; $1E0E
+		in	a, (SPI)	; OCR byte 1				; $1E0F
+		ld	d, a							; $1E11
+		in	a, (SPI)	; OCR byte 0				; $1E12
+		ld	e, a							; $1E14
+		ld	b, h		; HL to BC				; $1E15
+		ld	c, l							; $1E16
+		pop	af							; $1E17
+		ret							; $1E18
 
 ; =============== S U B R O U T I N E =======================================
 
