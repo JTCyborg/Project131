@@ -66,10 +66,6 @@ if errorlevel 1 (
 echo.
 echo [2/4] Checking local changes...
 git -C "%PROJECT_DIR%" status --short
-git -C "%PROJECT_DIR%" status --porcelain > "%TEMP%\p131_git_status_%RANDOM%.tmp"
-for %%F in ("%TEMP%\p131_git_status_%RANDOM%.tmp") do rem status is checked below
-del /q "%TEMP%\p131_git_status_%RANDOM%.tmp" 2>nul
-
 set "DIRTY="
 for /f "delims=" %%S in ('git -C "%PROJECT_DIR%" status --porcelain') do set "DIRTY=1"
 if defined DIRTY (
