@@ -91,6 +91,11 @@ namespace
     static unsigned g_spi_state = SPI_IDLE;
     static unsigned long long g_last_time = 0;
     static bool g_time_valid = false;
+    // Temporary SPI diagnostics. These counters reset on every hardware reset.
+    static unsigned char g_card_rx = 0xFF;
+    static unsigned g_spi_pc = 0;
+    static unsigned g_spi_byte_trace_count = 0;
+    static unsigned g_spi_io_trace_count = 0;
 
     static Card& card() { return g_cards[g_card]; }
     static void response_clear()
@@ -354,7 +359,7 @@ namespace
         {
             const unsigned old = g_tstate;
             g_tstate = (unsigned char)((g_tstate + 1) & 15);
-            if (old == 0) { g_miso = card_read_byte(); g_mosi = 0; }
+            if (old == 0) { g_card_rx = card_read_byte(); g_miso = g_card_rx; g_mosi = 0; }
             if (old < 15)
             {
                 if (old & 1)
@@ -371,6 +376,14 @@ namespace
                 g_spi_cpu = (unsigned char)((g_spi_rx << 1) |
                     ((g_cs_valid ? (g_miso >> 7) : 1) & 1));
                 card_write_byte(g_mosi);
+                if (g_spi_byte_trace_count < 8192)
+                {
+                    ++g_spi_byte_trace_count;
+                    printf("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%02X SELECTED=%u MOSI=%02X CARD-RX=%02X CPU=%02X T=%llu\\n",
+                        g_spi_byte_trace_count, g_spi_pc & 0xFFFF, g_cs_value,
+                        g_cs_valid ? 1 : 0, g_mosi, g_card_rx, g_spi_cpu,
+                        (unsigned long long)g_last_time);
+                }
                 if (active && write) g_spi_tx = data;
                 else g_spi_state = SPI_IDLE;
             }
@@ -479,6 +492,8 @@ void divmmc_reset()
     g_spi_tx = g_spi_rx = g_spi_cpu = g_miso = 0xFF;
     g_mosi = g_tstate = 0; g_spi_state = SPI_IDLE;
     g_last_time = 0; g_time_valid = false;
+    g_card_rx = 0xFF; g_spi_pc = 0;
+    g_spi_byte_trace_count = 0; g_spi_io_trace_count = 0;
     printf("[DIVMMC] REWRITE RESET enabled=%d ROM=%s CS0=%lu sectors CS1=%lu sectors\n",
         g_enabled ? 1 : 0, path, g_cards[0].sectors, g_cards[1].sectors);
 }
@@ -665,24 +680,38 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
 }
 void divmmc_sd_write(unsigned char value, unsigned pc)
 {
-    (void)pc;
     if (!g_enabled) return;
     const unsigned long long now = (unsigned long long)comp.t_states + cpu.t;
+    g_spi_pc = pc & 0xFFFF;
     const unsigned long long start = now ? now - 1 : 0;
     spi_advance(start);
+    if (g_spi_io_trace_count < 512)
+    {
+        ++g_spi_io_trace_count;
+        printf("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\\n",
+            g_spi_io_trace_count, pc & 0xFFFF, value, now, g_spi_state,
+            g_tstate, g_cs_value, g_cs_valid ? 1 : 0);
+    }
     spi_edge(true, true, value);
     spi_edge(true, true, value);
     g_last_time = now; g_time_valid = true;
 }
 unsigned char divmmc_sd_read(unsigned pc)
 {
-    (void)pc;
     if (!g_enabled) return 0xFF;
     const unsigned long long now = (unsigned long long)comp.t_states + cpu.t;
+    g_spi_pc = pc & 0xFFFF;
     const unsigned long long start = now ? now - 1 : 0;
     spi_advance(start);
     spi_edge(true, false, 0xFF);
     spi_edge(true, false, 0xFF);
     g_last_time = now; g_time_valid = true;
+    if (g_spi_io_trace_count < 512)
+    {
+        ++g_spi_io_trace_count;
+        printf("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\\n",
+            g_spi_io_trace_count, pc & 0xFFFF, g_spi_cpu, now, g_spi_state,
+            g_tstate, g_cs_value, g_cs_valid ? 1 : 0);
+    }
     return g_spi_cpu;
 }
