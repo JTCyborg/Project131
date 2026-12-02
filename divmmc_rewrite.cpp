@@ -136,14 +136,55 @@ namespace
         c.cid[0] = 0x03; c.cid[1] = 'P'; c.cid[2] = '1';
         c.cid[3] = '3'; c.cid[4] = '1'; c.cid[8] = 0x10;
         c.cid[15] = 1;
+
         memset(c.csd, 0, sizeof(c.csd));
-        c.csd[0] = 0x40; c.csd[3] = 0x32; c.csd[4] = 0x5B;
-        c.csd[5] = 0x59; c.csd[10] = 0x7E; c.csd[12] = 0x0A;
-        c.csd[13] = 0x40; c.csd[15] = 1;
-        unsigned long size = c.sectors >= 1024 ? c.sectors / 1024 - 1 : 0;
-        c.csd[7] = (unsigned char)((size >> 16) & 0x3F);
-        c.csd[8] = (unsigned char)(size >> 8);
-        c.csd[9] = (unsigned char)size;
+        c.csd[1] = 0x0E; c.csd[3] = 0x32; c.csd[4] = 0x5B;
+        c.csd[12] = 0x0A; c.csd[13] = 0x40; c.csd[15] = 1;
+        if (c.sdhc)
+        {
+            // CSD v2.0: capacity is expressed in 1024-sector units.
+            const unsigned long size = c.sectors >= 1024 ? c.sectors / 1024 - 1 : 0;
+            c.csd[0] = 0x40;
+            c.csd[5] = 0x59;
+            c.csd[10] = 0x7E;
+            c.csd[7] = (unsigned char)((size >> 16) & 0x3F);
+            c.csd[8] = (unsigned char)(size >> 8);
+            c.csd[9] = (unsigned char)size;
+        }
+        else
+        {
+            // CSD v1.0: select a C_SIZE_MULT that represents the image
+            // capacity without changing the 512-byte logical block size.
+            unsigned mult = 0;
+            unsigned long unit = 4;
+            unsigned long size = 0;
+            bool exact = false;
+            for (mult = 0; mult <= 7; ++mult)
+            {
+                unit = 1UL << (mult + 2);
+                if (c.sectors && (c.sectors % unit) == 0 &&
+                    (c.sectors / unit) <= 4096)
+                {
+                    size = c.sectors / unit - 1;
+                    exact = true;
+                    break;
+                }
+            }
+            if (!exact)
+            {
+                mult = 7; unit = 512;
+                size = c.sectors / unit;
+                if (size) --size;
+                if (size > 4095) size = 4095;
+            }
+            c.csd[0] = 0x00;
+            c.csd[5] = 0x09; // READ_BL_LEN = 512 bytes
+            c.csd[6] = (unsigned char)((size >> 10) & 0x03);
+            c.csd[7] = (unsigned char)(size >> 2);
+            c.csd[8] = (unsigned char)((size & 0x03) << 6);
+            c.csd[9] = (unsigned char)((mult >> 1) & 0x03);
+            c.csd[10] = (unsigned char)((mult & 1) << 7);
+        }
     }
     static void execute_command()
     {
