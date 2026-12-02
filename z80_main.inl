@@ -280,7 +280,29 @@ void Z80FAST step()
         (opcode == 0xFF && instruction_pc < 0x4000));
    const unsigned divmmc_stack_before = divmmc_vector_trace ?
        ((unsigned)rm(cpu.sp) | ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
+   const bool divmmc_handoff_trace =
+       divmmc_mapped_before_fetch &&
+       (instruction_pc == 0x0010 || instruction_pc == 0x1FFB ||
+        (instruction_pc >= 0x0110 && instruction_pc <= 0x0130) ||
+        (instruction_pc >= 0x0260 && instruction_pc <= 0x0278) ||
+        (instruction_pc >= 0x3DFD && instruction_pc <= 0x3E10));
+   const unsigned handoff_stack_before = divmmc_handoff_trace ?
+       ((unsigned)rm(cpu.sp) | ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
    (normal_opcode[opcode])(&cpu);
+   if (divmmc_handoff_trace) {
+       static unsigned divmmc_handoff_trace_count = 0;
+       if (divmmc_handoff_trace_count < 1024) {
+           printf("[DIVMMC] CPU-HANDOFF n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
+               "A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X "
+               "SP0=%04X SP1=%04X STACK0=%04X\n",
+               divmmc_handoff_trace_count++, instruction_pc, opcode,
+               (unsigned)instruction_source, (unsigned)(cpu.pc & 0xFFFF),
+               trace_a & 0xFF, trace_f & 0xFF,
+               trace_bc, trace_de, trace_hl,
+               (unsigned)(cpu.ix & 0xFFFF), (unsigned)(cpu.iy & 0xFFFF),
+               trace_sp, (unsigned)(cpu.sp & 0xFFFF), handoff_stack_before);
+       }
+   }
    if (divmmc_vector_trace) {
        static unsigned divmmc_vector_trace_count = 0;
        if (divmmc_vector_trace_count < 256) {
