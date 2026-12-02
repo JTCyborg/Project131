@@ -81,7 +81,6 @@ void __fastcall DbgWm(u32 addr, u8 val)
 
 void reset(ROM_MODE mode)
 {
-   divmmc_reset();
    comp.pEFF7 &= conf.EFF7_mask;
    comp.pEFF7 |= EFF7_GIGASCREEN; // [vv] disable turbo
    {
@@ -145,7 +144,6 @@ void reset(ROM_MODE mode)
 
 
    cpu.reset();
-   divmmc_spi_reset_clock((unsigned long long)comp.t_states + cpu.t);
    reset_tape();
    ay[0].reset();
    ay[1].reset();
@@ -187,4 +185,10 @@ void reset(ROM_MODE mode)
        mode = RM_SOS;
 
    set_mode(mode);
+
+   // Hardware-reset DivMMC after the machine and ROM paging have been reset.
+   // ESXDOS firmware, SRAM, automapper and SD state are initialized against
+   // the final machine configuration before the first Z80 opcode is fetched.
+   divmmc_reset();
+   divmmc_spi_reset_clock((unsigned long long)comp.t_states + cpu.t);
 }
