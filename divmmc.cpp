@@ -666,6 +666,8 @@ void divmmc_reset()
     spi_tstate = 0;
     spi_miso_shift = 0xFF;
     spi_mosi_accum = 0;
+    spi_card_rx_byte = 0xFF;
+    spi_byte_trace_count = 0;
     spi_transfer_pc = 0;
     spi_state = SPI_IDLE;
     spi_last_time = 0;
@@ -1209,10 +1211,10 @@ static void divmmc_spi_clock_edge(bool io_active, bool io_write,
             divmmc_sd_write_byte(spi_mosi_accum, spi_transfer_pc);
             if (spi_byte_trace_count < 8192)
             {
-                printf("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%u MOSI=%02X MISO=%02X CPU=%02X T=%llu\n",
+                printf("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%u SELECTED=%u MOSI=%02X CARD-RX=%02X CPU=%02X T=%llu\n",
                     ++spi_byte_trace_count, spi_transfer_pc & 0xFFFF,
-                    active_card, spi_mosi_accum, spi_card_rx_byte,
-                    spi_to_cpu_byte,
+                    active_card, card_selected ? 1 : 0,
+                    spi_mosi_accum, spi_card_rx_byte, spi_to_cpu_byte,
                     (unsigned long long)comp.t_states + cpu.t);
             }
 
