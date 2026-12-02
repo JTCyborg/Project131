@@ -329,7 +329,7 @@ void Z80FAST step()
       if (divmmc_flow_trace_count < 32768) {
          printf("[DIVMMC] FLOW n=%u PC=%04X OP=%02X OP2=%02X NEXT=%04X "
             "SRC=%u A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
-            "SP0=%04X STACK0=%04X A1=%02X F1=%02X SP1=%04X MAP=%d\n",
+            "SP0=%04X STACK0=%04X A1=%02X F1=%02X SP1=%04X DIVMMC=%d\n",
             ++divmmc_flow_trace_count, instruction_pc, opcode,
             flow_opcode2, (unsigned)(cpu.pc & 0xFFFF),
             (unsigned)instruction_source, trace_a & 0xFF, trace_f & 0xFF,
