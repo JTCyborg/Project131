@@ -286,7 +286,7 @@ void Z80FAST step()
                ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8);
            printf("[DIVMMC] CPU-TRACE n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
                "SP0=%04X SP1=%04X STACK0=%04X STACK1=%04X "
-               "A0=%02X F0=%02X A1=%02X F1=%02X\\n",
+               "A0=%02X F0=%02X A1=%02X F1=%02X\n",
                divmmc_vector_trace_count++, instruction_pc, opcode,
                (unsigned)instruction_source, (unsigned)(cpu.pc & 0xFFFF),
                trace_sp, (unsigned)(cpu.sp & 0xFFFF), divmmc_stack_before,
