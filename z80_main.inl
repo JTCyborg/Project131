@@ -134,9 +134,9 @@ void wm(unsigned addr, unsigned char val)
    cpu.dbgbreak |= (*membit & MEMBITS_BPW);
 #endif
    if (isa_vga_adapter_mem_write(addr, val)) return;
-   // Match ZEsarUX diviface_poke_byte(): when DivMMC accepts the write
-   // into its mapped SRAM/EPROM, it consumes the write and the underlying
-   // Spectrum memory layer must not receive it.
+   // Match Spectron DivMmcMemory.Write(): while ShadowRom is active,
+   // DivMMC consumes writes in 0000-3FFF even when the selected bank is
+   // write-protected; the underlying Spectrum memory must not receive them.
    if (divmmc_mem_write(addr, val)) return;
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
