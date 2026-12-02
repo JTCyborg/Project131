@@ -15,7 +15,7 @@ echo Repository: "%PROJECT_DIR%"
 echo Branch:     %BRANCH%
 echo.
 
-if not exist "%PROJECT_DIR%\.git\" (
+if not exist "%PROJECT_DIR%\.git" (
     echo [ERROR] Git repository not found:
     echo         "%PROJECT_DIR%"
     goto :error
