@@ -9,6 +9,10 @@
 // input: ports 7FFD,1FFD,DFFD,FFF7,FF77,EFF7, flags CF_TRDOS,CF_CACHEON
 void set_banks()
 {
+   // Spectron behavior: active DivMMC excludes the Beta/TR-DOS ROM.
+   if (divmmc_enabled())
+       comp.flags &= ~CF_TRDOS;
+
    unsigned char* const divmmc_old_bank0 = bankr[0];
    static unsigned divmmc_map_trace = 0;
    const bool trace_divmmc_map = conf.mem_model == MM_ATM710 &&
@@ -453,6 +457,9 @@ void set_mode(ROM_MODE mode)
          comp.p7FFD &= ~0x10;
          break;
       case RM_DOS:
+         // DivMMC and Beta/TR-DOS ROM selection are mutually exclusive.
+         if (divmmc_enabled())
+            break;
          comp.flags |= CF_TRDOS;
          comp.p7FFD |=  0x10;
          if(conf.mem_model == MM_ATM710 || conf.mem_model == MM_ATM3)
