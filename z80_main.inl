@@ -252,6 +252,8 @@ void Z80FAST step()
 //~todo
 //[vv]   unsigned oldt=cpu.t; //0.37
    unsigned instruction_pc = cpu.pc & 0xFFFF;
+   // Snapshot DivMMC mapping before opcode fetch: fetching 1FFA may unmap it.
+   const bool divmmc_mapped_before_fetch = divmmc_enabled();
    static unsigned divmmc_rom_pc_trace_remaining = 0;
    if (conf.mem_model == MM_PENTAGON && divmmc_enabled() &&
        instruction_pc == 0x60FE && divmmc_rom_pc_trace_remaining == 0)
@@ -273,7 +275,7 @@ void Z80FAST step()
    // Compact execution trace for DivMMC RST/interrupt-vector handoff.
    // It records the caller (RST 38), the mapped 0038 stub and its 1FFA return,
    // without changing paging or CPU execution.
-   const bool divmmc_vector_trace = divmmc_enabled() &&
+   const bool divmmc_vector_trace = divmmc_mapped_before_fetch &&
        (instruction_pc == 0x0038 || instruction_pc == 0x1FFA ||
         (opcode == 0xFF && instruction_pc < 0x4000));
    const unsigned divmmc_stack_before = divmmc_vector_trace ?
