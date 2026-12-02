@@ -29,18 +29,9 @@ if not "%CURRENT_BRANCH%"=="%BRANCH%" (
     echo [ERROR] Current branch is "%CURRENT_BRANCH%", expected "%BRANCH%".
     goto :error
 )
-if exist "%PROJECT_DIR%\.git\MERGE_HEAD" (
-    echo [ERROR] An unfinished merge exists. Resolve it before synchronization.
-    goto :error
-)
-if exist "%PROJECT_DIR%\.git\rebase-merge" (
-    echo [ERROR] An unfinished rebase exists. Resolve it before synchronization.
-    goto :error
-)
-if exist "%PROJECT_DIR%\.git\rebase-apply" (
-    echo [ERROR] An unfinished rebase exists. Resolve it before synchronization.
-    goto :error
-)
+if exist "%PROJECT_DIR%\.git\MERGE_HEAD" goto :unfinished
+if exist "%PROJECT_DIR%\.git\rebase-merge" goto :unfinished
+if exist "%PROJECT_DIR%\.git\rebase-apply" goto :unfinished
 
 echo [1/4] Fetching origin...
 git -C "%PROJECT_DIR%" fetch origin
@@ -50,7 +41,7 @@ for /f "delims=" %%L in ('git -C "%PROJECT_DIR%" rev-parse HEAD') do set "LOCAL_
 for /f "delims=" %%R in ('git -C "%PROJECT_DIR%" rev-parse "origin/%BRANCH%"') do set "REMOTE_SHA=%%R"
 if "%LOCAL_SHA%"=="%REMOTE_SHA%" (
     echo [OK] Local branch already matches origin/%BRANCH%.
-    echo No working files were changed. Local modifications are left untouched.
+    echo Local modifications were not changed.
     git -C "%PROJECT_DIR%" status --short --branch
     pause
     exit /b 0
@@ -74,9 +65,29 @@ if errorlevel 1 goto :error
 echo.
 echo [3/4] Fast-forwarding local branch...
 git -C "%PROJECT_DIR%" merge --ff-only "origin/%BRANCH%"
-if errorlevel 1 goto :make_safety_stash
+if errorlevel 1 goto :restore_after_failed_merge
+
+if defined STASH_SHA (
+    echo.
+    echo [4/4] Restoring local changes from safety stash...
+    git -C "%PROJECT_DIR%" stash apply --index "%STASH_SHA%"
+    if errorlevel 1 goto :stash_kept
+    echo [INFO] Safety backup retained in Git stash:
+    echo %STASH_SHA%
+) else (
+    echo [4/4] No local changes needed restoration.
+)
+
 echo.
-echo [INFO] Saving tracked, staged, unstaged and untracked changes in Git stash.
+git -C "%PROJECT_DIR%" status --short --branch
+echo.
+echo [OK] Synchronization completed.
+pause
+exit /b 0
+
+:make_safety_stash
+echo.
+echo [INFO] Saving tracked, staged, unstaged and untracked changes.
 echo [INFO] Ignored build outputs are not included.
 set "OLD_STASH="
 set "NEW_STASH="
@@ -95,29 +106,9 @@ if "%NEW_STASH%"=="%OLD_STASH%" (
 set "STASH_SHA=%NEW_STASH%"
 exit /b 0
 
-:restore_stash
-
+:restore_after_failed_merge
 if defined STASH_SHA (
-    echo.
-    echo [4/4] Restoring local changes from safety stash...
-    git -C "%PROJECT_DIR%" stash apply --index "%STASH_SHA%"
-    if errorlevel 1 goto :stash_kept
-    echo [INFO] Safety backup retained in Git stash for manual verification:
-    echo %STASH_SHA%
-) else (
-    echo [4/4] No local changes needed restoration.
-)
-
-echo.
-git -C "%PROJECT_DIR%" status --short --branch
-echo.
-echo [OK] Synchronization completed. Local changes were restored if a stash was needed.
-pause
-exit /b 0
-
-:restore_stash
-if defined STASH_SHA (
-    echo [WARNING] Fast-forward failed. Attempting to restore the saved local changes.
+    echo [WARNING] Fast-forward failed. Restoring the saved local changes.
     git -C "%PROJECT_DIR%" stash apply --index "%STASH_SHA%"
     if errorlevel 1 goto :stash_kept
     echo [INFO] Safety backup retained in Git stash:
@@ -128,10 +119,14 @@ goto :error
 :stash_kept
 echo.
 echo [IMPORTANT] Local changes could not be fully restored automatically.
-echo The complete safety backup remains in Git stash:
+echo The safety backup remains in Git stash:
 echo %STASH_SHA%
 echo Do not run git stash drop or git clean.
-echo Resolve the reported conflicts, then restore from this stash.
+goto :error
+
+:unfinished
+echo [ERROR] An unfinished merge or rebase exists. Resolve it first.
+goto :error
 
 :error
 echo.
