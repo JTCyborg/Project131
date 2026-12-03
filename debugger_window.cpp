@@ -933,7 +933,7 @@ namespace
         unsigned cpuIndex = g_cpu ? g_cpu->GetIdx() : 0;
         port_ef_log_get_path(cpuIndex, logPath, sizeof(logPath));
         if (logPath[0]) {
-            char *slash1 = strrchr(logPath, '\\\\');
+            char *slash1 = strrchr(logPath, '\\');
             char *slash2 = strrchr(logPath, '/');
             char *slash = slash1;
             if (!slash || (slash2 && slash2 > slash)) slash = slash2;
