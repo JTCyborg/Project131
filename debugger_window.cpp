@@ -178,6 +178,48 @@ namespace
         }
     }
 
+    static unsigned code_previous_address(unsigned address);
+
+    static unsigned visible_rows(const RECT &r)
+    {
+        unsigned rows = 0;
+        int y = r.top + 36;
+        while (y + 19 < r.bottom - 4) {
+            ++rows;
+            y += 19;
+        }
+        return rows ? rows : 1;
+    }
+
+    // Highest legal starting address that still fills the pane through FFFF.
+    static unsigned memory_max_top()
+    {
+        unsigned rows = visible_rows(g_memoryRect);
+        if (rows >= 4096) return 0;
+        return (0x10000u - rows * 16u) & 0xfff0u;
+    }
+
+    static unsigned code_max_top()
+    {
+        unsigned rows = visible_rows(g_codeRect);
+        unsigned address = 0xffff;
+        for (unsigned i = 1; i < rows && address; ++i)
+            address = code_previous_address(address);
+        return address;
+    }
+
+    static unsigned scroll_percent(unsigned position, unsigned maximum)
+    {
+        if (!maximum) return 0;
+        if (position >= maximum) return 65535;
+        return (unsigned)(((unsigned long long)position * 65535) / maximum);
+    }
+
+    static unsigned scroll_address(unsigned percent, unsigned maximum)
+    {
+        return (unsigned)(((unsigned long long)(percent & 0xffff) * maximum) / 65535);
+    }
+
     static RECT scrollbar_thumb(const RECT &track, unsigned position)
     {
         RECT thumb = track;
@@ -243,7 +285,7 @@ namespace
             address+=(unsigned)n;
             y+=19;
         }
-        draw_scrollbar(dc, g_codeScrollRect, g_codeTopAddress);
+        draw_scrollbar(dc, g_codeScrollRect, scroll_percent(g_codeTopAddress, code_max_top()));
     }
 
     static void draw_memory(HDC dc, RECT r)
@@ -272,7 +314,7 @@ namespace
             address+=16;
             y+=19;
         }
-        draw_scrollbar(dc, g_memoryScrollRect, g_memoryTopAddress);
+        draw_scrollbar(dc, g_memoryScrollRect, scroll_percent(g_memoryTopAddress, memory_max_top()));
     }
 
     // Translate the emulator's actual memory pointer into a physical region/page.
@@ -475,7 +517,7 @@ namespace
             char text[256];
             int length=disasm_line(g_codeTopAddress&0xffff,text);
             if (length<=0 || length>4) length=1;
-            g_codeTopAddress=min(0xffffu,g_codeTopAddress+(unsigned)length);
+            g_codeTopAddress=min(code_max_top(),g_codeTopAddress+(unsigned)length);
             --rows;
         }
         while (rows<0) {
@@ -488,7 +530,7 @@ namespace
     {
         long next=(long)g_memoryTopAddress+(long)rows*16;
         if (next<0) next=0;
-        if (next>0xfff0) next=0xfff0;
+        if (next>(long)memory_max_top()) next=(long)memory_max_top();
         g_memoryTopAddress=(unsigned)next;
     }
 
@@ -546,17 +588,17 @@ namespace
             int x=LOWORD(lParam),y=HIWORD(lParam);
             POINT mouse={x,y};
             if (PtInRect(&g_codeScrollRect,mouse)) {
-                RECT thumb=scrollbar_thumb(g_codeScrollRect,g_codeTopAddress);
+                RECT thumb=scrollbar_thumb(g_codeScrollRect,scroll_percent(g_codeTopAddress,code_max_top()));
                 g_scrollDrag=1;
                 g_scrollDragOffset=PtInRect(&thumb,mouse)?(y-thumb.top):(thumb.bottom-thumb.top)/2;
-                if (!PtInRect(&thumb,mouse)) g_codeTopAddress=scrollbar_position_from_y(g_codeScrollRect,y,g_scrollDragOffset);
+                if (!PtInRect(&thumb,mouse)) g_codeTopAddress=scroll_address(scrollbar_position_from_y(g_codeScrollRect,y,g_scrollDragOffset),code_max_top());
                 SetCapture(hwnd); InvalidateRect(hwnd,&g_codeRect,FALSE); return 0;
             }
             if (PtInRect(&g_memoryScrollRect,mouse)) {
-                RECT thumb=scrollbar_thumb(g_memoryScrollRect,g_memoryTopAddress);
+                RECT thumb=scrollbar_thumb(g_memoryScrollRect,scroll_percent(g_memoryTopAddress,memory_max_top()));
                 g_scrollDrag=2;
                 g_scrollDragOffset=PtInRect(&thumb,mouse)?(y-thumb.top):(thumb.bottom-thumb.top)/2;
-                if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=min(0xfff0u,(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset)/16)*16);
+                if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=min(memory_max_top(),(scroll_address(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset),memory_max_top())/16)*16);
                 SetCapture(hwnd); InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
@@ -570,12 +612,12 @@ namespace
         case WM_MOUSEMOVE:
             if (g_scrollDrag==1) {
                 POINT pt={LOWORD(lParam),HIWORD(lParam)};
-                g_codeTopAddress=scrollbar_position_from_y(g_codeScrollRect,pt.y,g_scrollDragOffset);
+                g_codeTopAddress=scroll_address(scrollbar_position_from_y(g_codeScrollRect,pt.y,g_scrollDragOffset),code_max_top());
                 InvalidateRect(hwnd,&g_codeRect,FALSE); return 0;
             }
             if (g_scrollDrag==2) {
                 POINT pt={LOWORD(lParam),HIWORD(lParam)};
-                g_memoryTopAddress=min(0xfff0u,(scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset)/16)*16);
+                g_memoryTopAddress=min(memory_max_top(),(scroll_address(scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset),memory_max_top())/16)*16);
                 InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
             break;
