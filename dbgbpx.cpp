@@ -502,7 +502,7 @@ static int GetMemRamge(char *str, MEM_RANGE &range)
 }
 
 
-static unsigned g_initialBpxAddress = 0xffff;
+static unsigned g_initialBpxAddress = 0x10000;
 
 static INT_PTR CALLBACK conddlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -513,7 +513,7 @@ static INT_PTR CALLBACK conddlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
       FillCondBox(dlg, 0);
       FillBpxBox(dlg, g_initialBpxAddress);
       FillMemBox(dlg, 0);
-      if (g_initialBpxAddress <= 0xffff) {
+      if (g_initialBpxAddress < 0x10000) {
          char address[16];
          sprintf(address, "%04X", g_initialBpxAddress);
          SetDlgItemText(dlg, IDE_BPX, address);
@@ -663,7 +663,7 @@ void mon_bpdialog(unsigned address)
 {
    g_initialBpxAddress = address;
    DialogBox(hIn, MAKEINTRESOURCE(IDD_COND), wnd, conddlg);
-   g_initialBpxAddress = 0xffff;
+   g_initialBpxAddress = 0x10000;
 }
 
 static INT_PTR CALLBACK watchdlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
