@@ -31,6 +31,7 @@ namespace
     static int g_selectedBankMapRow = -1;
     static unsigned g_memoryCursorAddress = 0;
     static bool g_memoryCursorActive = false;
+    static bool g_memoryFollowPc = true;
     static bool g_memoryEditHighNibble = false;
     static unsigned char g_memoryEditPending = 0;
     static int g_scrollDrag = 0;
@@ -301,11 +302,11 @@ namespace
 
     static void draw_memory(HDC dc, RECT r)
     {
-        char caption[80];
+        char caption[128];
         if (g_memoryPhysicalBase)
-            sprintf(caption,"MEMORY - %s",g_memoryPhysicalLabel);
+            sprintf(caption,"MEMORY - %s  [click byte, type 2 hex digits]",g_memoryPhysicalLabel);
         else
-            strcpy(caption,"MEMORY - CPU ADDRESS SPACE");
+            strcpy(caption,"MEMORY - CPU ADDRESS SPACE  [click byte, type 2 hex digits]");
         panel(dc,r,caption);
         if (!g_cpu) return;
         unsigned address=g_memoryTopAddress;
@@ -396,6 +397,7 @@ namespace
     static bool select_bank_map_row(unsigned rowIndex)
     {
         g_selectedBankMapRow = (int)rowIndex;
+        g_memoryFollowPc = false;
         if (rowIndex < 4) {
             // Selecting a CPU window must show that window's own address range.
             // Do not follow PC here: PC may belong to a different 16-KB window.
@@ -696,7 +698,7 @@ namespace
             if (wParam==ID_DEBUG_TIMER) {
                 if (g_cpu && (!g_scrollInitialized || g_cpu->pc!=g_lastPc)) {
                     g_codeTopAddress=g_cpu->pc&0xffff;
-                    if (!g_memoryPhysicalBase)
+                    if (!g_memoryPhysicalBase && g_memoryFollowPc)
                         g_memoryTopAddress=(g_cpu->pc/16)*16;
                     g_lastPc=g_cpu->pc;
                     g_scrollInitialized=true;
@@ -773,6 +775,7 @@ namespace
                     if (address < limit) {
                         g_memoryCursorAddress = address;
                         g_memoryCursorActive = true;
+                        g_memoryFollowPc = false;
                         g_memoryEditHighNibble = false;
                         SetFocus(hwnd);
                         InvalidateRect(hwnd, &g_memoryRect, FALSE);
@@ -892,6 +895,9 @@ bool debugger_window_open(Z80 *cpu)
     g_cpu=cpu;
     g_codeTopAddress=cpu ? (cpu->pc&0xffff) : 0;
     g_memoryTopAddress=cpu ? ((cpu->pc/16)*16) : 0;
+    g_memoryFollowPc=true;
+    g_memoryCursorActive=false;
+    g_selectedBankMapRow=-1;
     g_lastPc=cpu ? cpu->pc : 0;
     g_scrollInitialized=true;
     if (g_window) {
