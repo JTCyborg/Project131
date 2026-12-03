@@ -252,7 +252,10 @@ namespace
         unsigned address=g_memoryTopAddress&0xffff;
         char line[224], ascii[17];
         int y=r.top+36;
-        for (unsigned row=0;row<24 && y+19<r.bottom-4;++row) {
+        // Keep the same visible-row limit and vertical clipping rule as Code.
+        // Both panes share the same height and row pitch, so they now show
+        // exactly the same number of rows.
+        for (unsigned row=0;row<40 && y+19<r.bottom-4;++row) {
             char *p=line;
             p+=sprintf(p,"%04X  ",address&0xffff);
             for (unsigned col=0;col<16;++col) {
@@ -519,7 +522,7 @@ bool debugger_window_open(Z80 *cpu)
 {
     g_cpu=cpu;
     g_codeTopAddress=cpu ? (cpu->pc&0xffff) : 0;
-    g_memoryTopAddress=cpu ? ((cpu->pc/12)*12) : 0;
+    g_memoryTopAddress=cpu ? ((cpu->pc/16)*16) : 0;
     g_lastPc=cpu ? cpu->pc : 0;
     g_scrollInitialized=true;
     if (g_window) {
