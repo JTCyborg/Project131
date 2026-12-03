@@ -26,6 +26,15 @@ static bool divmmc_device_error_context_dumped = false;
 static bool divmmc_post_unmap_trace = false;
 static unsigned divmmc_post_unmap_trace_count = 0;
 
+// Bounded memory-access tracing for the BETADISK initializer (#2000) and
+// the post-load check called at #2686. These flags are controlled by step().
+static bool divmmc_beta_mem_trace_active = false;
+static bool divmmc_postload_mem_trace_active = false;
+static unsigned divmmc_beta_mem_read_count = 0;
+static unsigned divmmc_beta_mem_write_count = 0;
+static unsigned divmmc_postload_mem_read_count = 0;
+static unsigned divmmc_postload_mem_write_count = 0;
+
 
 // Адрес может превышать 0xFFFF
 // (чтобы в каждой команде работы с регистрами не делать &= 0xFFFF)
@@ -89,6 +98,16 @@ unsigned char rm(unsigned addr)
 
    unsigned char value = xm(addr);
    unsigned pc = cpu.pc & 0xFFFF;
+   if (divmmc_beta_mem_trace_active && divmmc_beta_mem_read_count < 2048) {
+      printf("[DIVMMC] BETA-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
+         ++divmmc_beta_mem_read_count, pc, addr, value,
+         (unsigned)divmmc_last_fetch_source);
+   } else if (divmmc_postload_mem_trace_active &&
+              divmmc_postload_mem_read_count < 1024) {
+      printf("[DIVMMC] POSTLOAD-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
+         ++divmmc_postload_mem_read_count, pc, addr, value,
+         (unsigned)divmmc_last_fetch_source);
+   }
    // Trace the actual MBR partition-table fields, its signature and the
    // ESXDOS scratch buffer while the ROM performs its partition lookup.
    if (pc >= 0x0900 && pc <= 0x0C50 &&
@@ -126,11 +145,32 @@ void wm(unsigned addr, unsigned char val)
    dbgbreak |= (*membit & MEMBITS_BPW);
    cpu.dbgbreak |= (*membit & MEMBITS_BPW);
 #endif
-   if (isa_vga_adapter_mem_write(addr, val)) return;
+   const bool trace_beta_write = divmmc_beta_mem_trace_active &&
+      divmmc_beta_mem_write_count < 2048;
+   const bool trace_postload_write = divmmc_postload_mem_trace_active &&
+      divmmc_postload_mem_write_count < 1024;
+   if (isa_vga_adapter_mem_write(addr, val)) {
+      if (trace_beta_write)
+         printf("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
+            ++divmmc_beta_mem_write_count, cpu.pc & 0xFFFF, addr, val);
+      else if (trace_postload_write)
+         printf("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
+            ++divmmc_postload_mem_write_count, cpu.pc & 0xFFFF, addr, val);
+      return;
+   }
    // Match Spectron DivMmcMemory.Write(): while ShadowRom is active,
    // DivMMC consumes writes in 0000-3FFF even when the selected bank is
    // write-protected; the underlying Spectrum memory must not receive them.
-   if (divmmc_mem_write(addr, val)) return;
+   const bool divmmc_consumed_write = divmmc_mem_write(addr, val);
+   if (trace_beta_write)
+      printf("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
+         ++divmmc_beta_mem_write_count, cpu.pc & 0xFFFF, addr, val,
+         divmmc_consumed_write ? "DIVMMC" : "BASE");
+   else if (trace_postload_write)
+      printf("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
+         ++divmmc_postload_mem_write_count, cpu.pc & 0xFFFF, addr, val,
+         divmmc_consumed_write ? "DIVMMC" : "BASE");
+   if (divmmc_consumed_write) return;
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
     {
@@ -285,6 +325,9 @@ void Z80FAST step()
        opcode == 0xCD) {
       divmmc_beta_init_trace_active = true;
       divmmc_beta_init_trace_count = 0;
+      divmmc_beta_mem_trace_active = true;
+      divmmc_beta_mem_read_count = 0;
+      divmmc_beta_mem_write_count = 0;
       printf("[DIVMMC] BETA-INIT-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
          "BC=%04X DE=%04X HL=%04X SP=%04X\n",
          instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
@@ -296,6 +339,9 @@ void Z80FAST step()
        opcode == 0xCD) {
       divmmc_postload_trace_active = true;
       divmmc_postload_trace_count = 0;
+      divmmc_postload_mem_trace_active = true;
+      divmmc_postload_mem_read_count = 0;
+      divmmc_postload_mem_write_count = 0;
       printf("[DIVMMC] POSTLOAD-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
          "BC=%04X DE=%04X HL=%04X SP=%04X\n",
          instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
@@ -458,6 +504,9 @@ void Z80FAST step()
             instruction_pc == 0x03E6 ? "RETURN" : "LIMIT",
             trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
             cpu.a & 0xFF, cpu.f & 0xFF);
+         printf("[DIVMMC] BETA-MEM-END READS=%u WRITES=%u\n",
+            divmmc_beta_mem_read_count, divmmc_beta_mem_write_count);
+         divmmc_beta_mem_trace_active = false;
          divmmc_beta_init_trace_active = false;
       }
       if (is_postload &&
@@ -467,6 +516,9 @@ void Z80FAST step()
             instruction_pc == 0x0260 ? "BOOT-ERR-BRANCH" : "LIMIT",
             trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
             cpu.a & 0xFF, cpu.f & 0xFF);
+         printf("[DIVMMC] POSTLOAD-MEM-END READS=%u WRITES=%u\n",
+            divmmc_postload_mem_read_count, divmmc_postload_mem_write_count);
+         divmmc_postload_mem_trace_active = false;
          divmmc_postload_trace_active = false;
       }
    }
