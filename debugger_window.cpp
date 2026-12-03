@@ -900,7 +900,7 @@ namespace
             }
             if (g_activeTab==TAB_BREAKPOINTS && g_cpu) {
                 if (PtInRect(&g_bpxAddRect,mouse)) {
-                    mon_bpx_edit();
+                    mon_bpx_edit(g_window);
                     InvalidateRect(hwnd,nullptr,FALSE);
                     return 0;
                 }
