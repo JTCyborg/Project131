@@ -282,6 +282,8 @@ void Z80FAST step()
    };
    static DivMMCAPITraceFrame divmmc_api_trace_stack[16];
    static unsigned divmmc_api_trace_depth = 0;
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x0010)
+      divmmc_api_trace_depth = 0;
    if (divmmc_mapped_before_fetch && instruction_pc == 0x0998) {
       const unsigned return_pc = (unsigned)rm(cpu.sp) |
          ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8);
