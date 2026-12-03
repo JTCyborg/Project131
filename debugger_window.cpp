@@ -5,6 +5,7 @@
 #include "vars.h"
 #include "debug.h"
 #include "dbgtrace.h"
+#include "dbgbpx.h"
 
 #ifdef MOD_MONITOR
 
@@ -21,6 +22,9 @@ namespace
     static Z80 *g_cpu;
     static int g_activeTab = TAB_IMMEDIATE;
     static RECT g_runRect, g_stepRect, g_overRect;
+    static RECT g_bpxAddRect, g_bpxDeleteRect;
+    static int g_selectedBreakpointStart = -1;
+    static int g_selectedBreakpointEnd = -1;
     static RECT g_tabRects[4];
     static RECT g_codeRect, g_memoryRect;
     static RECT g_codeScrollRect, g_memoryScrollRect, g_bankMapScrollRect;
@@ -636,26 +640,36 @@ namespace
             draw_text(dc,"Debugger console",{body.left+8,body.top+5,body.right-8,body.top+24},C_GREEN,g_font);
             draw_text(dc,"> _",{body.left+8,body.top+28,body.right-8,body.bottom-2},C_TEXT,g_font);
         } else if (g_activeTab==TAB_BREAKPOINTS) {
+            g_bpxAddRect={body.left+8,body.top+4,body.left+92,body.top+29};
+            g_bpxDeleteRect={body.left+100,body.top+4,body.left+190,body.top+29};
+            button(dc,g_bpxAddRect,"+ Create",true);
+            button(dc,g_bpxDeleteRect,"- Delete",false);
             if (!g_cpu) {
-                draw_text(dc,"CPU is not connected.",{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+                draw_text(dc,"CPU is not connected.",{body.left+8,body.top+36,body.right-8,body.bottom-2},C_MUTED,g_font);
             } else {
                 char item[96];
-                int y=body.top+5;
+                int y=body.top+36;
                 unsigned shown=0;
-                for (unsigned address=0; address<0x10000 && y+19<body.bottom-2; ++address) {
-                    if (g_cpu->membits[address] & MEMBITS_BPX) {
-                        sprintf(item,"*  %04X",address);
-                        draw_text(dc,item,{body.left+8,y,body.left+150,y+19},RGB(235,145,165),g_font);
-                        y+=20;
-                        ++shown;
-                    }
+                for (unsigned address=0; address<0x10000 && y+19<body.bottom-2; ) {
+                    if (!(g_cpu->membits[address] & MEMBITS_BPX)) { ++address; continue; }
+                    unsigned start=address, end=address;
+                    while (end<0xffff && (g_cpu->membits[end+1] & MEMBITS_BPX)) ++end;
+                    sprintf(item,end==start ? "*  %04X" : "*  %04X-%04X",start,end);
+                    RECT row={body.left+5,y,body.left+220,y+19};
+                    if ((int)start==g_selectedBreakpointStart)
+                        fill_rect(dc,row,RGB(43,78,105));
+                    draw_text(dc,item,{body.left+10,y,body.left+215,y+19},
+                        RGB(235,145,165),g_font);
+                    y+=20;
+                    ++shown;
+                    address=end+1;
                 }
                 if (!shown)
                     draw_text(dc,"No execution breakpoints are currently registered.",
-                        {body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+                        {body.left+8,body.top+38,body.right-8,body.bottom-2},C_MUTED,g_font);
                 else {
-                    sprintf(item,"%u breakpoint(s)",shown);
-                    draw_text(dc,item,{body.right-180,body.top+5,body.right-8,body.top+24},C_MUTED,g_font);
+                    sprintf(item,"%u range(s)",shown);
+                    draw_text(dc,item,{body.right-180,body.top+7,body.right-8,body.top+25},C_MUTED,g_font);
                 }
             }
         } else if (g_activeTab==TAB_LOGGING) {
@@ -883,6 +897,28 @@ namespace
                 unsigned maximum=g_bankMapRowCount>visible?g_bankMapRowCount-visible:0;
                 g_bankMapScroll=scroll_address(scrollbar_position_from_y(g_bankMapScrollRect,y,g_scrollDragOffset),maximum);
                 SetCapture(hwnd); InvalidateRect(hwnd,nullptr,FALSE); return 0;
+            }
+            if (g_activeTab==TAB_BREAKPOINTS && g_cpu) {
+                RECT cRect,sRect,codeRect,memoryRect,bottomRect;
+                layout_rects(hwnd,cRect,sRect,codeRect,memoryRect,bottomRect);
+                int listY=bottomRect.top+37+36;
+                if (y>=listY && y<bottomRect.bottom-8) {
+                    unsigned row=(unsigned)(y-listY)/20;
+                    unsigned index=0;
+                    for (unsigned address=0; address<0x10000; ) {
+                        if (!(g_cpu->membits[address]&MEMBITS_BPX)) { ++address; continue; }
+                        unsigned start=address,end=address;
+                        while (end<0xffff && (g_cpu->membits[end+1]&MEMBITS_BPX)) ++end;
+                        if (index++==row) {
+                            g_selectedBreakpointStart=(int)start;
+                            g_selectedBreakpointEnd=(int)end;
+                            mon_bpdialog();
+                            InvalidateRect(hwnd,nullptr,FALSE);
+                            return 0;
+                        }
+                        address=end+1;
+                    }
+                }
             }
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
             if (PtInRect(&g_stepRect,POINT{x,y})) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
