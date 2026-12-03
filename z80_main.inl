@@ -504,9 +504,6 @@ void Z80FAST step()
             instruction_pc == 0x03E6 ? "RETURN" : "LIMIT",
             trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
             cpu.a & 0xFF, cpu.f & 0xFF);
-         printf("[DIVMMC] BETA-MEM-END READS=%u WRITES=%u\n",
-            divmmc_beta_mem_read_count, divmmc_beta_mem_write_count);
-         divmmc_beta_mem_trace_active = false;
          divmmc_beta_init_trace_active = false;
       }
       if (is_postload &&
@@ -516,11 +513,20 @@ void Z80FAST step()
             instruction_pc == 0x0260 ? "BOOT-ERR-BRANCH" : "LIMIT",
             trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
             cpu.a & 0xFF, cpu.f & 0xFF);
-         printf("[DIVMMC] POSTLOAD-MEM-END READS=%u WRITES=%u\n",
-            divmmc_postload_mem_read_count, divmmc_postload_mem_write_count);
-         divmmc_postload_mem_trace_active = false;
          divmmc_postload_trace_active = false;
       }
+   }
+   // Keep memory tracing alive after the instruction-trace cap; stop only
+   // when the wrapper returns or the post-load path reaches its branch.
+   if (divmmc_beta_mem_trace_active && instruction_pc == 0x03E6) {
+      printf("[DIVMMC] BETA-MEM-END READS=%u WRITES=%u\n",
+         divmmc_beta_mem_read_count, divmmc_beta_mem_write_count);
+      divmmc_beta_mem_trace_active = false;
+   }
+   if (divmmc_postload_mem_trace_active && instruction_pc == 0x0260) {
+      printf("[DIVMMC] POSTLOAD-MEM-END READS=%u WRITES=%u\n",
+         divmmc_postload_mem_read_count, divmmc_postload_mem_write_count);
+      divmmc_postload_mem_trace_active = false;
    }
 
    if (divmmc_flow_trace_active && divmmc_flow_instruction) {
