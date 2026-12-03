@@ -21,6 +21,11 @@ namespace
     static int g_activeTab = TAB_IMMEDIATE;
     static RECT g_runRect, g_stepRect, g_overRect;
     static RECT g_tabRects[3];
+    static RECT g_codeRect, g_memoryRect;
+    static unsigned g_codeTopAddress;
+    static unsigned g_memoryTopAddress;
+    static unsigned g_lastPc;
+    static bool g_scrollInitialized;
 
     static COLORREF C_BG       = RGB(25, 29, 35);
     static COLORREF C_PANEL    = RGB(34, 40, 48);
@@ -93,6 +98,8 @@ namespace
         stack = { x, top, x + stackW, mainBottom }; x += stackW + gap;
         code = { x, top, x + codeW, mainBottom }; x += codeW + gap;
         memory = { x, top, w - m, mainBottom };
+        g_codeRect = code;
+        g_memoryRect = memory;
         bottom = { m, mainBottom + gap, w - m, h - m };
         g_runRect = { m, 7, m + 86, 35 };
         g_stepRect = { m + 94, 7, m + 180, 35 };
@@ -171,7 +178,7 @@ namespace
         panel(dc,r,"CODE / DISASSEMBLY");
         if (!g_cpu) return;
         char line[256];
-        unsigned address=g_cpu->pc&0xffff;
+        unsigned address=g_codeTopAddress&0xffff;
         int y=r.top+36;
         for (unsigned i=0;i<40 && y+19<r.bottom-4;++i) {
             int n=disasm_line(address,line);
@@ -204,7 +211,7 @@ namespace
     {
         panel(dc,r,"MEMORY");
         if (!g_cpu) return;
-        unsigned address=g_cpu->pc&0xfff0;
+        unsigned address=g_memoryTopAddress&0xffff;
         char line[160], ascii[17];
         int y=r.top+36;
         for (unsigned row=0;row<24 && y+19<r.bottom-4;++row) {
@@ -315,6 +322,44 @@ namespace
         EndPaint(hwnd,&ps);
     }
 
+    static unsigned code_previous_address(unsigned address)
+    {
+        address &= 0xffff;
+        // Z80 instructions are at most four bytes. Find an instruction
+        // immediately preceding the current top address.
+        for (unsigned distance=1; distance<=4; ++distance) {
+            unsigned candidate=(address-distance)&0xffff;
+            char text[256];
+            int length=disasm_line(candidate,text);
+            if (length==(int)distance)
+                return candidate;
+        }
+        // If the byte stream is ambiguous, move back one byte rather than
+        // making the pane impossible to scroll upward.
+        return (address-1)&0xffff;
+    }
+
+    static void scroll_code(int rows)
+    {
+        if (!g_cpu || !rows) return;
+        while (rows>0) {
+            char text[256];
+            int length=disasm_line(g_codeTopAddress&0xffff,text);
+            if (length<=0 || length>4) length=1;
+            g_codeTopAddress=(g_codeTopAddress+(unsigned)length)&0xffff;
+            --rows;
+        }
+        while (rows<0) {
+            g_codeTopAddress=code_previous_address(g_codeTopAddress);
+            ++rows;
+        }
+    }
+
+    static void scroll_memory(int rows)
+    {
+        g_memoryTopAddress=(g_memoryTopAddress+rows*8)&0xffff;
+    }
+
     static void resume_emulation()
     {
         if (g_cpu) g_cpu->dbgbreak=0;
@@ -338,8 +383,33 @@ namespace
         case WM_PAINT: paint_debugger(hwnd); return 0;
         case WM_SIZE: InvalidateRect(hwnd,nullptr,FALSE); return 0;
         case WM_TIMER:
-            if (wParam==ID_DEBUG_TIMER) InvalidateRect(hwnd,nullptr,FALSE);
+            if (wParam==ID_DEBUG_TIMER) {
+                if (g_cpu && (!g_scrollInitialized || g_cpu->pc!=g_lastPc)) {
+                    g_codeTopAddress=g_cpu->pc&0xffff;
+                    g_memoryTopAddress=g_cpu->pc&0xfff8;
+                    g_lastPc=g_cpu->pc;
+                    g_scrollInitialized=true;
+                }
+                InvalidateRect(hwnd,nullptr,FALSE);
+            }
             return 0;
+        case WM_MOUSEWHEEL: {
+            POINT pt={GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam)};
+            ScreenToClient(hwnd,&pt);
+            int notches=(short)HIWORD(wParam)/WHEEL_DELTA;
+            if (!notches) return 0;
+            if (PtInRect(&g_codeRect,pt)) {
+                scroll_code(-notches*3);
+                InvalidateRect(hwnd,&g_codeRect,FALSE);
+                return 0;
+            }
+            if (PtInRect(&g_memoryRect,pt)) {
+                scroll_memory(-notches*3);
+                InvalidateRect(hwnd,&g_memoryRect,FALSE);
+                return 0;
+            }
+            break;
+        }
         case WM_LBUTTONDOWN: {
             int x=LOWORD(lParam),y=HIWORD(lParam);
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
@@ -379,6 +449,10 @@ namespace
 bool debugger_window_open(Z80 *cpu)
 {
     g_cpu=cpu;
+    g_codeTopAddress=cpu ? (cpu->pc&0xffff) : 0;
+    g_memoryTopAddress=cpu ? (cpu->pc&0xfff8) : 0;
+    g_lastPc=cpu ? cpu->pc : 0;
+    g_scrollInitialized=true;
     if (g_window) {
         ShowWindow(g_window,SW_SHOW);
         SetForegroundWindow(g_window);
