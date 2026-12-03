@@ -8,6 +8,8 @@ bool divmmc_enabled();
 void divmmc_write_control(unsigned char value);
 bool divmmc_mem_read(unsigned address, unsigned char& value);
 bool divmmc_mem_write(unsigned address, unsigned char value);
+// Debugger patch of the currently mapped DivMMC backing store (ignores write protection).
+bool divmmc_debug_mem_write(unsigned address, unsigned char value);
 void divmmc_m1_pre_fetch(unsigned address);
 void divmmc_m1_post_fetch();
 bool divmmc_take_history_dump_request();
