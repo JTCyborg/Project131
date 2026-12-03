@@ -249,8 +249,19 @@ namespace
     static void paint_debugger(HWND hwnd)
     {
         PAINTSTRUCT ps;
-        HDC dc=BeginPaint(hwnd,&ps);
-        RECT client; GetClientRect(hwnd,&client);
+        HDC target=BeginPaint(hwnd,&ps);
+        RECT client;
+        GetClientRect(hwnd,&client);
+        const int width=client.right-client.left;
+        const int height=client.bottom-client.top;
+
+        // Render the complete frame off-screen, then present it in one BitBlt.
+        // This prevents the dark panels/text from being visibly cleared and redrawn
+        // separately on every 150 ms refresh.
+        HDC dc=CreateCompatibleDC(target);
+        HBITMAP bitmap=CreateCompatibleBitmap(target,width,height);
+        HBITMAP previous=(HBITMAP)SelectObject(dc,bitmap);
+
         fill_rect(dc,client,C_BG);
         RECT cpu,stack,code,memory,bottom;
         layout_rects(hwnd,cpu,stack,code,memory,bottom);
@@ -264,6 +275,11 @@ namespace
         draw_code(dc,code);
         draw_memory(dc,memory);
         draw_bottom(dc,bottom);
+
+        BitBlt(target,0,0,width,height,dc,0,0,SRCCOPY);
+        SelectObject(dc,previous);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
         EndPaint(hwnd,&ps);
     }
 
