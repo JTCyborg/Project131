@@ -562,7 +562,7 @@ namespace
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
             if (PtInRect(&g_stepRect,POINT{x,y})) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_overRect,POINT{x,y})) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
-            for (int i=0;i<3;++i) if (PtInRect(&g_tabRects[i],POINT{x,y})) {
+            for (int i=0;i<4;++i) if (PtInRect(&g_tabRects[i],POINT{x,y})) {
                 g_activeTab=i; InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
             return 0;
