@@ -17,6 +17,12 @@
 #include "dbgmem.h"
 #include "funcs.h"
 
+// Keep the no-argument action signature used by the keyboard action table.
+static void mon_bpdialog_action()
+{
+   mon_bpdialog();
+}
+
 action ac_main[] =
 {
    { "main.exit", correct_exit },
@@ -84,7 +90,7 @@ action ac_main_xt[] =
 };
 
 #ifdef MOD_MONITOR
-// Глобальные горячие клавиши (работают в любом окне отладчика)
+// ГѓГ«Г®ГЎГ Г«ГјГ­Г»ГҐ ГЈГ®Г°ГїГ·ГЁГҐ ГЄГ«Г ГўГЁГёГЁ (Г°Г ГЎГ®ГІГ ГѕГІ Гў Г«ГѕГЎГ®Г¬ Г®ГЄГ­ГҐ Г®ГІГ«Г Г¤Г·ГЁГЄГ )
 #define ac_mon                                          \
    { "mon.exit", correct_exit },                        \
    { "mon.emul", mon_emul },                            \
@@ -92,7 +98,7 @@ action ac_main_xt[] =
    { "mon.saveblock", mon_save },                       \
    { "mon.loadblock", mon_load },                       \
    { "mon.fillblock", mon_fill },                       \
-   { "mon.bpdialog", mon_bpdialog },                    \
+   { "mon.bpdialog", mon_bpdialog_action },                    \
    { "mon.pokedialog", main_poke },                     \
    { "mon.tapebrowser", main_tapebrowser },             \
    { "mon.reset", main_reset },                         \
