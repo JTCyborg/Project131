@@ -283,9 +283,11 @@ The CMD17 records in parts 008–009 report `RESULT=OK IDLE=0`. The file-data re
 
 **Limit of this evidence:** `SD-READ RESULT=OK` is emitted after the emulator's host-side `read_sector()` succeeds and the 512-byte block is queued. It does not prove that the Z80 consumed all bytes correctly or that the file API copied the expected number of bytes to the correct SRAM page/address. No API-level open/read return-count trace is present in these log parts.
 
-### Image-path label discrepancy in the runtime log
+### Image identity and stale auxiliary trace
 
-The first log part's reset line literally names `Image=C:\\Temp\\trdos\\131\\ESXMMC.MMC` (or the corresponding configured image path) while reporting 131072 sectors. The user identifies this uploaded run as the `tbblue.mmc` run. The sector layout actually exercised by the log (partition at LBA 2048, root at 2308, SYS at 2600, file data at 2620/2636/2644) matches the locally inspected TBBlue FAT16 layout, not the previously documented ESXMMC FAT32 layout. Preserve both facts: the log's configured-path string is inconsistent/stale and must not be used alone to identify the image; the LBA pattern corroborates the TBBlue FAT16 contents. Resolve the path label in a future log/manifest, but do not ask for another run solely to repeat the already available FAT evidence.
+The main uploaded split console log's reset line in `divmmc_console.part001.txt` reports `CS0=131072 sectors`, which is 64 MiB, but does not print the image filename. The user identifies this run as the `tbblue.mmc` run. Its sector sequence (partition at LBA 2048, root at 2308, SYS at 2600, file data at 2620/2636/2644) matches the locally inspected TBBlue FAT16 layout.
+
+A separate auxiliary file, `divmmc_exec_trace.txt`, starts with `Image=C:\\Temp\\trdos\\131\\ESXMMC.MMC image_open=1 sectors=1048576` (512 MiB). This is a different/stale run artifact and must **not** be presented as the image identity or capacity of the current nine-part console log. Its path and capacity conflict with the current main log and TBBlue image. Keep the two artifacts separate. The main log's LBA pattern corroborates TBBlue FAT16; the exact filename is user-confirmed rather than printed in that main log. Do not request another run merely to repeat the FAT checks.
 
 ### Current boot-flow evidence
 
