@@ -409,7 +409,12 @@ Stop investigating MBR, FAT geometry, sector-chain integrity, CMD17 payload deli
 
 1. Capture the CPU registers and flags immediately before/after `STATUS` at `#0233` and `#024C`, and at `#0236`, `#0248`, `#024B`, `#0258`, `#025B`, and `#025D`.
 2. Trace entry, return, and side effects of `CALL_BETA` (target `#03D7`) to determine whether BETADISK initialization is actually invoked and what it returns.
-3. Trace `sub_12686` at `#2652` and the conditional call target `#266C` (the `byte_24B4+1B8h` path), including flags and return values.
+3. Trace `sub_12686` at `#2686` and the conditional call target `#266C` (the `byte_24B4+1B8h` path), including flags and return values.
 4. Establish whether the return to `#0001` is the intended behavior for this ROM/image configuration or the consequence of a failed post-load initialization.
 
 **Status:** CMD17 payload integrity and ESXDOS file API read results are verified for this TBBlue run. No functional emulator defect or successful system handoff has yet been established.
+
+
+### Follow-up source correlation — BETADISK initialization entry
+
+The ROM disassembly identifies `CALL_BETA` at `#03D7`. It maps DivMMC page 3 at `#03DC–#03DE`, calls `#2000` at `#03E0` (commented as the BETADISK initialization routine), restores page 0 at `#03E3–#03E4`, and returns at `#03E6`. Therefore the next trace must cover not only entry to `#03D7`, but also the actual execution and return from `#2000` while page 3 is mapped. The external routine `sub_12686` is at `#2686` (not `#2652`); `#2652` is a separate external symbol.
