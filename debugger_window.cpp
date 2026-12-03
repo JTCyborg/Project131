@@ -34,6 +34,7 @@ namespace
     static RECT g_bpxAddRect, g_bpxDeleteRect;
     static RECT g_logMainToggleRect, g_logGsToggleRect;
     static RECT g_logMainBrowseRect, g_logGsBrowseRect;
+    static RECT g_instructionToggleRect,g_instructionBrowseRect,g_instructionTicksRect,g_instructionClearRect;
     static int g_selectedBreakpointStart = -1;
     static int g_selectedBreakpointEnd = -1;
     static RECT g_tabRects[4];
@@ -119,7 +120,7 @@ namespace
         RECT rc;
         GetClientRect(hwnd, &rc);
         const int w = rc.right, h = rc.bottom;
-        const int m = 9, gap = 7, toolbar = 43, bottomH = max(125, min(190, h / 4));
+        const int m = 9, gap = 7, toolbar = 43, bottomH = g_activeTab == TAB_LOGGING ? max(220,min(270,h/3)) : max(125,min(190,h/4));
         int top = toolbar + m;
         int mainBottom = h - bottomH - gap - m;
         int mainH = max(180, mainBottom - top);
@@ -731,6 +732,18 @@ namespace
 
         draw_text(dc,"Each CPU writes to its own file. Both paths default to the directory of the loaded image/file.",
             {left,y+29,right,y+47},C_MUTED,g_smallFont);
+        y += 54;
+        draw_text(dc,"INSTRUCTION LOGGING",{left,y,right,y+20},C_BLUEHI,g_boldFont);
+        unsigned selectedCpu=g_cpu?g_cpu->GetIdx():CpuMgr.GetCurrentCpu(); if(selectedCpu>1)selectedCpu=0;
+        char tracePath[MAX_PATH]; instruction_log_get_path(selectedCpu,tracePath,sizeof(tracePath)); y+=22;
+        draw_text(dc,selectedCpu==0?"MAIN Z80":"NeoGS Z80",{left,y,left+labelWidth,y+22},C_TEXT,g_smallFont);
+        g_instructionToggleRect={left+labelWidth,y,left+labelWidth+toggleWidth,y+22}; button(dc,g_instructionToggleRect,instruction_log_is_enabled(selectedCpu)?"STOP":"START",instruction_log_is_enabled(selectedCpu));
+        RECT traceFile={left+labelWidth+toggleWidth+8,y,right-browseWidth-7,y+22}; fill_rect(dc,traceFile,C_BG); frame_rect(dc,traceFile,C_BORDER);
+        draw_text(dc,tracePath,{traceFile.left+5,y,traceFile.right-4,y+22},C_TEXT,g_smallFont,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+        g_instructionBrowseRect={right-browseWidth,y,right,y+22}; button(dc,g_instructionBrowseRect,"Browse...",false); y+=27;
+        g_instructionTicksRect={left,y,left+125,y+22}; button(dc,g_instructionTicksRect,instruction_log_get_ticks()?"T-states ON":"T-states OFF",instruction_log_get_ticks());
+        g_instructionClearRect={left+134,y,left+220,y+22}; button(dc,g_instructionClearRect,"Clear log",false);
+        draw_text(dc,"Trace records T-states, PC and the disassembled instruction.",{left+230,y,right,y+22},C_MUTED,g_smallFont);
     }
 
     static void draw_bottom(HDC dc, RECT r)
@@ -1069,6 +1082,11 @@ namespace
                 SetCapture(hwnd); InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
             if (g_activeTab==TAB_LOGGING) {
+                unsigned selectedCpu=g_cpu?g_cpu->GetIdx():CpuMgr.GetCurrentCpu(); if(selectedCpu>1)selectedCpu=0;
+                if(PtInRect(&g_instructionToggleRect,mouse)){instruction_log_set_enabled(selectedCpu,!instruction_log_is_enabled(selectedCpu));InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+                if(PtInRect(&g_instructionTicksRect,mouse)){instruction_log_set_ticks(!instruction_log_get_ticks());InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+                if(PtInRect(&g_instructionClearRect,mouse)){instruction_log_clear(selectedCpu);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+                if(PtInRect(&g_instructionBrowseRect,mouse)){char path[MAX_PATH];instruction_log_get_path(selectedCpu,path,sizeof(path));OPENFILENAMEA dlg={};dlg.lStructSize=sizeof(dlg);dlg.hwndOwner=hwnd;dlg.lpstrFilter="Log files";dlg.lpstrFile=path;dlg.nMaxFile=sizeof(path);dlg.lpstrTitle="Select instruction log";dlg.lpstrDefExt="log";dlg.Flags=OFN_EXPLORER|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;if(GetSaveFileNameA(&dlg))instruction_log_set_path(selectedCpu,path);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
                 if (PtInRect(&g_logMainToggleRect,mouse)) {
                     port_ef_log_set_enabled(0,!port_ef_log_is_enabled(0));
                     InvalidateRect(hwnd,nullptr,FALSE);
