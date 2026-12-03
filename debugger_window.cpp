@@ -10,7 +10,7 @@
 namespace
 {
     enum { ID_DEBUG_TIMER = 1 };
-    enum { TAB_IMMEDIATE, TAB_BREAKPOINTS, TAB_LOGGING };
+    enum { TAB_IMMEDIATE, TAB_BREAKPOINTS, TAB_LOGGING, TAB_BANKMAP };
 
     static const char DebuggerClass[] = "PROJECT131_NATIVE_DEBUGGER";
     static HWND g_window;
@@ -20,7 +20,7 @@ namespace
     static Z80 *g_cpu;
     static int g_activeTab = TAB_IMMEDIATE;
     static RECT g_runRect, g_stepRect, g_overRect;
-    static RECT g_tabRects[3];
+    static RECT g_tabRects[4];
     static RECT g_codeRect, g_memoryRect;
     static RECT g_codeScrollRect, g_memoryScrollRect;
     static int g_scrollDrag = 0;
@@ -275,13 +275,95 @@ namespace
         draw_scrollbar(dc, g_memoryScrollRect, g_memoryTopAddress);
     }
 
+    // Translate the emulator's actual memory pointer into a physical region/page.
+    // This deliberately uses the common memory layout, not a machine-model switch.
+    static void describe_memory_pointer(const unsigned char *p, char *out, size_t outSize)
+    {
+        if (!p) {
+            _snprintf(out, outSize, "UNMAPPED");
+            out[outSize-1] = 0;
+            return;
+        }
+
+        if (p >= RAM_BASE_M && p < RAM_BASE_M + PAGE * MAX_RAM_PAGES) {
+            unsigned page = (unsigned)(p - RAM_BASE_M) / PAGE;
+            _snprintf(out, outSize, "RAM  #%03X  +%04X", page, (unsigned)(p - RAM_BASE_M) & (PAGE-1));
+        } else if (p >= ROM_BASE_M && p < ROM_BASE_M + PAGE * MAX_ROM_PAGES) {
+            unsigned page = (unsigned)(p - ROM_BASE_M) / PAGE;
+            _snprintf(out, outSize, "ROM  #%02X  +%04X", page, (unsigned)(p - ROM_BASE_M) & (PAGE-1));
+        } else if (p >= CACHE_M && p < CACHE_M + PAGE * MAX_CACHE_PAGES) {
+            unsigned page = (unsigned)(p - CACHE_M) / PAGE;
+            _snprintf(out, outSize, "CACHE #%u  +%04X", page, (unsigned)(p - CACHE_M) & (PAGE-1));
+        } else if (p >= MISC_BASE_M && p < MISC_BASE_M + PAGE * MAX_MISC_PAGES) {
+            _snprintf(out, outSize, "MISC / TRASH");
+#ifdef MOD_GSZ80
+        } else if (p >= ROM_GS_M && p < ROM_GS_M + PAGE * MAX_GSROM_PAGES) {
+            unsigned page = (unsigned)(p - ROM_GS_M) / PAGE;
+            _snprintf(out, outSize, "GS ROM #%02X", page);
+        } else if (p >= GSRAM_M && p < GSRAM_M + PAGE * MAX_GSRAM_PAGES) {
+            unsigned page = (unsigned)(p - GSRAM_M) / PAGE;
+            _snprintf(out, outSize, "GS RAM #%02X", page);
+#endif
+        } else {
+            _snprintf(out, outSize, "EXTERNAL / UNKNOWN");
+        }
+        out[outSize-1] = 0;
+    }
+
+    static void draw_bank_map(HDC dc, RECT body)
+    {
+        char line[160], readName[64], writeName[64];
+        const char *model = mem_model[conf.mem_model].fullname;
+        if (!model || !*model) model = "Unknown machine";
+
+        sprintf(line, "Machine: %s", model);
+        draw_text(dc, line, {body.left+8,body.top+3,body.right-8,body.top+21}, C_BLUEHI, g_boldFont);
+
+        unsigned ramPages = (unsigned)temp.ram_mask + 1;
+        unsigned romPages = (unsigned)temp.rom_mask + 1;
+        sprintf(line, "Installed: RAM %u KB (%u x 16 KB)    ROM %u KB (%u x 16 KB)",
+            conf.ramsize, ramPages, romPages*16, romPages);
+        draw_text(dc, line, {body.left+8,body.top+23,body.right-8,body.top+41}, C_TEXT, g_smallFont);
+
+        int y = body.top + 47;
+        draw_text(dc, "CPU WINDOW      READ MAPPING                 WRITE MAPPING",
+            {body.left+8,y,body.right-8,y+17}, C_MUTED, g_boldFont);
+        y += 19;
+
+        for (unsigned slot=0; slot<4 && y+18<body.bottom-2; ++slot) {
+            describe_memory_pointer(bankr[slot], readName, sizeof(readName));
+            describe_memory_pointer(bankw[slot], writeName, sizeof(writeName));
+            sprintf(line, "%04X-%04X      %-27s %-27s",
+                slot*PAGE, (slot+1)*PAGE-1, readName, writeName);
+            RECT row={body.left+5,y,body.right-5,y+18};
+            if (bankr[slot] != bankw[slot])
+                fill_rect(dc,row,RGB(68,54,42));
+            draw_text(dc,line,{row.left+4,row.top,row.right-3,row.bottom},
+                bankr[slot] != bankw[slot] ? C_YELLOW : C_TEXT,g_smallFont);
+            y += 19;
+        }
+
+        if (y+18 < body.bottom) {
+            sprintf(line, "Cache: %u pages   Internal RAM capacity: %u pages   ROM capacity: %u pages",
+                MAX_CACHE_PAGES, MAX_RAM_PAGES, MAX_ROM_PAGES);
+            draw_text(dc,line,{body.left+8,y+2,body.right-8,y+19},C_MUTED,g_smallFont);
+        }
+#ifdef MOD_GSZ80
+        if (conf.gs_type == 1 && y+36 < body.bottom) {
+            sprintf(line, "General Sound: RAM %u KB (%u pages), ROM %u pages",
+                conf.gs_ramsize, (unsigned)temp.gs_ram_mask+1, MAX_GSROM_PAGES);
+            draw_text(dc,line,{body.left+8,y+20,body.right-8,y+37},C_MUTED,g_smallFont);
+        }
+#endif
+    }
+
     static void draw_bottom(HDC dc, RECT r)
     {
         fill_rect(dc,r,C_PANEL);
         frame_rect(dc,r,C_BORDER);
-        const char *labels[]={"Immediate","Breakpoints","Logging"};
+        const char *labels[]={"Immediate","Breakpoints","Logging","Bank Map"};
         int x=r.left+7;
-        for (int i=0;i<3;++i) {
+        for (int i=0;i<4;++i) {
             SIZE z={0,0};
             HGDIOBJ old=SelectObject(dc,g_boldFont);
             GetTextExtentPoint32A(dc,labels[i],(int)strlen(labels[i]),&z);
@@ -321,12 +403,14 @@ namespace
                     draw_text(dc,item,{body.right-180,body.top+5,body.right-8,body.top+24},C_MUTED,g_font);
                 }
             }
-        } else {
+        } else if (g_activeTab==TAB_LOGGING) {
             char item[128];
             if (g_cpu) sprintf(item,"Paused at PC=%04X  SP=%04X  T=%08X",
                 g_cpu->pc,g_cpu->sp,g_cpu->t);
             else strcpy(item,"Debugger event log is not connected.");
             draw_text(dc,item,{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+        } else {
+            draw_bank_map(dc, body);
         }
     }
 
