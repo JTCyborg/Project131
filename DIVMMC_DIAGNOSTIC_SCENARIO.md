@@ -357,3 +357,10 @@ The trace is observational only; it does not change CPU registers, memory, SD re
 **Next run required:** build the current branch and run the same `tbblue.mmc` selection once. Upload the new complete split log. Inspect `API-IN/OUT` first to establish whether RTC open fails as expected, and the actual returned byte counts for ESXDOS.SYS, NMI.SYS and BETADISK.SYS. Then compare `SPI-DATA END` hashes and mismatch counts for sectors 2636–2643, 2644–2650 and 2620–2624.
 
 **Build/runtime status:** these diagnostic source changes are committed but have not been built or executed in this environment. No compile success or runtime result is claimed.
+
+
+### Correction to the older CMD58/OCR-stall checkpoint
+
+Do not apply the 2026-12-01 OCR-stall diagnosis to the current TBBlue run. The current checked-in `0/ESXMMC.asm` has a corrected `SD_CMD_R7` at `#1E04–#1E18`: after consuming R1 it reads the four fixed-length OCR bytes with four direct `IN A,(SPI)` instructions. Its source comment explicitly states that `#FF` is valid payload data and must not be passed through the R1/NCR polling helper.
+
+The current split console log records CMD58 with a six-byte response and then proceeds to CMD17 sector reads, including LBA 0 and the TBBlue partition/filesystem sectors. The 32,768-record `FLOW-END reason=LIMIT` at `#1E5D` is the diagnostic trace's output cap while it is recording the polling loop; it is **not** proof that the emulated machine remained stuck there. Subsequent CMD17 records prove execution continued. Keep the older OCR-stall event as historical context only, not as the active diagnosis for this run.
