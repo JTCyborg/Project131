@@ -94,7 +94,7 @@ namespace
         int top = toolbar + m;
         int mainBottom = h - bottomH - gap - m;
         int mainH = max(180, mainBottom - top);
-        int cpuW = 218, stackW = 168, memW = 440;
+        int cpuW = 218, stackW = 168, memW = 520;
         int codeW = max(190, w - 2*m - 3*gap - cpuW - stackW - memW);
         int x = m;
         cpu = { x, top, x + cpuW, mainBottom }; x += cpuW + gap;
@@ -250,20 +250,20 @@ namespace
         panel(dc,r,"MEMORY");
         if (!g_cpu) return;
         unsigned address=g_memoryTopAddress&0xffff;
-        char line[192], ascii[13];
+        char line[224], ascii[17];
         int y=r.top+36;
         for (unsigned row=0;row<24 && y+19<r.bottom-4;++row) {
             char *p=line;
             p+=sprintf(p,"%04X  ",address&0xffff);
-            for (unsigned col=0;col<12;++col) {
+            for (unsigned col=0;col<16;++col) {
                 unsigned char v=g_cpu->DirectRm((address+col)&0xffff);
                 p+=sprintf(p,"%02X ",v);
                 ascii[col]=(v>=32 && v<127)?char(v):'.';
             }
-            ascii[12]=0;
+            ascii[16]=0;
             sprintf(p," %s",ascii);
             draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
-            address=(address+12)&0xffff;
+            address=(address+16)&0xffff;
             y+=19;
         }
         draw_scrollbar(dc, g_memoryScrollRect, g_memoryTopAddress);
@@ -396,7 +396,7 @@ namespace
 
     static void scroll_memory(int rows)
     {
-        g_memoryTopAddress=(g_memoryTopAddress+rows*12)&0xffff;
+        g_memoryTopAddress=(g_memoryTopAddress+rows*16)&0xffff;
     }
 
     static void resume_emulation()
@@ -425,7 +425,7 @@ namespace
             if (wParam==ID_DEBUG_TIMER) {
                 if (g_cpu && (!g_scrollInitialized || g_cpu->pc!=g_lastPc)) {
                     g_codeTopAddress=g_cpu->pc&0xffff;
-                    g_memoryTopAddress=(g_cpu->pc/12)*12;
+                    g_memoryTopAddress=(g_cpu->pc/16)*16;
                     g_lastPc=g_cpu->pc;
                     g_scrollInitialized=true;
                 }
@@ -463,7 +463,7 @@ namespace
                 RECT thumb=scrollbar_thumb(g_memoryScrollRect,g_memoryTopAddress);
                 g_scrollDrag=2;
                 g_scrollDragOffset=PtInRect(&thumb,mouse)?(y-thumb.top):(thumb.bottom-thumb.top)/2;
-                if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset)/12)*12;
+                if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset)/16)*16;
                 SetCapture(hwnd); InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
@@ -482,7 +482,7 @@ namespace
             }
             if (g_scrollDrag==2) {
                 POINT pt={LOWORD(lParam),HIWORD(lParam)};
-                g_memoryTopAddress=(scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset)/12)*12;
+                g_memoryTopAddress=(scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset)/16)*16;
                 InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
             break;
@@ -496,7 +496,7 @@ namespace
             if (wParam==VK_ESCAPE) { resume_emulation(); return 0; }
             break;
         case WM_GETMINMAXINFO:
-            ((MINMAXINFO*)lParam)->ptMinTrackSize.x=1100;
+            ((MINMAXINFO*)lParam)->ptMinTrackSize.x=1200;
             ((MINMAXINFO*)lParam)->ptMinTrackSize.y=650;
             return 0;
         case WM_CLOSE:
