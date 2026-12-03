@@ -364,3 +364,52 @@ The trace is observational only; it does not change CPU registers, memory, SD re
 Do not apply the 2026-12-01 OCR-stall diagnosis to the current TBBlue run. The current checked-in `0/ESXMMC.asm` has a corrected `SD_CMD_R7` at `#1E04–#1E18`: after consuming R1 it reads the four fixed-length OCR bytes with four direct `IN A,(SPI)` instructions. Its source comment explicitly states that `#FF` is valid payload data and must not be passed through the R1/NCR polling helper.
 
 The current split console log records CMD58 with a six-byte response and then proceeds to CMD17 sector reads, including LBA 0 and the TBBlue partition/filesystem sectors. The 32,768-record `FLOW-END reason=LIMIT` at `#1E5D` is the diagnostic trace's output cap while it is recording the polling loop; it is **not** proof that the emulated machine remained stuck there. Subsequent CMD17 records prove execution continued. Keep the older OCR-stall event as historical context only, not as the active diagnosis for this run.
+
+
+## Checkpoint — SPI payload and ESXDOS file API verified
+
+**Run commit:** `0b180b3fe0c9e32fe22b1332144c1fb82897e632`  
+**Image selected by user:** `tbblue.mmc` (64 MiB; reset reports `CS0=131072 sectors`)  
+**Log:** `divmmc_console.part001.txt`–`part009.txt`
+
+### SPI payload results
+
+The new targeted CMD17 trace is present. For every inspected sector below, `SPI-DATA END` reports `BYTES=512 MISMATCH=0` and identical `SOURCE_HASH` / `CPU_HASH`:
+
+- `ESXDOS.SYS`: absolute sectors 2636–2643 (8 sectors).
+- `NMI.SYS`: absolute sectors 2644–2650 (7 sectors).
+- `BETADISK.SYS`: absolute sectors 2620–2624 (5 sectors).
+
+This proves that all 512 payload bytes from each of these image sectors match the bytes reconstructed at the SPI shifter's CPU-side latch. No SPI payload corruption is observed in these reads.
+
+### ESXDOS file API results
+
+The new `API-IN/OUT` trace is present and confirms:
+
+| File | Open result | Read request(s) | Returned bytes | Close |
+|---|---|---:|---:|---|
+| `/SYS/ESXDOS.SYS` | success (`A=01,F=00`) | `07FB` + `07FF` | 2043 + 2047 = 4090 | success |
+| `/SYS/RTC.SYS` | not found (`A=05,F=45`) | none | 0 | not applicable |
+| `/SYS/NMI.SYS` | success (`A=01,F=00`) | `0E00` | `0DD3` = 3539 | success |
+| `/SYS/BETADISK.SYS` | success (`A=01,F=00`) | `1C00` | `08B9` = 2233 | success |
+
+The successful read calls return `A=00,F=44` (Carry clear). The returned `HL` values advance by the actual byte counts: ESXDOS destinations `#2000 -> #27FB` and `#3000 -> #37FF`; NMI `#2F00 -> #3CD3`; BETADISK `#2000 -> #28B9`. The two shorter files are not evidence of failed reads: the API returned their actual on-disk lengths, and the close calls succeeded. Whether the ROM expects additional padding or validates those lengths elsewhere remains a separate question.
+
+The ROM attempts RTC, receives file-not-found, and continues to NMI and BETADISK. Therefore missing `RTC.SYS` does not abort this observed boot sequence.
+
+### Boot-flow interpretation
+
+The log reaches the post-load path and later executes `PC=#0260` (`JR BOOT_ERR`) followed by `#026A`, `#026D`, `#0270`, `#1FFB`, and `#0001` (ZX BASIC). This is the ROM's explicit final return-to-ZX path after `BOOT_START`; it is not evidence that the earlier ESXDOS open/read operations failed. The observed `BETADISK.SYS` API calls also establish that execution passed the conditional after NMI and entered the BETADISK load routine.
+
+The current trace does **not** yet prove that BETADISK's initialization routine completed, nor does it capture the decisive flags/return state around `#0233–#024C` and `#0258–#0260`. Do not describe the three files as fully initialized or claim a successful handoff into ESXDOS. The proven boundary is: file open/read/close API calls succeeded (except optional RTC), and the corresponding CMD17 payloads reached the shifter without byte mismatches; execution then returned to ZX BASIC.
+
+### Next diagnostic stage
+
+Stop investigating MBR, FAT geometry, sector-chain integrity, CMD17 payload delivery, and basic API read success for this run; those stages are now verified. Continue at the post-load control flow:
+
+1. Capture the CPU registers and flags immediately before/after `STATUS` at `#0233` and `#024C`, and at `#0236`, `#0248`, `#024B`, `#0258`, `#025B`, and `#025D`.
+2. Trace entry, return, and side effects of `CALL_BETA` (target `#03D7`) to determine whether BETADISK initialization is actually invoked and what it returns.
+3. Trace `sub_12686` at `#2652` and the conditional call target `#266C` (the `byte_24B4+1B8h` path), including flags and return values.
+4. Establish whether the return to `#0001` is the intended behavior for this ROM/image configuration or the consequence of a failed post-load initialization.
+
+**Status:** CMD17 payload integrity and ESXDOS file API read results are verified for this TBBlue run. No functional emulator defect or successful system handoff has yet been established.
