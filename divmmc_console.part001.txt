@@ -1,7 +1,7 @@
-UnrealSpeccy 0.39.0 by SMT, Dec  2 2026
+UnrealSpeccy 0.39.0 by SMT, Dec  3 2026
 Integrated YM2203 version 1.4A by Tatsuyuki Satoh, Jarek Burczynski, Alone Coder
  *** new versions & sources -> http://dlcorp.nedopc.com/viewforum.php?f=8 ***
-cpu: AMD Ryzen 7 3700U with Radeon Vega Mobile Gfx 15.8.1 [MMX:YES,SSE:YES,SSE2:YES,TSCINV:YES] TSC at 2307 MHz
+cpu: AMD Ryzen 7 3700U with Radeon Vega Mobile Gfx 15.8.1 [MMX:YES,SSE:YES,SSE2:YES,TSCINV:YES] TSC at 2295 MHz
 ini: c:\temp\trdos\131\x32\emul.ini
 ISA VGA adapter: disabled ([ISA_VGA] Enabled)
 gfx: 4096Mb VRAM available
