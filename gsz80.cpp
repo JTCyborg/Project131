@@ -386,7 +386,7 @@ static inline void UpdateMemMapping()
 void out(unsigned port, unsigned char val)
 {
    if ((port & 0xFF) == 0xEF)
-       log_port_ef(val);
+       log_port_ef(val, 1);
 //   printf(__FUNCTION__" port=0x%X, val=0x%X\n", (port & 0xFF), val);
    switch (port & 0xFF)
    {
