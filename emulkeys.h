@@ -7,6 +7,7 @@ void main_reset();
 void main_debug();
 void main_fullscr();
 void main_pause();
+void main_pause_toggle();
 void main_selectfix();
 void main_selectsnd();
 void main_incfix();
