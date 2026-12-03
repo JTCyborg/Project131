@@ -178,16 +178,23 @@ namespace
             if (n<=0) break;
             line[sizeof(line)-1]=0;
             RECT row={r.left+3,y-1,r.right-3,y+19};
-            if (!i) {
-                fill_rect(dc,row,RGB(56,91,119));
-                RECT arrow={r.left+6,y,r.left+19,y+18};
+            const bool isPc = (address & 0xffff) == (g_cpu->pc & 0xffff);
+            const bool isBreakpoint = (g_cpu->membits[address & 0xffff] & MEMBITS_BPX) != 0;
+            if (isPc)
+                fill_rect(dc,row,RGB(48,83,111));
+            if (isBreakpoint) {
+                RECT mark={r.left+4,y,r.left+16,y+18};
+                draw_text(dc,"*",mark,RGB(235,112,145),g_boldFont);
+            }
+            if (isPc) {
+                RECT arrow={r.left+17,y,r.left+29,y+18};
                 draw_text(dc,">",arrow,C_GREEN,g_boldFont);
             }
-            RECT addr={r.left+22,y,r.left+69,y+18};
-            RECT code={r.left+73,y,r.right-7,y+18};
+            RECT addr={r.left+32,y,r.left+79,y+18};
+            RECT code={r.left+83,y,r.right-7,y+18};
             char a[16]; sprintf(a,"%04X",address);
-            draw_text(dc,a,addr,i?C_MUTED:C_BLUEHI,g_font);
-            draw_text(dc,line,code,i?C_TEXT:RGB(255,255,255),g_font);
+            draw_text(dc,a,addr,isPc?C_BLUEHI:C_MUTED,g_font);
+            draw_text(dc,line,code,isPc?RGB(255,255,255):C_TEXT,g_font);
             address=(address+(unsigned)n)&0xffff;
             y+=19;
         }
@@ -240,9 +247,34 @@ namespace
             draw_text(dc,"Debugger console",{body.left+8,body.top+5,body.right-8,body.top+24},C_GREEN,g_font);
             draw_text(dc,"> _",{body.left+8,body.top+28,body.right-8,body.bottom-2},C_TEXT,g_font);
         } else if (g_activeTab==TAB_BREAKPOINTS) {
-            draw_text(dc,"No breakpoints are currently registered.",{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+            if (!g_cpu) {
+                draw_text(dc,"CPU is not connected.",{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+            } else {
+                char item[96];
+                int y=body.top+5;
+                unsigned shown=0;
+                for (unsigned address=0; address<0x10000 && y+19<body.bottom-2; ++address) {
+                    if (g_cpu->membits[address] & MEMBITS_BPX) {
+                        sprintf(item,"*  %04X",address);
+                        draw_text(dc,item,{body.left+8,y,body.left+150,y+19},RGB(235,145,165),g_font);
+                        y+=20;
+                        ++shown;
+                    }
+                }
+                if (!shown)
+                    draw_text(dc,"No execution breakpoints are currently registered.",
+                        {body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+                else {
+                    sprintf(item,"%u breakpoint(s)",shown);
+                    draw_text(dc,item,{body.right-180,body.top+5,body.right-8,body.top+24},C_MUTED,g_font);
+                }
+            }
         } else {
-            draw_text(dc,"Debugger event log",{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+            char item[128];
+            if (g_cpu) sprintf(item,"Paused at PC=%04X  SP=%04X  T=%08X",
+                g_cpu->pc,g_cpu->sp,g_cpu->t);
+            else strcpy(item,"Debugger event log is not connected.");
+            draw_text(dc,item,{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
         }
     }
 
