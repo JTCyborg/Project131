@@ -210,7 +210,7 @@ static bool debug_native_window(Z80 *cpu)
          debugger_window_refresh();
          break;
       }
-      Sleep(10);
+      Sleep(1);
    }
 
    *prevcpu = *cpu;
