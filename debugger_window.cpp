@@ -28,7 +28,10 @@ namespace
     static HFONT g_smallFont;
     static Z80 *g_cpu;
     static int g_activeTab = TAB_IMMEDIATE;
-    static RECT g_resetRect, g_hardResetRect, g_nmiRect, g_videoRect;
+    static RECT g_resetRect, g_hardResetRect, g_nmiRect, g_videoRect, g_saveRect;
+    static HWND g_saveWindow;
+    static HWND g_saveSourceCombo, g_saveStartEdit, g_saveEndEdit, g_savePathEdit;
+    enum { ID_SAVE_SOURCE = 4101, ID_SAVE_START, ID_SAVE_END, ID_SAVE_PATH, ID_SAVE_BROWSE, ID_SAVE_OK, ID_SAVE_CANCEL };
     static bool g_videoAlwaysOnTop = false;
     static RECT g_cpuSelectRect;
     static RECT g_pauseRect, g_overRect, g_stepRect, g_outRect;
@@ -141,6 +144,7 @@ namespace
         g_hardResetRect = { m + 85, 7, m + 190, 35 };
         g_nmiRect = { m + 197, 7, m + 267, 35 };
         g_videoRect = { m + 274, 7, m + 354, 35 };
+        g_saveRect = { m + 361, 7, m + 427, 35 };
         const int right = w - m;
         g_outRect = { right - 105, 7, right, 35 };
         g_stepRect = { right - 214, 7, right - 109, 35 };
@@ -834,6 +838,7 @@ namespace
         button(dc,g_hardResetRect,"Hard Reset",false);
         button(dc,g_nmiRect,"NMI",false);
         button(dc,g_videoRect,g_videoAlwaysOnTop ? "Video: ON" : "Video",g_videoAlwaysOnTop);
+        button(dc,g_saveRect,"Save",false);
         button(dc,g_pauseRect,"Pause / Run",true);
         button(dc,g_overRect,"Over  F10",false);
         button(dc,g_stepRect,"Into  F11",false);
@@ -910,6 +915,204 @@ namespace
         g_cpu->dbgchk = isbrk(*g_cpu);
         if (g_window) InvalidateRect(g_window, nullptr, FALSE);
         return true;
+    }
+
+
+    static void save_dialog_set_font(HWND control)
+    {
+        SendMessage(control, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+    }
+
+    static void save_dialog_set_extension(char *path, size_t capacity, const char *extension)
+    {
+        char *slash1 = strrchr(path, '\\');
+        char *slash2 = strrchr(path, '/');
+        char *slash = slash1 > slash2 ? slash1 : slash2;
+        char *dot = strrchr(path, '.');
+        if (dot && (!slash || dot > slash))
+            *dot = 0;
+        size_t used = strlen(path);
+        if (used + strlen(extension) + 1 < capacity)
+            strcat(path, extension);
+    }
+
+    static bool save_debugger_range(HWND dialog)
+    {
+        if (!g_cpu) {
+            MessageBoxA(dialog, "No CPU is connected.", "Save", MB_OK | MB_ICONWARNING);
+            return false;
+        }
+        char startText[16] = {}, endText[16] = {}, path[MAX_PATH] = {};
+        GetWindowTextA(g_saveStartEdit, startText, sizeof(startText));
+        GetWindowTextA(g_saveEndEdit, endText, sizeof(endText));
+        GetWindowTextA(g_savePathEdit, path, sizeof(path));
+        char *endStart = nullptr, *endEnd = nullptr;
+        unsigned long start = strtoul(startText, &endStart, 16);
+        unsigned long end = strtoul(endText, &endEnd, 16);
+        if (!startText[0] || !endText[0] || !endStart || *endStart ||
+            !endEnd || *endEnd || start > 0xffff || end > 0xffff || start > end) {
+            MessageBoxA(dialog, "Enter a valid address range from 0000 to FFFF.", "Save", MB_OK | MB_ICONWARNING);
+            return false;
+        }
+        if (!path[0]) {
+            MessageBoxA(dialog, "Select an output file.", "Save", MB_OK | MB_ICONWARNING);
+            return false;
+        }
+
+        const bool disassembly = SendMessage(g_saveSourceCombo, CB_GETCURSEL, 0, 0) == 0;
+        save_dialog_set_extension(path, sizeof(path), disassembly ? ".asm" : ".bin");
+        FILE *file = fopen(path, disassembly ? "wt" : "wb");
+        if (!file) {
+            MessageBoxA(dialog, "The output file could not be opened.", "Save", MB_OK | MB_ICONERROR);
+            return false;
+        }
+
+        bool ok = true;
+        if (disassembly) {
+            unsigned address = (unsigned)start;
+            while (address <= (unsigned)end) {
+                char decoded[256] = {};
+                int length = disasm_line(address, decoded);
+                if (length <= 0 || length > 4)
+                    length = 1;
+                if (address + (unsigned)length - 1 > (unsigned)end)
+                    break;
+                if (fprintf(file, "%04X  %s\r\n", address, decoded) < 0) {
+                    ok = false;
+                    break;
+                }
+                address += (unsigned)length;
+            }
+        } else {
+            for (unsigned address = (unsigned)start; address <= (unsigned)end; ++address) {
+                if (fputc((int)(g_cpu->DirectRm(address) & 0xff), file) == EOF) {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if (fclose(file) != 0)
+            ok = false;
+        if (!ok) {
+            MessageBoxA(dialog, "An error occurred while writing the file.", "Save", MB_OK | MB_ICONERROR);
+            return false;
+        }
+        MessageBoxA(dialog, "File saved successfully.", "Save", MB_OK | MB_ICONINFORMATION);
+        return true;
+    }
+
+    static LRESULT CALLBACK SaveDialogWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        switch (message) {
+        case WM_CREATE: {
+            HWND owner = GetWindow(hwnd, GW_OWNER);
+            if (owner) EnableWindow(owner, FALSE);
+            CreateWindowExA(0, "STATIC", "Source:", WS_CHILD | WS_VISIBLE,
+                18, 18, 78, 22, hwnd, nullptr, hIn, nullptr);
+            g_saveSourceCombo = CreateWindowExA(WS_EX_CLIENTEDGE, "COMBOBOX", "",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
+                105, 16, 390, 180, hwnd, (HMENU)ID_SAVE_SOURCE, hIn, nullptr);
+            SendMessageA(g_saveSourceCombo, CB_ADDSTRING, 0, (LPARAM)"Code / Disassembly");
+            SendMessageA(g_saveSourceCombo, CB_ADDSTRING, 0, (LPARAM)"Memory");
+            SendMessageA(g_saveSourceCombo, CB_SETCURSEL, 0, 0);
+            CreateWindowExA(0, "STATIC", "Start address:", WS_CHILD | WS_VISIBLE,
+                18, 57, 86, 22, hwnd, nullptr, hIn, nullptr);
+            g_saveStartEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "0000",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+                105, 55, 100, 24, hwnd, (HMENU)ID_SAVE_START, hIn, nullptr);
+            CreateWindowExA(0, "STATIC", "End address:", WS_CHILD | WS_VISIBLE,
+                235, 57, 86, 22, hwnd, nullptr, hIn, nullptr);
+            g_saveEndEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "FFFF",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+                325, 55, 100, 24, hwnd, (HMENU)ID_SAVE_END, hIn, nullptr);
+            CreateWindowExA(0, "STATIC", "File:", WS_CHILD | WS_VISIBLE,
+                18, 96, 78, 22, hwnd, nullptr, hIn, nullptr);
+            g_savePathEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "code.asm",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+                105, 94, 325, 24, hwnd, (HMENU)ID_SAVE_PATH, hIn, nullptr);
+            HWND browse = CreateWindowExA(0, "BUTTON", "Browse...",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                438, 93, 88, 26, hwnd, (HMENU)ID_SAVE_BROWSE, hIn, nullptr);
+            HWND save = CreateWindowExA(0, "BUTTON", "Save",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                350, 143, 82, 28, hwnd, (HMENU)ID_SAVE_OK, hIn, nullptr);
+            HWND cancel = CreateWindowExA(0, "BUTTON", "Cancel",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                444, 143, 82, 28, hwnd, (HMENU)ID_SAVE_CANCEL, hIn, nullptr);
+            HWND controls[] = {g_saveSourceCombo,g_saveStartEdit,g_saveEndEdit,g_savePathEdit,browse,save,cancel};
+            for (unsigned i=0;i<_countof(controls);++i) save_dialog_set_font(controls[i]);
+            return 0;
+        }
+        case WM_COMMAND:
+            switch (LOWORD(wParam)) {
+            case ID_SAVE_BROWSE: {
+                char path[MAX_PATH] = {};
+                GetWindowTextA(g_savePathEdit, path, sizeof(path));
+                const bool disassembly = SendMessage(g_saveSourceCombo, CB_GETCURSEL, 0, 0) == 0;
+                OPENFILENAMEA pick = {};
+                pick.lStructSize = sizeof(pick);
+                pick.hwndOwner = hwnd;
+                pick.lpstrFilter = disassembly
+                    ? "Assembly source (*.asm)\0*.asm\0All files (*.*)\0*.*\0\0"
+                    : "Binary memory image (*.bin)\0*.bin\0All files (*.*)\0*.*\0\0";
+                pick.lpstrFile = path;
+                pick.nMaxFile = sizeof(path);
+                pick.lpstrTitle = "Select output file";
+                pick.lpstrDefExt = disassembly ? "asm" : "bin";
+                pick.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
+                if (GetSaveFileNameA(&pick))
+                    SetWindowTextA(g_savePathEdit, path);
+                return 0;
+            }
+            case ID_SAVE_OK:
+                if (save_debugger_range(hwnd)) DestroyWindow(hwnd);
+                return 0;
+            case ID_SAVE_CANCEL:
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            break;
+        case WM_CLOSE:
+            DestroyWindow(hwnd);
+            return 0;
+        case WM_DESTROY: {
+            HWND owner = GetWindow(hwnd, GW_OWNER);
+            if (owner) {
+                EnableWindow(owner, TRUE);
+                SetForegroundWindow(owner);
+            }
+            g_saveWindow = nullptr;
+            g_saveSourceCombo = g_saveStartEdit = g_saveEndEdit = g_savePathEdit = nullptr;
+            return 0;
+        }
+        }
+        return DefWindowProc(hwnd, message, wParam, lParam);
+    }
+
+    static void open_save_dialog()
+    {
+        if (g_saveWindow) {
+            SetForegroundWindow(g_saveWindow);
+            return;
+        }
+        WNDCLASSEXA wc = {};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = SaveDialogWndProc;
+        wc.hInstance = hIn ? hIn : GetModuleHandle(nullptr);
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.lpszClassName = "PROJECT131_DEBUGGER_SAVE";
+        if (!RegisterClassExA(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+            return;
+        g_saveWindow = CreateWindowExA(WS_EX_DLGMODALFRAME, wc.lpszClassName,
+            "Save debugger data", WS_POPUP | WS_CAPTION | WS_SYSMENU,
+            CW_USEDEFAULT, CW_USEDEFAULT, 550, 225, g_window, nullptr,
+            wc.hInstance, nullptr);
+        if (g_saveWindow) {
+            ShowWindow(g_saveWindow, SW_SHOW);
+            UpdateWindow(g_saveWindow);
+            SetForegroundWindow(g_saveWindow);
+        }
     }
 
     static LRESULT CALLBACK DebuggerWndProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
@@ -1152,6 +1355,10 @@ namespace
             if (PtInRect(&g_resetRect,POINT{x,y})) { main_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_hardResetRect,POINT{x,y})) { main_hard_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_nmiRect,POINT{x,y})) { main_nmi(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_saveRect,POINT{x,y})) {
+                open_save_dialog();
+                return 0;
+            }
             if (PtInRect(&g_videoRect,POINT{x,y})) {
                 g_videoAlwaysOnTop = !g_videoAlwaysOnTop;
                 if (IsWindow(wnd))
