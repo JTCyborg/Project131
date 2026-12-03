@@ -927,7 +927,9 @@ namespace
     {
         char *slash1 = strrchr(path, '\\');
         char *slash2 = strrchr(path, '/');
-        char *slash = slash1 > slash2 ? slash1 : slash2;
+        char *slash = slash1;
+        if (!slash || (slash2 && slash2 > slash))
+            slash = slash2;
         char *dot = strrchr(path, '.');
         if (dot && (!slash || dot > slash))
             *dot = 0;
@@ -961,7 +963,7 @@ namespace
 
         const bool disassembly = SendMessage(g_saveSourceCombo, CB_GETCURSEL, 0, 0) == 0;
         save_dialog_set_extension(path, sizeof(path), disassembly ? ".asm" : ".bin");
-        FILE *file = fopen(path, disassembly ? "wt" : "wb");
+        FILE *file = fopen(path, disassembly ? "w" : "wb");
         if (!file) {
             MessageBoxA(dialog, "The output file could not be opened.", "Save", MB_OK | MB_ICONERROR);
             return false;
@@ -977,7 +979,7 @@ namespace
                     length = 1;
                 if (address + (unsigned)length - 1 > (unsigned)end)
                     break;
-                if (fprintf(file, "%04X  %s\r\n", address, decoded) < 0) {
+                if (fprintf(file, "%04X  %s\n", address, decoded) < 0) {
                     ok = false;
                     break;
                 }
