@@ -794,11 +794,6 @@ namespace
         return true;
     }
 
-void debugger_window_toggle_selected_breakpoint()
-{
-    toggle_selected_code_breakpoint();
-}
-
     static LRESULT CALLBACK DebuggerWndProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
     {
         switch(message) {
@@ -1107,6 +1102,11 @@ void debugger_window_toggle_selected_breakpoint()
     }
 }
 
+void debugger_window_toggle_selected_breakpoint()
+{
+    toggle_selected_code_breakpoint();
+}
+
 bool debugger_window_open(Z80 *cpu)
 {
     g_cpu=cpu;
@@ -1164,5 +1164,6 @@ bool debugger_window_open(Z80 *) { return false; }
 void debugger_window_refresh() {}
 bool debugger_window_is_open() { return false; }
 void debugger_window_close() {}
+void debugger_window_toggle_selected_breakpoint() {}
 
 #endif
