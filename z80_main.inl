@@ -272,6 +272,45 @@ void Z80FAST step()
    const unsigned trace_a = cpu.a, trace_f = cpu.f;
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
+   const unsigned trace_ix = cpu.ix & 0xFFFF, trace_iy = cpu.iy & 0xFFFF;
+
+   // Focused post-load trace. It follows the ROM startup sequence, the
+   // BETADISK initializer call, and the post-load routine at #2686.
+   // This is observational only; no CPU state or memory is modified.
+   static bool divmmc_beta_init_trace_active = false;
+   static unsigned divmmc_beta_init_trace_count = 0;
+   static bool divmmc_postload_trace_active = false;
+   static unsigned divmmc_postload_trace_count = 0;
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x03E0 &&
+       opcode == 0xCD) {
+      divmmc_beta_init_trace_active = true;
+      divmmc_beta_init_trace_count = 0;
+      printf("[DIVMMC] BETA-INIT-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
+         "BC=%04X DE=%04X HL=%04X SP=%04X\n",
+         instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
+            ((unsigned)rm((instruction_pc + 2) & 0xFFFF) << 8),
+         trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+         trace_sp);
+   }
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x0258 &&
+       opcode == 0xCD) {
+      divmmc_postload_trace_active = true;
+      divmmc_postload_trace_count = 0;
+      printf("[DIVMMC] POSTLOAD-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
+         "BC=%04X DE=%04X HL=%04X SP=%04X\n",
+         instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
+            ((unsigned)rm((instruction_pc + 2) & 0xFFFF) << 8),
+         trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+         trace_sp);
+   }
+   const bool divmmc_startup_instruction =
+      divmmc_mapped_before_fetch &&
+      ((instruction_pc >= 0x020B && instruction_pc <= 0x0279) ||
+       (instruction_pc >= 0x03D7 && instruction_pc <= 0x03E6));
+   const bool divmmc_beta_init_instruction =
+      divmmc_beta_init_trace_active;
+   const bool divmmc_postload_instruction =
+      divmmc_postload_trace_active;
 
    // Trace ESXDOS RST08 file APIs. APICALL exchanges the caller's return
    // address with HL at #0998, dispatches the API, then returns to #09B8.
@@ -386,6 +425,52 @@ void Z80FAST step()
       ((unsigned)rm(cpu.sp) |
        ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
    (normal_opcode[opcode])(&cpu);
+
+   if (divmmc_startup_instruction || divmmc_beta_init_instruction ||
+       divmmc_postload_instruction) {
+      const bool is_beta_init = divmmc_beta_init_instruction;
+      const bool is_postload = divmmc_postload_instruction;
+      const unsigned trace_count = is_beta_init ?
+         ++divmmc_beta_init_trace_count :
+         (is_postload ? ++divmmc_postload_trace_count : 0);
+      if ((!is_beta_init || trace_count <= 2048) &&
+          (!is_postload || trace_count <= 2048)) {
+         printf("[DIVMMC] %s PC=%04X OP=%02X SRC=%u "
+            "A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
+            "IX0=%04X IY0=%04X SP0=%04X STACK0=%04X "
+            "NEXT=%04X A1=%02X F1=%02X BC1=%04X DE1=%04X HL1=%04X "
+            "IX1=%04X IY1=%04X SP1=%04X\n",
+            is_beta_init ? "BETA-INIT-INSN" :
+               (is_postload ? "POSTLOAD-INSN" : "STARTUP-INSN"),
+            instruction_pc, opcode, (unsigned)instruction_source,
+            trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+            trace_ix, trace_iy, trace_sp,
+            (unsigned)rm(trace_sp) |
+               ((unsigned)rm((trace_sp + 1) & 0xFFFF) << 8),
+            (unsigned)(cpu.pc & 0xFFFF), cpu.a & 0xFF, cpu.f & 0xFF,
+            cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
+      }
+      if (is_beta_init &&
+          (instruction_pc == 0x03E6 || trace_count >= 2048)) {
+         printf("[DIVMMC] BETA-INIT-END REASON=%s COUNT=%u "
+            "PC=%04X NEXT=%04X A=%02X F=%02X\n",
+            instruction_pc == 0x03E6 ? "RETURN" : "LIMIT",
+            trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
+            cpu.a & 0xFF, cpu.f & 0xFF);
+         divmmc_beta_init_trace_active = false;
+      }
+      if (is_postload &&
+          (instruction_pc == 0x0260 || trace_count >= 2048)) {
+         printf("[DIVMMC] POSTLOAD-END REASON=%s COUNT=%u "
+            "PC=%04X NEXT=%04X A=%02X F=%02X\n",
+            instruction_pc == 0x0260 ? "BOOT-ERR-BRANCH" : "LIMIT",
+            trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
+            cpu.a & 0xFF, cpu.f & 0xFF);
+         divmmc_postload_trace_active = false;
+      }
+   }
+
    if (divmmc_flow_trace_active && divmmc_flow_instruction) {
       if (divmmc_flow_trace_count < 32768) {
          printf("[DIVMMC] FLOW n=%u PC=%04X OP=%02X OP2=%02X NEXT=%04X "
