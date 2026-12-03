@@ -200,18 +200,18 @@ namespace
         unsigned address=g_cpu->pc&0xfff0;
         char line[160], ascii[17];
         int y=r.top+36;
-        for (unsigned row=0;row<32 && y+19<r.bottom-4;++row) {
+        for (unsigned row=0;row<24 && y+19<r.bottom-4;++row) {
             char *p=line;
             p+=sprintf(p,"%04X  ",address&0xffff);
-            for (unsigned col=0;col<16;++col) {
+            for (unsigned col=0;col<8;++col) {
                 unsigned char v=g_cpu->DirectRm((address+col)&0xffff);
                 p+=sprintf(p,"%02X ",v);
                 ascii[col]=(v>=32 && v<127)?char(v):'.';
             }
-            ascii[16]=0;
+            ascii[8]=0;
             sprintf(p," %s",ascii);
             draw_text(dc,line,{r.left+7,y,r.right-5,y+18},C_TEXT,g_font);
-            address=(address+16)&0xffff;
+            address=(address+8)&0xffff;
             y+=19;
         }
     }
