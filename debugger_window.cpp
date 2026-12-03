@@ -157,18 +157,29 @@ namespace
         draw_text(dc, s, {left,y,right,y+lh}, C_TEXT, g_font); y += lh;
         sprintf(s, "HALT %u", c.halted);
         draw_text(dc, s, {left,y,right,y+lh}, C_TEXT, g_font); y += lh + 5;
-        draw_text(dc, "FLAGS", {left,y,right,y+18}, C_MUTED, g_boldFont); y += 19;
-        const char *names[] = {"S","Z","5","H","3","P/V","N","C"};
-        const unsigned masks[] = {0x80,0x40,0x20,0x10,0x08,0x04,0x02,0x01};
-        int cellW = (right-left)/8;
+        draw_text(dc, "FLAGS  (F register)", {left,y,right,y+18}, C_MUTED, g_boldFont); y += 19;
+        struct FlagInfo { const char *name; const char *meaning; unsigned char mask; };
+        const FlagInfo flags[] = {
+            {"S", "Sign",             0x80}, {"Z", "Zero",             0x40},
+            {"Y", "Undocumented bit 5",0x20}, {"H", "Half-carry",      0x10},
+            {"X", "Undocumented bit 3",0x08}, {"P/V","Parity / overflow",0x04},
+            {"N", "Add / subtract",   0x02}, {"C", "Carry",            0x01}
+        };
+        const int colW = (right-left)/2;
         for (int i=0;i<8;++i) {
-            RECT f = {left+i*cellW,y,left+(i+1)*cellW-2,y+25};
-            fill_rect(dc,f,(c.f&masks[i])?RGB(46,105,78):C_PANEL2);
-            frame_rect(dc,f,C_BORDER);
-            draw_text(dc,names[i],f,(c.f&masks[i])?RGB(175,235,190):C_MUTED,g_boldFont);
+            int col = i/4, row = i%4;
+            int fx = left + col*colW;
+            int fy = y + row*20;
+            bool set = (c.f & flags[i].mask) != 0;
+            RECT state = {fx,fy,fx+27,fy+18};
+            fill_rect(dc,state,set?RGB(46,105,78):C_PANEL2);
+            frame_rect(dc,state,C_BORDER);
+            draw_text(dc,flags[i].name,state,set?RGB(175,235,190):C_MUTED,g_boldFont);
+            RECT meaning = {fx+32,fy,fx+colW-3,fy+18};
+            draw_text(dc,flags[i].meaning,meaning,C_TEXT,g_smallFont);
         }
         sprintf(s,"F = %02X",c.f);
-        draw_text(dc,s,{left,y+31,right,y+52},C_MUTED,g_font);
+        draw_text(dc,s,{left,y+83,right,y+103},C_MUTED,g_font);
     }
 
     static void draw_stack(HDC dc, RECT r)
