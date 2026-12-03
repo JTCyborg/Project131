@@ -988,7 +988,7 @@ namespace
                 }
             }
             if (PtInRect(&g_resetRect,POINT{x,y})) { main_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
-            if (PtInRect(&g_hardResetRect,POINT{x,y})) { main_resetsys(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_hardResetRect,POINT{x,y})) { main_hard_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_nmiRect,POINT{x,y})) { main_nmi(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_pauseRect,POINT{x,y})) {
                 if (dbgbreak) resume_emulation(); else main_pause_toggle();
