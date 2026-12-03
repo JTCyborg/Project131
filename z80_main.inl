@@ -310,6 +310,7 @@ void Z80FAST step()
        if (instruction_pc == 0x0000)
            ((void)0);
    }
+   instruction_log_before(&cpu,0,(unsigned __int64)comp.t_states+cpu.t);
    unsigned char opcode = m1_cycle(&cpu);
    const unsigned char instruction_source = (unsigned char)divmmc_last_fetch_source;
    if (trace_rom_pc)
