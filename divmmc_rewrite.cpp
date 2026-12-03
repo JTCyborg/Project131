@@ -41,13 +41,20 @@ namespace
         bool write_wait, write_data, multi_read, multi_write;
         unsigned write_crc_bytes;
         unsigned long next_sector;
+        bool trace_data_response;
+        unsigned long trace_sector;
+        unsigned trace_payload_bytes, trace_payload_mismatch;
+        unsigned trace_source_hash, trace_cpu_hash;
         unsigned char cid[16], csd[16];
 
         Card() : file(0), sectors(0), idle(true), app(false), sdhc(false),
             acmd41_count(0), command_bytes(0), response_size(0),
             response_pos(0), block_pos(0), block_sector(0),
             write_wait(false), write_data(false), multi_read(false),
-            multi_write(false), write_crc_bytes(0), next_sector(0)
+            multi_write(false), write_crc_bytes(0), next_sector(0),
+            trace_data_response(false), trace_sector(0),
+            trace_payload_bytes(0), trace_payload_mismatch(0),
+            trace_source_hash(0), trace_cpu_hash(2166136261U)
         {
             memset(command, 0, sizeof(command));
             memset(response, 0xFF, sizeof(response));
@@ -96,6 +103,10 @@ namespace
     static unsigned g_spi_pc = 0;
     static unsigned g_spi_byte_trace_count = 0;
     static unsigned g_spi_io_trace_count = 0;
+    // Targeted CMD17 payload trace: record bytes as they are presented to the
+    // SPI shifter, then compare the byte latched for the Z80 at TState 15.
+    static bool g_spi_trace_byte_active = false;
+    static unsigned g_spi_trace_response_pos = 0;
 
     static Card& card() { return g_cards[g_card]; }
     static void response_clear()
@@ -126,6 +137,12 @@ namespace
         const unsigned short crc = crc16(p, n);
         response_put((unsigned char)(crc >> 8));
         response_put((unsigned char)crc);
+    }
+    static unsigned hash_bytes(const unsigned char* p, unsigned n)
+    {
+        unsigned hash = 2166136261U;
+        while (n--) hash = (hash ^ *p++) * 16777619U;
+        return hash;
     }
     static bool seek_sector(Card& c, unsigned long sector)
     {
@@ -205,6 +222,7 @@ namespace
             ((unsigned long)c.command[2] << 16) |
             ((unsigned long)c.command[3] << 8) | c.command[4];
         response_clear();
+        c.trace_data_response = false;
         bool read_ok = true;
         unsigned long read_sector_number = 0;
         switch (cmd)
@@ -263,6 +281,15 @@ namespace
             { read_ok = false; response_put(c.idle ? 1 : 4); break; }
             response_put(0xFF); response_put(0);
             response_data(c.block, 512);
+            if (cmd == 17)
+            {
+                c.trace_data_response = true;
+                c.trace_sector = sector;
+                c.trace_payload_bytes = 0;
+                c.trace_payload_mismatch = 0;
+                c.trace_source_hash = hash_bytes(c.block, 512);
+                c.trace_cpu_hash = 2166136261U;
+            }
             if (cmd == 18) { c.multi_read = true; c.next_sector = sector + 1; }
             break;
         }
@@ -329,6 +356,7 @@ namespace
     static unsigned char card_read_byte()
     {
         Card& c = card();
+        g_spi_trace_byte_active = false;
         if (!g_cs_valid) return 0xFF;
         if (c.response_pos >= c.response_size)
         {
@@ -340,8 +368,16 @@ namespace
                 else c.multi_read = false;
             }
         }
-        return c.response_pos < c.response_size ?
-            c.response[c.response_pos++] : 0xFF;
+        if (c.response_pos >= c.response_size) return 0xFF;
+
+        const unsigned pos = c.response_pos;
+        const unsigned char value = c.response[c.response_pos++];
+        if (c.trace_data_response)
+        {
+            g_spi_trace_byte_active = true;
+            g_spi_trace_response_pos = pos;
+        }
+        return value;
     }
 
     static void spi_edge(bool active, bool write, unsigned char data)
@@ -375,6 +411,48 @@ namespace
             {
                 g_spi_cpu = (unsigned char)((g_spi_rx << 1) |
                     ((g_cs_valid ? (g_miso >> 7) : 1) & 1));
+
+                if (g_spi_trace_byte_active)
+                {
+                    Card& trace_card = card();
+                    const unsigned pos = g_spi_trace_response_pos;
+                    if (pos == 2)
+                    {
+                        printf("[DIVMMC] SPI-DATA TOKEN SECTOR=%lu SD=%02X CPU=%02X MATCH=%d\\n",
+                            trace_card.trace_sector, g_card_rx, g_spi_cpu,
+                            g_card_rx == g_spi_cpu ? 1 : 0);
+                    }
+                    else if (pos >= 3 && pos < 515)
+                    {
+                        const unsigned index = pos - 3;
+                        ++trace_card.trace_payload_bytes;
+                        trace_card.trace_cpu_hash =
+                            (trace_card.trace_cpu_hash ^ g_spi_cpu) * 16777619U;
+                        if (g_card_rx != g_spi_cpu)
+                            ++trace_card.trace_payload_mismatch;
+                        if (index < 8 || index >= 504 || g_card_rx != g_spi_cpu)
+                        {
+                            printf("[DIVMMC] SPI-DATA BYTE SECTOR=%lu INDEX=%u SD=%02X CPU=%02X MATCH=%d\\n",
+                                trace_card.trace_sector, index, g_card_rx, g_spi_cpu,
+                                g_card_rx == g_spi_cpu ? 1 : 0);
+                        }
+                    }
+                    else if (pos >= 515)
+                    {
+                        printf("[DIVMMC] SPI-DATA CRC SECTOR=%lu INDEX=%u BYTE=%02X\\n",
+                            trace_card.trace_sector, pos - 515, g_spi_cpu);
+                        if (pos == 516)
+                        {
+                            printf("[DIVMMC] SPI-DATA END SECTOR=%lu BYTES=%u MISMATCH=%u SOURCE_HASH=%08X CPU_HASH=%08X\\n",
+                                trace_card.trace_sector, trace_card.trace_payload_bytes,
+                                trace_card.trace_payload_mismatch,
+                                trace_card.trace_source_hash, trace_card.trace_cpu_hash);
+                            trace_card.trace_data_response = false;
+                        }
+                    }
+                    g_spi_trace_byte_active = false;
+                }
+
                 card_write_byte(g_mosi);
                 if (g_spi_byte_trace_count < 8192)
                 {
@@ -494,6 +572,7 @@ void divmmc_reset()
     g_last_time = 0; g_time_valid = false;
     g_card_rx = 0xFF; g_spi_pc = 0;
     g_spi_byte_trace_count = 0; g_spi_io_trace_count = 0;
+    g_spi_trace_byte_active = false; g_spi_trace_response_pos = 0;
     printf("[DIVMMC] REWRITE RESET enabled=%d ROM=%s CS0=%lu sectors CS1=%lu sectors\n",
         g_enabled ? 1 : 0, path, g_cards[0].sectors, g_cards[1].sectors);
 }
