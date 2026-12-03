@@ -396,7 +396,7 @@ namespace
 
     static void scroll_memory(int rows)
     {
-        g_memoryTopAddress=(g_memoryTopAddress+rows*8)&0xffff;
+        g_memoryTopAddress=(g_memoryTopAddress+rows*12)&0xffff;
     }
 
     static void resume_emulation()
@@ -425,7 +425,7 @@ namespace
             if (wParam==ID_DEBUG_TIMER) {
                 if (g_cpu && (!g_scrollInitialized || g_cpu->pc!=g_lastPc)) {
                     g_codeTopAddress=g_cpu->pc&0xffff;
-                    g_memoryTopAddress=g_cpu->pc&0xfff8;
+                    g_memoryTopAddress=(g_cpu->pc/12)*12;
                     g_lastPc=g_cpu->pc;
                     g_scrollInitialized=true;
                 }
@@ -463,7 +463,7 @@ namespace
                 RECT thumb=scrollbar_thumb(g_memoryScrollRect,g_memoryTopAddress);
                 g_scrollDrag=2;
                 g_scrollDragOffset=PtInRect(&thumb,mouse)?(y-thumb.top):(thumb.bottom-thumb.top)/2;
-                if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset)&0xfff8;
+                if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset)/12)*12;
                 SetCapture(hwnd); InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
@@ -482,7 +482,7 @@ namespace
             }
             if (g_scrollDrag==2) {
                 POINT pt={LOWORD(lParam),HIWORD(lParam)};
-                g_memoryTopAddress=scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset)&0xfff8;
+                g_memoryTopAddress=(scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset)/12)*12;
                 InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
             break;
@@ -519,7 +519,7 @@ bool debugger_window_open(Z80 *cpu)
 {
     g_cpu=cpu;
     g_codeTopAddress=cpu ? (cpu->pc&0xffff) : 0;
-    g_memoryTopAddress=cpu ? (cpu->pc&0xfff8) : 0;
+    g_memoryTopAddress=cpu ? ((cpu->pc/12)*12) : 0;
     g_lastPc=cpu ? cpu->pc : 0;
     g_scrollInitialized=true;
     if (g_window) {
