@@ -22,6 +22,9 @@ namespace
     static RECT g_runRect, g_stepRect, g_overRect;
     static RECT g_tabRects[3];
     static RECT g_codeRect, g_memoryRect;
+    static RECT g_codeScrollRect, g_memoryScrollRect;
+    static int g_scrollDrag = 0;
+    static int g_scrollDragOffset = 0;
     static unsigned g_codeTopAddress;
     static unsigned g_memoryTopAddress;
     static unsigned g_lastPc;
@@ -91,7 +94,7 @@ namespace
         int top = toolbar + m;
         int mainBottom = h - bottomH - gap - m;
         int mainH = max(180, mainBottom - top);
-        int cpuW = 218, stackW = 168, memW = 310;
+        int cpuW = 218, stackW = 168, memW = 400;
         int codeW = max(190, w - 2*m - 3*gap - cpuW - stackW - memW);
         int x = m;
         cpu = { x, top, x + cpuW, mainBottom }; x += cpuW + gap;
@@ -100,6 +103,8 @@ namespace
         memory = { x, top, w - m, mainBottom };
         g_codeRect = code;
         g_memoryRect = memory;
+        g_codeScrollRect = { code.right - 15, code.top + 29, code.right - 3, code.bottom - 4 };
+        g_memoryScrollRect = { memory.right - 15, memory.top + 29, memory.right - 3, memory.bottom - 4 };
         bottom = { m, mainBottom + gap, w - m, h - m };
         g_runRect = { m, 7, m + 86, 35 };
         g_stepRect = { m + 94, 7, m + 180, 35 };
@@ -173,6 +178,38 @@ namespace
         }
     }
 
+    static RECT scrollbar_thumb(const RECT &track, unsigned position)
+    {
+        RECT thumb = track;
+        int trackHeight = track.bottom - track.top;
+        int thumbHeight = max(20, trackHeight / 8);
+        if (thumbHeight > trackHeight) thumbHeight = trackHeight;
+        int travel = trackHeight - thumbHeight;
+        thumb.top = track.top + (int)(((unsigned long long)(position & 0xffff) * travel) / 65535);
+        thumb.bottom = thumb.top + thumbHeight;
+        return thumb;
+    }
+
+    static void draw_scrollbar(HDC dc, const RECT &track, unsigned position)
+    {
+        fill_rect(dc, track, C_PANEL2);
+        frame_rect(dc, track, C_BORDER);
+        RECT thumb = scrollbar_thumb(track, position);
+        fill_rect(dc, thumb, RGB(76, 91, 108));
+        frame_rect(dc, thumb, C_BLUE);
+    }
+
+    static unsigned scrollbar_position_from_y(const RECT &track, int y, int dragOffset)
+    {
+        int trackHeight = track.bottom - track.top;
+        int thumbHeight = max(20, trackHeight / 8);
+        if (thumbHeight > trackHeight) thumbHeight = trackHeight;
+        int travel = max(1, trackHeight - thumbHeight);
+        int top = y - dragOffset - track.top;
+        top = max(0, min(travel, top));
+        return (unsigned)(((unsigned long long)top * 65535) / travel);
+    }
+
     static void draw_code(HDC dc, RECT r)
     {
         panel(dc,r,"CODE / DISASSEMBLY");
@@ -198,13 +235,14 @@ namespace
                 draw_text(dc,">",arrow,C_GREEN,g_boldFont);
             }
             RECT addr={r.left+32,y,r.left+79,y+18};
-            RECT code={r.left+83,y,r.right-7,y+18};
+            RECT code={r.left+83,y,g_codeScrollRect.left-4,y+18};
             char a[16]; sprintf(a,"%04X",address);
             draw_text(dc,a,addr,isPc?C_BLUEHI:C_MUTED,g_font);
             draw_text(dc,line,code,isPc?RGB(255,255,255):C_TEXT,g_font);
             address=(address+(unsigned)n)&0xffff;
             y+=19;
         }
+        draw_scrollbar(dc, g_codeScrollRect, g_codeTopAddress);
     }
 
     static void draw_memory(HDC dc, RECT r)
@@ -224,10 +262,11 @@ namespace
             }
             ascii[8]=0;
             sprintf(p," %s",ascii);
-            draw_text(dc,line,{r.left+7,y,r.right-5,y+18},C_TEXT,g_font);
+            draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
             address=(address+8)&0xffff;
             y+=19;
         }
+        draw_scrollbar(dc, g_memoryScrollRect, g_memoryTopAddress);
     }
 
     static void draw_bottom(HDC dc, RECT r)
@@ -412,6 +451,21 @@ namespace
         }
         case WM_LBUTTONDOWN: {
             int x=LOWORD(lParam),y=HIWORD(lParam);
+            POINT mouse={x,y};
+            if (PtInRect(&g_codeScrollRect,mouse)) {
+                RECT thumb=scrollbar_thumb(g_codeScrollRect,g_codeTopAddress);
+                g_scrollDrag=1;
+                g_scrollDragOffset=PtInRect(&thumb,mouse)?(y-thumb.top):(thumb.bottom-thumb.top)/2;
+                if (!PtInRect(&thumb,mouse)) g_codeTopAddress=scrollbar_position_from_y(g_codeScrollRect,y,g_scrollDragOffset);
+                SetCapture(hwnd); InvalidateRect(hwnd,&g_codeRect,FALSE); return 0;
+            }
+            if (PtInRect(&g_memoryScrollRect,mouse)) {
+                RECT thumb=scrollbar_thumb(g_memoryScrollRect,g_memoryTopAddress);
+                g_scrollDrag=2;
+                g_scrollDragOffset=PtInRect(&thumb,mouse)?(y-thumb.top):(thumb.bottom-thumb.top)/2;
+                if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset)&0xfff8;
+                SetCapture(hwnd); InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
+            }
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
             if (PtInRect(&g_stepRect,POINT{x,y})) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_overRect,POINT{x,y})) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
@@ -420,6 +474,21 @@ namespace
             }
             return 0;
         }
+        case WM_MOUSEMOVE:
+            if (g_scrollDrag==1) {
+                POINT pt={LOWORD(lParam),HIWORD(lParam)};
+                g_codeTopAddress=scrollbar_position_from_y(g_codeScrollRect,pt.y,g_scrollDragOffset);
+                InvalidateRect(hwnd,&g_codeRect,FALSE); return 0;
+            }
+            if (g_scrollDrag==2) {
+                POINT pt={LOWORD(lParam),HIWORD(lParam)};
+                g_memoryTopAddress=scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset)&0xfff8;
+                InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
+            }
+            break;
+        case WM_LBUTTONUP:
+            if (g_scrollDrag) { g_scrollDrag=0; ReleaseCapture(); return 0; }
+            break;
         case WM_KEYDOWN:
             if (wParam==VK_F5) { resume_emulation(); return 0; }
             if (wParam==VK_F11) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
