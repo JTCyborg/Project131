@@ -8,6 +8,9 @@
 #include "dbgtrace.h"
 #include "dbgbpx.h"
 #include "emulkeys.h"
+#ifdef MOD_GSZ80
+#include "gsz80.h"
+#endif
 
 #ifdef MOD_MONITOR
 
@@ -549,6 +552,20 @@ namespace
     {
         char line[192], readName[64], writeName[64];
         const char *model = mem_model[conf.mem_model].fullname;
+        unsigned char *readBanks[4];
+        unsigned char *writeBanks[4];
+        for (unsigned slot = 0; slot < 4; ++slot) {
+            readBanks[slot] = readBanks[slot];
+            writeBanks[slot] = writeBanks[slot];
+        }
+#ifdef MOD_GSZ80
+        if (g_cpu && g_cpu->GetIdx() == 1) {
+            for (unsigned slot = 0; slot < 4; ++slot) {
+                readBanks[slot] = z80gs::GetBankRead(slot);
+                writeBanks[slot] = z80gs::GetBankWrite(slot);
+            }
+        }
+#endif
         if (!model || !*model) model = "Unknown machine";
 
         sprintf(line, "Machine: %s", model);
@@ -587,16 +604,16 @@ namespace
             line[0] = 0;
             if (index < 4) {
                 unsigned slot = index;
-                describe_memory_pointer(bankr[slot], readName, sizeof(readName));
-                describe_memory_pointer(bankw[slot], writeName, sizeof(writeName));
+                describe_memory_pointer(readBanks[slot], readName, sizeof(readName));
+                describe_memory_pointer(writeBanks[slot], writeName, sizeof(writeName));
                 sprintf(line,"CPU %04X-%04X     R: %-25s W: %s",
                     slot*PAGE,(slot+1)*PAGE-1,readName,writeName);
                 if ((int)index == g_selectedBankMapRow)
                     fill_rect(dc,{body.left+4,y,body.right-19,y+17},RGB(43,78,105));
-                if (bankr[slot] != bankw[slot])
+                if (readBanks[slot] != writeBanks[slot])
                     fill_rect(dc,{body.left+4,y,body.left+7,y+17},RGB(205,145,55));
                 draw_text(dc,line,{body.left+9,y,body.right-21,y+17},
-                    bankr[slot] != bankw[slot] ? C_YELLOW : C_TEXT,g_smallFont);
+                    readBanks[slot] != writeBanks[slot] ? C_YELLOW : C_TEXT,g_smallFont);
             } else {
                 unsigned pageIndex = index - 4;
                 const char *kind = nullptr;
@@ -622,8 +639,8 @@ namespace
                 unsigned readSlots=0, writeSlots=0;
                 if (base && !isGs) {
                     for (unsigned slot=0;slot<4;++slot) {
-                        if (pointer_in_page(bankr[slot],base,pages,page)) readSlots |= 1u<<slot;
-                        if (pointer_in_page(bankw[slot],base,pages,page)) writeSlots |= 1u<<slot;
+                        if (pointer_in_page(readBanks[slot],base,pages,page)) readSlots |= 1u<<slot;
+                        if (pointer_in_page(writeBanks[slot],base,pages,page)) writeSlots |= 1u<<slot;
                     }
                 }
                 char mapping[64];
