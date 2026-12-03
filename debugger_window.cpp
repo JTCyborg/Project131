@@ -794,10 +794,10 @@ namespace
         return true;
     }
 
-    static void toggle_selected_code_breakpoint_from_host()
-    {
-        toggle_selected_code_breakpoint();
-    }
+void debugger_window_toggle_selected_breakpoint()
+{
+    toggle_selected_code_breakpoint();
+}
 
     static LRESULT CALLBACK DebuggerWndProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
     {
