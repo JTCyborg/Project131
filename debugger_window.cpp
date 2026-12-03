@@ -8,6 +8,8 @@
 #include "dbgtrace.h"
 #include "dbgbpx.h"
 #include "emulkeys.h"
+#include "funcs.h"
+#include <commdlg.h>
 #ifdef MOD_GSZ80
 #include "gsz80.h"
 #endif
@@ -30,6 +32,8 @@ namespace
     static RECT g_cpuSelectRect;
     static RECT g_pauseRect, g_overRect, g_stepRect, g_outRect;
     static RECT g_bpxAddRect, g_bpxDeleteRect;
+    static RECT g_logMainToggleRect, g_logGsToggleRect;
+    static RECT g_logMainBrowseRect, g_logGsBrowseRect;
     static int g_selectedBreakpointStart = -1;
     static int g_selectedBreakpointEnd = -1;
     static RECT g_tabRects[4];
@@ -662,6 +666,73 @@ namespace
         draw_scrollbar(dc,g_bankMapScrollRect,
             scroll_percent(g_bankMapScroll,maxScroll));
     }
+    static void browse_log_path(HWND hwnd, unsigned cpu)
+    {
+        char path[MAX_PATH];
+        port_ef_log_get_path(cpu, path, sizeof(path));
+
+        OPENFILENAMEA dialog = {};
+        dialog.lStructSize = sizeof(dialog);
+        dialog.hwndOwner = hwnd;
+        dialog.lpstrFilter = "Text log (*.txt)\0*.txt\0All files (*.*)\0*.*\0\0";
+        dialog.lpstrFile = path;
+        dialog.nMaxFile = sizeof(path);
+        dialog.lpstrTitle = cpu == 0 ? "Select MAIN Z80 log file" : "Select NeoGS Z80 log file";
+        dialog.lpstrDefExt = "txt";
+        dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        if (GetSaveFileNameA(&dialog))
+            port_ef_log_set_path(cpu, path);
+    }
+
+    static void draw_logging(HDC dc, RECT body)
+    {
+        port_ef_log_initialize();
+        const int rowHeight = 32;
+        const int labelWidth = 145;
+        const int toggleWidth = 76;
+        const int browseWidth = 82;
+        int y = body.top + 8;
+        int left = body.left + 8;
+        int right = body.right - 8;
+
+        draw_text(dc, "MAIN Z80 / PORT EF",
+            {left,y,right,y+24}, C_BLUEHI, g_boldFont);
+        g_logMainToggleRect = {left+labelWidth,y,left+labelWidth+toggleWidth,y+24};
+        button(dc,g_logMainToggleRect,
+            port_ef_log_is_enabled(0) ? "ON" : "OFF",
+            port_ef_log_is_enabled(0));
+        RECT mainPath = {left+labelWidth+toggleWidth+8,y,
+            right-browseWidth-7,y+24};
+        fill_rect(dc,mainPath,C_BG);
+        frame_rect(dc,mainPath,C_BORDER);
+        char path[MAX_PATH];
+        port_ef_log_get_path(0,path,sizeof(path));
+        draw_text(dc,path,{mainPath.left+6,y,mainPath.right-5,y+24},
+            C_TEXT,g_smallFont,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+        g_logMainBrowseRect = {right-browseWidth,y,right,y+24};
+        button(dc,g_logMainBrowseRect,"Browse...",false);
+
+        y += rowHeight;
+        draw_text(dc, "NeoGS Z80 / PORT EF",
+            {left,y,right,y+24}, C_BLUEHI, g_boldFont);
+        g_logGsToggleRect = {left+labelWidth,y,left+labelWidth+toggleWidth,y+24};
+        button(dc,g_logGsToggleRect,
+            port_ef_log_is_enabled(1) ? "ON" : "OFF",
+            port_ef_log_is_enabled(1));
+        RECT gsPath = {left+labelWidth+toggleWidth+8,y,
+            right-browseWidth-7,y+24};
+        fill_rect(dc,gsPath,C_BG);
+        frame_rect(dc,gsPath,C_BORDER);
+        port_ef_log_get_path(1,path,sizeof(path));
+        draw_text(dc,path,{gsPath.left+6,y,gsPath.right-5,y+24},
+            C_TEXT,g_smallFont,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+        g_logGsBrowseRect = {right-browseWidth,y,right,y+24};
+        button(dc,g_logGsBrowseRect,"Browse...",false);
+
+        draw_text(dc,"Each CPU writes to its own file. Both paths default to the directory of the loaded image/file.",
+            {left,y+29,right,y+47},C_MUTED,g_smallFont);
+    }
+
     static void draw_bottom(HDC dc, RECT r)
     {
         fill_rect(dc,r,C_PANEL);
@@ -719,11 +790,7 @@ namespace
                 }
             }
         } else if (g_activeTab==TAB_LOGGING) {
-            char item[128];
-            if (g_cpu) sprintf(item,"Paused at PC=%04X  SP=%04X  T=%08X",
-                g_cpu->pc,g_cpu->sp,g_cpu->t);
-            else strcpy(item,"Debugger event log is not connected.");
-            draw_text(dc,item,{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+            draw_logging(dc,body);
         } else {
             draw_bank_map(dc, body);
         }
@@ -1000,6 +1067,28 @@ namespace
                 unsigned maximum=g_bankMapRowCount>visible?g_bankMapRowCount-visible:0;
                 g_bankMapScroll=scroll_address(scrollbar_position_from_y(g_bankMapScrollRect,y,g_scrollDragOffset),maximum);
                 SetCapture(hwnd); InvalidateRect(hwnd,nullptr,FALSE); return 0;
+            }
+            if (g_activeTab==TAB_LOGGING) {
+                if (PtInRect(&g_logMainToggleRect,mouse)) {
+                    port_ef_log_set_enabled(0,!port_ef_log_is_enabled(0));
+                    InvalidateRect(hwnd,nullptr,FALSE);
+                    return 0;
+                }
+                if (PtInRect(&g_logGsToggleRect,mouse)) {
+                    port_ef_log_set_enabled(1,!port_ef_log_is_enabled(1));
+                    InvalidateRect(hwnd,nullptr,FALSE);
+                    return 0;
+                }
+                if (PtInRect(&g_logMainBrowseRect,mouse)) {
+                    browse_log_path(hwnd,0);
+                    InvalidateRect(hwnd,nullptr,FALSE);
+                    return 0;
+                }
+                if (PtInRect(&g_logGsBrowseRect,mouse)) {
+                    browse_log_path(hwnd,1);
+                    InvalidateRect(hwnd,nullptr,FALSE);
+                    return 0;
+                }
             }
             if (g_activeTab==TAB_BREAKPOINTS && g_cpu) {
                 if (PtInRect(&g_bpxAddRect,mouse)) {
