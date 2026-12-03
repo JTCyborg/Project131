@@ -1,4 +1,9 @@
 #include "vga_adapter.h"
+
+#ifndef DIVMMC_LOG
+#define DIVMMC_LOG(...) ((void)0)
+#endif
+
 #include "divmmc.h"
 #include <stdio.h>
 
@@ -99,12 +104,12 @@ unsigned char rm(unsigned addr)
    unsigned char value = xm(addr);
    unsigned pc = cpu.pc & 0xFFFF;
    if (divmmc_beta_mem_trace_active && divmmc_beta_mem_read_count < 2048) {
-      printf("[DIVMMC] BETA-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
+      DIVMMC_LOG("[DIVMMC] BETA-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
          ++divmmc_beta_mem_read_count, pc, addr, value,
          (unsigned)divmmc_last_fetch_source);
    } else if (divmmc_postload_mem_trace_active &&
               divmmc_postload_mem_read_count < 1024) {
-      printf("[DIVMMC] POSTLOAD-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
          ++divmmc_postload_mem_read_count, pc, addr, value,
          (unsigned)divmmc_last_fetch_source);
    }
@@ -151,10 +156,10 @@ void wm(unsigned addr, unsigned char val)
       divmmc_postload_mem_write_count < 1024;
    if (isa_vga_adapter_mem_write(addr, val)) {
       if (trace_beta_write)
-         printf("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
+         DIVMMC_LOG("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
             ++divmmc_beta_mem_write_count, cpu.pc & 0xFFFF, addr, val);
       else if (trace_postload_write)
-         printf("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
+         DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
             ++divmmc_postload_mem_write_count, cpu.pc & 0xFFFF, addr, val);
       return;
    }
@@ -163,11 +168,11 @@ void wm(unsigned addr, unsigned char val)
    // write-protected; the underlying Spectrum memory must not receive them.
    const bool divmmc_consumed_write = divmmc_mem_write(addr, val);
    if (trace_beta_write)
-      printf("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
+      DIVMMC_LOG("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
          ++divmmc_beta_mem_write_count, cpu.pc & 0xFFFF, addr, val,
          divmmc_consumed_write ? "DIVMMC" : "BASE");
    else if (trace_postload_write)
-      printf("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
          ++divmmc_postload_mem_write_count, cpu.pc & 0xFFFF, addr, val,
          divmmc_consumed_write ? "DIVMMC" : "BASE");
    if (divmmc_consumed_write) return;
@@ -328,7 +333,7 @@ void Z80FAST step()
       divmmc_beta_mem_trace_active = true;
       divmmc_beta_mem_read_count = 0;
       divmmc_beta_mem_write_count = 0;
-      printf("[DIVMMC] BETA-INIT-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
+      DIVMMC_LOG("[DIVMMC] BETA-INIT-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
          "BC=%04X DE=%04X HL=%04X SP=%04X\n",
          instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
             ((unsigned)rm((instruction_pc + 2) & 0xFFFF) << 8),
@@ -342,7 +347,7 @@ void Z80FAST step()
       divmmc_postload_mem_trace_active = true;
       divmmc_postload_mem_read_count = 0;
       divmmc_postload_mem_write_count = 0;
-      printf("[DIVMMC] POSTLOAD-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
          "BC=%04X DE=%04X HL=%04X SP=%04X\n",
          instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
             ((unsigned)rm((instruction_pc + 2) & 0xFFFF) << 8),
@@ -398,7 +403,7 @@ void Z80FAST step()
             frame.path[n] = 0;
          }
          if (api_code == 0x9A || api_code == 0x9B || api_code == 0x9D) {
-            printf("[DIVMMC] API-IN CODE=%02X RET=%04X A=%02X F=%02X "
+            DIVMMC_LOG("[DIVMMC] API-IN CODE=%02X RET=%04X A=%02X F=%02X "
                "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X PATH=%s\n",
                frame.code, frame.return_pc, frame.a, frame.f, frame.bc,
                frame.de, frame.hl, frame.ix, frame.iy, frame.sp, frame.path);
@@ -410,7 +415,7 @@ void Z80FAST step()
       DivMMCAPITraceFrame& frame =
          divmmc_api_trace_stack[--divmmc_api_trace_depth];
       if (frame.code == 0x9A || frame.code == 0x9B || frame.code == 0x9D) {
-         printf("[DIVMMC] API-OUT CODE=%02X RET=%04X A=%02X F=%02X "
+         DIVMMC_LOG("[DIVMMC] API-OUT CODE=%02X RET=%04X A=%02X F=%02X "
             "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
             frame.code, frame.return_pc, cpu.a & 0xFF, cpu.f & 0xFF,
             cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
@@ -444,7 +449,7 @@ void Z80FAST step()
       divmmc_flow_trace_started = true;
       divmmc_flow_trace_active = true;
       divmmc_flow_trace_count = 0;
-      printf("[DIVMMC] FLOW-BEGIN PC=%04X OP=%02X SRC=%u A=%02X F=%02X "
+      DIVMMC_LOG("[DIVMMC] FLOW-BEGIN PC=%04X OP=%02X SRC=%u A=%02X F=%02X "
          "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
          instruction_pc, opcode, (unsigned)instruction_source,
          trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
@@ -481,7 +486,7 @@ void Z80FAST step()
          (is_postload ? ++divmmc_postload_trace_count : 0);
       if ((!is_beta_init || trace_count <= 2048) &&
           (!is_postload || trace_count <= 2048)) {
-         printf("[DIVMMC] %s PC=%04X OP=%02X SRC=%u "
+         DIVMMC_LOG("[DIVMMC] %s PC=%04X OP=%02X SRC=%u "
             "A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
             "IX0=%04X IY0=%04X SP0=%04X STACK0=%04X "
             "NEXT=%04X A1=%02X F1=%02X BC1=%04X DE1=%04X HL1=%04X "
@@ -499,7 +504,7 @@ void Z80FAST step()
       }
       if (is_beta_init &&
           (instruction_pc == 0x03E6 || trace_count >= 2048)) {
-         printf("[DIVMMC] BETA-INIT-END REASON=%s COUNT=%u "
+         DIVMMC_LOG("[DIVMMC] BETA-INIT-END REASON=%s COUNT=%u "
             "PC=%04X NEXT=%04X A=%02X F=%02X\n",
             instruction_pc == 0x03E6 ? "RETURN" : "LIMIT",
             trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
@@ -508,7 +513,7 @@ void Z80FAST step()
       }
       if (is_postload &&
           (instruction_pc == 0x0260 || trace_count >= 2048)) {
-         printf("[DIVMMC] POSTLOAD-END REASON=%s COUNT=%u "
+         DIVMMC_LOG("[DIVMMC] POSTLOAD-END REASON=%s COUNT=%u "
             "PC=%04X NEXT=%04X A=%02X F=%02X\n",
             instruction_pc == 0x0260 ? "BOOT-ERR-BRANCH" : "LIMIT",
             trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
@@ -519,19 +524,19 @@ void Z80FAST step()
    // Keep memory tracing alive after the instruction-trace cap; stop only
    // when the wrapper returns or the post-load path reaches its branch.
    if (divmmc_beta_mem_trace_active && instruction_pc == 0x03E6) {
-      printf("[DIVMMC] BETA-MEM-END READS=%u WRITES=%u\n",
+      DIVMMC_LOG("[DIVMMC] BETA-MEM-END READS=%u WRITES=%u\n",
          divmmc_beta_mem_read_count, divmmc_beta_mem_write_count);
       divmmc_beta_mem_trace_active = false;
    }
    if (divmmc_postload_mem_trace_active && instruction_pc == 0x0260) {
-      printf("[DIVMMC] POSTLOAD-MEM-END READS=%u WRITES=%u\n",
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM-END READS=%u WRITES=%u\n",
          divmmc_postload_mem_read_count, divmmc_postload_mem_write_count);
       divmmc_postload_mem_trace_active = false;
    }
 
    if (divmmc_flow_trace_active && divmmc_flow_instruction) {
       if (divmmc_flow_trace_count < 32768) {
-         printf("[DIVMMC] FLOW n=%u PC=%04X OP=%02X OP2=%02X NEXT=%04X "
+         DIVMMC_LOG("[DIVMMC] FLOW n=%u PC=%04X OP=%02X OP2=%02X NEXT=%04X "
             "SRC=%u A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
             "SP0=%04X STACK0=%04X A1=%02X F1=%02X SP1=%04X DIVMMC=%d\n",
             ++divmmc_flow_trace_count, instruction_pc, opcode,
@@ -541,12 +546,12 @@ void Z80FAST step()
             cpu.a, cpu.f, (unsigned)(cpu.sp & 0xFFFF),
             divmmc_mapped_before_fetch ? 1 : 0);
       } else {
-         printf("[DIVMMC] FLOW-END reason=LIMIT count=%u PC=%04X\n",
+         DIVMMC_LOG("[DIVMMC] FLOW-END reason=LIMIT count=%u PC=%04X\n",
             divmmc_flow_trace_count, instruction_pc);
          divmmc_flow_trace_active = false;
       }
       if (divmmc_flow_trace_active && (cpu.pc & 0xFFFF) == 0x0001) {
-         printf("[DIVMMC] FLOW-END reason=ZX-BASIC count=%u FROM=%04X OP=%02X\n",
+         DIVMMC_LOG("[DIVMMC] FLOW-END reason=ZX-BASIC count=%u FROM=%04X OP=%02X\n",
             divmmc_flow_trace_count, instruction_pc, opcode);
          divmmc_flow_trace_active = false;
       }
@@ -554,7 +559,7 @@ void Z80FAST step()
    if (divmmc_handoff_trace) {
        static unsigned divmmc_handoff_trace_count = 0;
        if (divmmc_handoff_trace_count < 1024) {
-           printf("[DIVMMC] CPU-HANDOFF n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
+           DIVMMC_LOG("[DIVMMC] CPU-HANDOFF n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
                "A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X "
                "SP0=%04X SP1=%04X STACK0=%04X\n",
                divmmc_handoff_trace_count++, instruction_pc, opcode,
@@ -570,7 +575,7 @@ void Z80FAST step()
        if (divmmc_vector_trace_count < 256) {
            const unsigned stack_after = (unsigned)rm(cpu.sp) |
                ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8);
-           printf("[DIVMMC] CPU-TRACE n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
+           DIVMMC_LOG("[DIVMMC] CPU-TRACE n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
                "SP0=%04X SP1=%04X STACK0=%04X STACK1=%04X "
                "A0=%02X F0=%02X A1=%02X F1=%02X\n",
                divmmc_vector_trace_count++, instruction_pc, opcode,
