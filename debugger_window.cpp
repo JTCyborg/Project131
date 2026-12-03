@@ -193,7 +193,7 @@ namespace
 
             g_font = CreateFontA(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                 ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+                DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
             {
                 HWND controls[] = {
                     g_runButton, g_stepButton, g_overButton,
