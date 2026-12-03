@@ -605,6 +605,7 @@ unsigned char in(unsigned port)
 
 static inline void stepi()
 {
+   instruction_log_before(&gscpu,1,gs_t_states+gscpu.t);
    u8 opcode = m1_cycle(&gscpu);
    (::normal_opcode[opcode])(&gscpu);
 }
