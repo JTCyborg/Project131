@@ -10,6 +10,7 @@
 #include "emulkeys.h"
 #include "funcs.h"
 #include "z80.h"
+#include "divmmc.h"
 #include <commdlg.h>
 #ifdef MOD_GSZ80
 #include "gsz80.h"
@@ -89,6 +90,22 @@ namespace
         }
 #endif
         if (g_cpu && g_cpu->GetIdx() == 0) {
+            // Debugger edits are patches, not emulated CPU writes. Preserve the
+            // currently visible DivMMC overlay source, even when hardware write
+            // protection would reject a normal Z80 write.
+            if (divmmc_debug_mem_write(address, value))
+                return;
+
+            // The lower 16-KB window commonly contains ROM. Write to its mapped
+            // backing page directly so the debugger can patch ROM bytes without
+            // changing the emulated CPU's normal write-protection behavior.
+            if (address < 0x4000) {
+                unsigned char *mapped = g_cpu->DirectMem(address);
+                if (mapped) {
+                    mapped[0] = value;
+                    return;
+                }
+            }
             DbgWm(address, value);
             return;
         }
