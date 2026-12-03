@@ -435,3 +435,37 @@ Added observational instruction tracing, without changing CPU state or memory:
 **Next run:** sync the branch, rebuild the debug emulator, run the same \`tbblue.mmc\`, and upload the new complete split log. Inspect the new trace records to determine whether BETADISK initialization actually runs/returns and what post-load routine result causes any conditional work before the final BASIC handoff.
 
 **Build/runtime status:** source instrumentation is committed; it has not yet been built or executed. No compile success or functional fix is claimed.
+
+
+## Results from 2026-12-03 follow-up run (log commit \`42a7bef\`)
+
+The 10-part console log contains the new focused traces.
+
+### File API and SPI
+
+The API trace confirms all expected system-file operations:
+- \`/SYS/ESXDOS.SYS\`: open success; two reads return 2043 and 2047 bytes (4090 total); close success.
+- \`/SYS/RTC.SYS\`: open fails with \`A=05\` (file not found); boot continues.
+- \`/SYS/NMI.SYS\`: open success; read returns 3539 bytes; close success.
+- \`/SYS/BETADISK.SYS\`: open success; read returns 2233 bytes; close success.
+
+The new SPI data summaries continue to show \`BYTES=512 MISMATCH=0\` with matching source/CPU hashes. This excludes SD payload shifting as the cause for these file-load outcomes.
+
+### BETADISK initializer: important correction
+
+The trace cap at 2048 instructions is **not** an initializer hang. It stopped printing at \`PC=009B\`, but execution continued. Later records show the wrapper at \`#03E3\` (\`XOR A\`), \`#03E4\` (restore DivMMC page 0), and \`#03E6\` (\`RET\`) executing, returning to caller \`#024B\`. Therefore the call \`#03E0 -> #2000\` did return; the earlier interpretation that it had not completed was wrong.
+
+Within the initializer, the first observed operation is \`LDIR\` at \`#2009\`, copying \`#008C\` (140) bytes from \`#282D\` to \`#3D00\`. It then enters ROM routines around \`#063B–#064D\`, repeatedly processing data. The trace proves control-flow completion, but not by itself that the BetaDisk device was successfully mounted or that its partition procedure returned a success status.
+
+### Post-load routine and final BASIC handoff
+
+The \`#2686\` routine returns to \`#025B\`; \`AND 1\` yields zero, so the conditional call at \`#025D\` is skipped. The ROM then executes the unconditional \`JR BOOT_ERR\` at \`#0260\`, waits for the Space key at \`#026A\`, and jumps to ZX BASIC at \`#0270 -> #1FFB -> #0001\`.
+
+Thus \`BOOT_ERR\` is the ROM's common exit/wait-for-Space path in this sequence; the branch alone is not evidence that a file read failed. The new log confirms the actual branch condition (zero result), but the purpose/meaning of the value returned by \`#2686\` is not fully decoded yet. The code at \`#2686\` is only partially represented by labels in the current disassembly source, so do not assign it a guessed hardware meaning.
+
+### Current diagnosis
+
+- MBR, FAT16 layout, file chains and sector payload delivery are not implicated by this run.
+- ESXDOS, NMI and BETADISK file API calls complete with expected file lengths.
+- BETADISK initializer is entered and returns; the 2048-line trace cap merely truncates its instruction log.
+- The remaining unknown is the semantic result of the post-load check at \`#2686\`, and whether the BETADISK initializer's internal partition/device operations actually succeed. Next instrumentation should record the memory/status locations read or written by those routines, and the final values/flags at \`#03E6\` and \`#025B\`, rather than increasing the generic trace limit.
