@@ -900,7 +900,7 @@ namespace
             }
             if (g_activeTab==TAB_BREAKPOINTS && g_cpu) {
                 if (PtInRect(&g_bpxAddRect,mouse)) {
-                    mon_bpdialog();
+                    mon_bpx_edit();
                     InvalidateRect(hwnd,nullptr,FALSE);
                     return 0;
                 }
@@ -927,7 +927,7 @@ namespace
                         if (index++==row) {
                             g_selectedBreakpointStart=(int)start;
                             g_selectedBreakpointEnd=(int)end;
-                            mon_bpdialog(start);
+                            mon_bpx_edit(start,end);
                             InvalidateRect(hwnd,nullptr,FALSE);
                             return 0;
                         }
