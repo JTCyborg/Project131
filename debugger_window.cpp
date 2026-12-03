@@ -927,7 +927,7 @@ namespace
                         if (index++==row) {
                             g_selectedBreakpointStart=(int)start;
                             g_selectedBreakpointEnd=(int)end;
-                            if (mon_bpx_edit(start,end))
+                            if (mon_bpx_edit(g_window,start,end))
                                 g_selectedBreakpointStart=g_selectedBreakpointEnd=-1;
                             InvalidateRect(hwnd,nullptr,FALSE);
                             return 0;
