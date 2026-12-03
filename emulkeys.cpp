@@ -32,7 +32,15 @@ void main_pause()
    active = 0;
    adjust_mouse_cursor();
 
-   while (!process_msgs()) Sleep(10);
+   // Keep the emulator paused while the debugger/window is being used.
+   // Mouse activity and unrelated keys must not release the pause.
+   for (;;)
+   {
+      unsigned key = process_msgs();
+      if (key == VK_PAUSE || key == VK_ESCAPE)
+         break;
+      Sleep(10);
+   }
    eat();
 
    active = 1; adjust_mouse_cursor();
