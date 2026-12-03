@@ -418,3 +418,20 @@ Stop investigating MBR, FAT geometry, sector-chain integrity, CMD17 payload deli
 ### Follow-up source correlation — BETADISK initialization entry
 
 The ROM disassembly identifies `CALL_BETA` at `#03D7`. It maps DivMMC page 3 at `#03DC–#03DE`, calls `#2000` at `#03E0` (commented as the BETADISK initialization routine), restores page 0 at `#03E3–#03E4`, and returns at `#03E6`. Therefore the next trace must cover not only entry to `#03D7`, but also the actual execution and return from `#2000` while page 3 is mapped. The external routine `sub_12686` is at `#2686` (not `#2652`); `#2652` is a separate external symbol.
+
+
+## Diagnostic instrumentation committed — post-load control flow and BETADISK init
+
+**Source commit:** \`55d85b0e73806a17abe653720d01bd14a6cb8bcc\` (\`z80_main.inl\`).
+
+The 2026-12-03 TBBlue run has established successful sector payload delivery and successful ESXDOS open/read/close calls for ESXDOS.SYS, NMI.SYS and BETADISK.SYS. The remaining uncertainty is after file loading: whether the BETADISK initializer at \`#2000\` is entered and returns, and what \`sub_12686\` at \`#2686\` returns before the ROM takes its final \`BOOT_START -> BOOT_ERR -> ZX BASIC\` path.
+
+Added observational instruction tracing, without changing CPU state or memory:
+
+- \`STARTUP-INSN\`: instruction-by-instruction pre/post register, flags, stack and next-PC trace for \`#020B–#0279\`, including load calls, STATUS, BOOT_START and keyboard wait.
+- \`BETA-INIT-BEGIN / BETA-INIT-INSN / BETA-INIT-END\`: detects the wrapper call at \`#03E0\`, traces the BETADISK initializer while it executes, and records whether the wrapper reaches \`#03E6\` and returns to its caller. The trace is capped at 2048 instructions.
+- \`POSTLOAD-BEGIN / POSTLOAD-INSN / POSTLOAD-END\`: starts at the call to \`#2686\` from \`#0258\`, records the complete routine and any conditional call at \`#025D\`, and ends when execution reaches \`#0260\` or the 2048-instruction cap.
+
+**Next run:** sync the branch, rebuild the debug emulator, run the same \`tbblue.mmc\`, and upload the new complete split log. Inspect the new trace records to determine whether BETADISK initialization actually runs/returns and what post-load routine result causes any conditional work before the final BASIC handoff.
+
+**Build/runtime status:** source instrumentation is committed; it has not yet been built or executed. No compile success or functional fix is claimed.
