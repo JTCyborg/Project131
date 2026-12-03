@@ -397,8 +397,7 @@ namespace
         if (g_memoryPhysicalBase)
             sprintf(caption,"MEMORY - %s  [click byte, type 2 hex digits]",g_memoryPhysicalLabel);
         else
-            strcpy(caption,"MEMORY - CPU ADDRESS SPACE  [click byte, type 2 hex digits]");
-        panel(dc,r,caption);
+            strcpy(caption,"MEMORY - CPU ADDRESS SPACE  [click byte, type 2 hex digits]");        panel(dc,r,caption);
         if (!g_cpu) return;
         unsigned address=g_memoryTopAddress;
         unsigned addressLimit=g_memoryPhysicalBase ? PAGE : 0x10000u;
@@ -797,8 +796,7 @@ namespace
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: paint_debugger(hwnd); return 0;
         case WM_SIZE: InvalidateRect(hwnd,nullptr,FALSE); return 0;
-        case WM_TIMER:
-            if (wParam==ID_DEBUG_TIMER) {
+        case WM_TIMER:            if (wParam==ID_DEBUG_TIMER) {
                 if (g_cpu && (!g_scrollInitialized || g_cpu->pc!=g_lastPc)) {
                     g_codeTopAddress=g_cpu->pc&0xffff;
                     if (!g_memoryPhysicalBase && g_memoryFollowPc)
@@ -877,6 +875,8 @@ namespace
                     char decoded[256];
                     if (disasm_line(address, decoded) > 0) {
                         g_selectedCodeAddress = (int)address;
+                        SetForegroundWindow(hwnd);
+                        SetActiveWindow(hwnd);
                         SetFocus(hwnd);
                         InvalidateRect(hwnd, &g_codeRect, FALSE);
                     }
@@ -1056,10 +1056,14 @@ namespace
         case WM_KEYDOWN:
             if (wParam==VK_SPACE && !(lParam & (1L << 30)) && g_cpu && g_selectedCodeAddress >= 0 && g_selectedCodeAddress <= 0xffff) {
                 unsigned address = (unsigned)g_selectedCodeAddress;
-                g_cpu->membits[address] ^= MEMBITS_BPX;
+                // Set or clear only the execute-breakpoint flag; preserve read/write watches.
+                if (g_cpu->membits[address] & MEMBITS_BPX)
+                    g_cpu->membits[address] &= (unsigned char)~MEMBITS_BPX;
+                else
+                    g_cpu->membits[address] |= MEMBITS_BPX;
                 g_cpu->dbgchk = isbrk(*g_cpu);
                 InvalidateRect(hwnd, &g_codeRect, FALSE);
-                if (g_activeTab == TAB_BREAKPOINTS) InvalidateRect(hwnd, nullptr, FALSE);
+                InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
             if (wParam==VK_F5) { resume_emulation(); return 0; }
