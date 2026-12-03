@@ -857,6 +857,29 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     return true;
 }
 
+
+// Debugger-only write: patch the currently visible DivMMC backing store,
+// bypassing hardware ROM/EEPROM and MAPRAM write protection.
+bool divmmc_debug_mem_write(unsigned address, unsigned char value)
+{
+    if (!enabled || !shadow_rom_active || address >= 0x4000)
+        return false;
+
+    const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
+    if (address < DIVMMC_ROM_SIZE)
+    {
+        if (lower_bank_is_mapram)
+            divmmc_ram()[3 * DIVMMC_BANK_SIZE + offset] = value;
+        else
+            divmmc_rom()[address] = value;
+    }
+    else
+    {
+        const unsigned page = bank & 0x0F;
+        divmmc_ram()[page * DIVMMC_BANK_SIZE + offset] = value;
+    }
+    return true;
+}
 void divmmc_m1_pre_fetch(unsigned address)
 {
     if (!enabled)
