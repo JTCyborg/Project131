@@ -196,6 +196,12 @@ void init_all(int argc, char **argv)
    if (!portEfPathSetFromInput)
        port_ef_log_initialize();
 
+   // Restore port #EF logging defaults from the INI file.
+   port_ef_log_set_enabled(0,
+       GetPrivateProfileInt("DEBUG", "PortEFMainEnabled", 0, ininame) != 0);
+   port_ef_log_set_enabled(1,
+       GetPrivateProfileInt("DEBUG", "PortEFNeoGSEnabled", 0, ininame) != 0);
+
    if (load_errors) {
       int code = MessageBox(wnd, "Some files, specified in\r\ncommand line, failed to load\r\n\r\nContinue emulation?", "File loading error", MB_YESNO | MB_ICONWARNING);
       if (code != IDYES) exit();
