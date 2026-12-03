@@ -6,6 +6,7 @@
 #include "debug.h"
 #include "dbgtrace.h"
 #include "dbgbpx.h"
+#include "emulkeys.h"
 
 #ifdef MOD_MONITOR
 
@@ -21,7 +22,8 @@ namespace
     static HFONT g_smallFont;
     static Z80 *g_cpu;
     static int g_activeTab = TAB_IMMEDIATE;
-    static RECT g_runRect, g_stepRect, g_overRect;
+    static RECT g_resetRect, g_hardResetRect, g_nmiRect;
+    static RECT g_pauseRect, g_overRect, g_stepRect, g_outRect;
     static RECT g_bpxAddRect, g_bpxDeleteRect;
     static int g_selectedBreakpointStart = -1;
     static int g_selectedBreakpointEnd = -1;
@@ -122,9 +124,14 @@ namespace
         g_codeScrollRect = { code.right - 15, code.top + 29, code.right - 3, code.bottom - 4 };
         g_memoryScrollRect = { memory.right - 15, memory.top + 29, memory.right - 3, memory.bottom - 4 };
         bottom = { m, mainBottom + gap, w - m, h - m };
-        g_runRect = { m, 7, m + 86, 35 };
-        g_stepRect = { m + 94, 7, m + 180, 35 };
-        g_overRect = { m + 188, 7, m + 292, 35 };
+        g_resetRect = { m, 7, m + 78, 35 };
+        g_hardResetRect = { m + 85, 7, m + 190, 35 };
+        g_nmiRect = { m + 197, 7, m + 267, 35 };
+        const int right = w - m;
+        g_outRect = { right - 105, 7, right, 35 };
+        g_stepRect = { right - 214, 7, right - 109, 35 };
+        g_overRect = { right - 323, 7, right - 218, 35 };
+        g_pauseRect = { right - 432, 7, right - 327, 35 };
     }
 
     static void draw_cpu(HDC dc, RECT r)
@@ -702,11 +709,13 @@ namespace
         fill_rect(dc,client,C_BG);
         RECT cpu,stack,code,memory,bottom;
         layout_rects(hwnd,cpu,stack,code,memory,bottom);
-        button(dc,g_runRect,"▶  Run  F5",true);
-        button(dc,g_stepRect,"Step  F11",false);
-        button(dc,g_overRect,"Step over  F10",false);
-        RECT status={g_overRect.right+16,7,client.right-8,35};
-        draw_text(dc,"Z80 DEBUGGER  |  PAUSED",status,C_MUTED,g_boldFont);
+        button(dc,g_resetRect,"Reset",false);
+        button(dc,g_hardResetRect,"Hard Reset",false);
+        button(dc,g_nmiRect,"NMI",false);
+        button(dc,g_pauseRect,"Pause / Resume",true);
+        button(dc,g_overRect,"Step Over  F10",false);
+        button(dc,g_stepRect,"Step Into  F11",false);
+        button(dc,g_outRect,"Step Out  Shift+F11",false);
         draw_cpu(dc,cpu);
         draw_stack(dc,stack);
         draw_code(dc,code);
@@ -936,9 +945,16 @@ namespace
                     }
                 }
             }
-            if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
-            if (PtInRect(&g_stepRect,POINT{x,y})) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_resetRect,POINT{x,y})) { main_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_hardResetRect,POINT{x,y})) { main_resetsys(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_nmiRect,POINT{x,y})) { main_nmi(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_pauseRect,POINT{x,y})) {
+                if (dbgbreak) resume_emulation(); else main_pause();
+                InvalidateRect(hwnd,nullptr,FALSE); return 0;
+            }
             if (PtInRect(&g_overRect,POINT{x,y})) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_stepRect,POINT{x,y})) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_outRect,POINT{x,y})) { mon_exitsub(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             for (int i=0;i<4;++i) if (PtInRect(&g_tabRects[i],POINT{x,y})) {
                 g_activeTab=i; InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
@@ -1011,6 +1027,9 @@ namespace
         }
         case WM_KEYDOWN:
             if (wParam==VK_F5) { resume_emulation(); return 0; }
+            if (wParam==VK_F11 && (GetKeyState(VK_SHIFT)&0x8000)) {
+                mon_exitsub(); InvalidateRect(hwnd,nullptr,FALSE); return 0;
+            }
             if (wParam==VK_F11) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (wParam==VK_F10) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (wParam==VK_ESCAPE) { resume_emulation(); return 0; }
