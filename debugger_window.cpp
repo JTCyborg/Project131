@@ -22,7 +22,9 @@ namespace
     static RECT g_runRect, g_stepRect, g_overRect;
     static RECT g_tabRects[4];
     static RECT g_codeRect, g_memoryRect;
-    static RECT g_codeScrollRect, g_memoryScrollRect;
+    static RECT g_codeScrollRect, g_memoryScrollRect, g_bankMapScrollRect;
+    static unsigned g_bankMapScroll = 0;
+    static unsigned g_bankMapRowCount = 0;
     static int g_scrollDrag = 0;
     static int g_scrollDragOffset = 0;
     static unsigned g_codeTopAddress;
@@ -352,53 +354,109 @@ namespace
         out[outSize-1] = 0;
     }
 
+    static bool pointer_in_page(const unsigned char *p, const unsigned char *base,
+        unsigned pages, unsigned page)
+    {
+        const unsigned char *first = base + page * PAGE;
+        return p >= first && p < first + PAGE && pages > page;
+    }
+
     static void draw_bank_map(HDC dc, RECT body)
     {
-        char line[160], readName[64], writeName[64];
+        char line[192], readName[64], writeName[64];
         const char *model = mem_model[conf.mem_model].fullname;
         if (!model || !*model) model = "Unknown machine";
 
         sprintf(line, "Machine: %s", model);
-        draw_text(dc, line, {body.left+8,body.top+3,body.right-8,body.top+21}, C_BLUEHI, g_boldFont);
+        draw_text(dc, line, {body.left+8,body.top+2,body.right-24,body.top+20}, C_BLUEHI, g_boldFont);
 
         unsigned ramPages = (unsigned)temp.ram_mask + 1;
         unsigned romPages = (unsigned)temp.rom_mask + 1;
-        sprintf(line, "Installed: RAM %u KB (%u x 16 KB)    ROM %u KB (%u x 16 KB)",
+        sprintf(line, "Installed: RAM %u KB (%u pages)   ROM %u KB (%u pages)",
             conf.ramsize, ramPages, romPages*16, romPages);
-        draw_text(dc, line, {body.left+8,body.top+23,body.right-8,body.top+41}, C_TEXT, g_smallFont);
+        draw_text(dc, line, {body.left+8,body.top+21,body.right-24,body.top+38}, C_TEXT, g_smallFont);
 
-        int y = body.top + 47;
-        draw_text(dc, "CPU WINDOW      READ MAPPING                 WRITE MAPPING",
-            {body.left+8,y,body.right-8,y+17}, C_MUTED, g_boldFont);
-        y += 19;
+        int listTop = body.top + 41;
+        g_bankMapScrollRect = {body.right-15,listTop,body.right-3,body.bottom-3};
+        RECT header = {body.left+7,listTop,body.right-20,listTop+18};
+        fill_rect(dc,header,C_PANEL);
+        draw_text(dc,"ADDRESS / PHYSICAL BANK       READ / WRITE CPU WINDOWS",
+            {header.left+3,header.top,header.right-2,header.bottom},C_MUTED,g_boldFont);
 
-        for (unsigned slot=0; slot<4 && y+18<body.bottom-2; ++slot) {
-            describe_memory_pointer(bankr[slot], readName, sizeof(readName));
-            describe_memory_pointer(bankw[slot], writeName, sizeof(writeName));
-            sprintf(line, "%04X-%04X      %-27s %-27s",
-                slot*PAGE, (slot+1)*PAGE-1, readName, writeName);
-            RECT row={body.left+5,y,body.right-5,y+18};
-            if (bankr[slot] != bankw[slot])
-                fill_rect(dc,row,RGB(68,54,42));
-            draw_text(dc,line,{row.left+4,row.top,row.right-3,row.bottom},
-                bankr[slot] != bankw[slot] ? C_YELLOW : C_TEXT,g_smallFont);
-            y += 19;
-        }
-
-        if (y+18 < body.bottom) {
-            sprintf(line, "Cache: %u pages   Internal RAM capacity: %u pages   ROM capacity: %u pages",
-                MAX_CACHE_PAGES, MAX_RAM_PAGES, MAX_ROM_PAGES);
-            draw_text(dc,line,{body.left+8,y+2,body.right-8,y+19},C_MUTED,g_smallFont);
-        }
+        // The list contains the four active CPU windows followed by every
+        // installed physical page. It is intentionally model-independent.
+        unsigned total = 4 + ramPages + romPages + MAX_CACHE_PAGES + MAX_MISC_PAGES;
 #ifdef MOD_GSZ80
-        if (conf.gs_type == 1 && y+36 < body.bottom) {
-            sprintf(line, "General Sound: RAM %u KB (%u pages), ROM %u pages",
-                conf.gs_ramsize, (unsigned)temp.gs_ram_mask+1, MAX_GSROM_PAGES);
-            draw_text(dc,line,{body.left+8,y+20,body.right-8,y+37},C_MUTED,g_smallFont);
-        }
+        unsigned gsRomPages = (conf.gs_type == 1) ? MAX_GSROM_PAGES : 0;
+        unsigned gsRamPages = (conf.gs_type == 1) ? (unsigned)temp.gs_ram_mask + 1 : 0;
+        total += gsRomPages + gsRamPages;
 #endif
-    }
+        g_bankMapRowCount = total;
+        unsigned visible = (unsigned)max(1,(g_bankMapScrollRect.bottom-g_bankMapScrollRect.top-2)/18);
+        unsigned maxScroll = total > visible ? total-visible : 0;
+        if (g_bankMapScroll > maxScroll) g_bankMapScroll = maxScroll;
 
+        int y = listTop + 19;
+        unsigned first = g_bankMapScroll;
+        unsigned last = min(total, first + visible);
+        for (unsigned index=first; index<last; ++index) {
+            line[0] = 0;
+            if (index < 4) {
+                unsigned slot = index;
+                describe_memory_pointer(bankr[slot], readName, sizeof(readName));
+                describe_memory_pointer(bankw[slot], writeName, sizeof(writeName));
+                sprintf(line,"CPU %04X-%04X     R: %-25s W: %s",
+                    slot*PAGE,(slot+1)*PAGE-1,readName,writeName);
+                if (bankr[slot] != bankw[slot])
+                    fill_rect(dc,{body.left+4,y,body.right-19,y+17},RGB(68,54,42));
+                draw_text(dc,line,{body.left+9,y,body.right-21,y+17},
+                    bankr[slot] != bankw[slot] ? C_YELLOW : C_TEXT,g_smallFont);
+            } else {
+                unsigned pageIndex = index - 4;
+                const char *kind = nullptr;
+                unsigned page = 0;
+                const unsigned char *base = nullptr;
+                unsigned pages = 0;
+                bool isGs = false;
+                if (pageIndex < ramPages) {
+                    kind="RAM"; page=pageIndex; base=RAM_BASE_M; pages=ramPages;
+                } else if ((pageIndex -= ramPages) < romPages) {
+                    kind="ROM"; page=pageIndex; base=ROM_BASE_M; pages=romPages;
+                } else if ((pageIndex -= romPages) < MAX_CACHE_PAGES) {
+                    kind="CACHE"; page=pageIndex; base=CACHE_M; pages=MAX_CACHE_PAGES;
+                } else if ((pageIndex -= MAX_CACHE_PAGES) < MAX_MISC_PAGES) {
+                    kind="MISC"; page=pageIndex; base=MISC_BASE_M; pages=MAX_MISC_PAGES;
+#ifdef MOD_GSZ80
+                } else if ((pageIndex -= MAX_MISC_PAGES) < gsRomPages) {
+                    kind="GS ROM"; page=pageIndex; base=ROM_GS_M; pages=gsRomPages; isGs=true;
+                } else if ((pageIndex -= gsRomPages) < gsRamPages) {
+                    kind="GS RAM"; page=pageIndex; base=GSRAM_M; pages=gsRamPages; isGs=true;
+#endif
+                }
+                unsigned readSlots=0, writeSlots=0;
+                if (base && !isGs) {
+                    for (unsigned slot=0;slot<4;++slot) {
+                        if (pointer_in_page(bankr[slot],base,pages,page)) readSlots |= 1u<<slot;
+                        if (pointer_in_page(bankw[slot],base,pages,page)) writeSlots |= 1u<<slot;
+                    }
+                }
+                char mapping[64];
+                if (readSlots || writeSlots) {
+                    sprintf(mapping,"R:%c%c%c%c W:%c%c%c%c",
+                        (readSlots&1)?'0':'-',(readSlots&2)?'1':'-',
+                        (readSlots&4)?'2':'-',(readSlots&8)?'3':'-',
+                        (writeSlots&1)?'0':'-',(writeSlots&2)?'1':'-',
+                        (writeSlots&4)?'2':'-',(writeSlots&8)?'3':'-');
+                } else strcpy(mapping,isGs?"not CPU-mapped":"not mapped");
+                sprintf(line,"%-6s #%03X  %s",kind?kind:"UNKNOWN",page,mapping);
+                COLORREF color = (readSlots || writeSlots) ? C_GREEN : C_TEXT;
+                draw_text(dc,line,{body.left+13,y,body.right-21,y+17},color,g_smallFont);
+            }
+            y += 18;
+        }
+        draw_scrollbar(dc,g_bankMapScrollRect,
+            scroll_percent(g_bankMapScroll,maxScroll));
+    }
     static void draw_bottom(HDC dc, RECT r)
     {
         fill_rect(dc,r,C_PANEL);
@@ -582,6 +640,23 @@ namespace
                 InvalidateRect(hwnd,&g_memoryRect,FALSE);
                 return 0;
             }
+            if (g_activeTab==TAB_BANKMAP) {
+                RECT client; GetClientRect(hwnd,&client);
+                RECT cpu,stack,code,memory,bottom;
+                layout_rects(hwnd,cpu,stack,code,memory,bottom);
+                RECT body={bottom.left+10,bottom.top+37,bottom.right-10,bottom.bottom-8};
+                if (PtInRect(&body,pt)) {
+                    int delta = -notches*3;
+                    long next = (long)g_bankMapScroll + delta;
+                    unsigned visible = (unsigned)max(1,(g_bankMapScrollRect.bottom-g_bankMapScrollRect.top-2)/18);
+                    unsigned maximum = g_bankMapRowCount>visible ? g_bankMapRowCount-visible : 0;
+                    if (next<0) next=0;
+                    if ((unsigned)next>maximum) next=maximum;
+                    g_bankMapScroll=(unsigned)next;
+                    InvalidateRect(hwnd,&bottom,FALSE);
+                    return 0;
+                }
+            }
             break;
         }
         case WM_LBUTTONDOWN: {
@@ -601,6 +676,17 @@ namespace
                 if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=min(memory_max_top(),(scroll_address(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset),memory_max_top())/16)*16);
                 SetCapture(hwnd); InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
+            if (g_activeTab==TAB_BANKMAP && PtInRect(&g_bankMapScrollRect,mouse)) {
+                RECT thumb=scrollbar_thumb(g_bankMapScrollRect,scroll_percent(g_bankMapScroll,
+                    g_bankMapRowCount>(unsigned)max(1,(g_bankMapScrollRect.bottom-g_bankMapScrollRect.top-2)/18)
+                    ? g_bankMapRowCount-(unsigned)max(1,(g_bankMapScrollRect.bottom-g_bankMapScrollRect.top-2)/18) : 0));
+                g_scrollDrag=3;
+                g_scrollDragOffset=PtInRect(&thumb,mouse)?(y-thumb.top):(thumb.bottom-thumb.top)/2;
+                unsigned visible=(unsigned)max(1,(g_bankMapScrollRect.bottom-g_bankMapScrollRect.top-2)/18);
+                unsigned maximum=g_bankMapRowCount>visible?g_bankMapRowCount-visible:0;
+                g_bankMapScroll=scroll_address(scrollbar_position_from_y(g_bankMapScrollRect,y,g_scrollDragOffset),maximum);
+                SetCapture(hwnd); InvalidateRect(hwnd,nullptr,FALSE); return 0;
+            }
             if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
             if (PtInRect(&g_stepRect,POINT{x,y})) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_overRect,POINT{x,y})) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
@@ -619,6 +705,14 @@ namespace
                 POINT pt={LOWORD(lParam),HIWORD(lParam)};
                 g_memoryTopAddress=min(memory_max_top(),(scroll_address(scrollbar_position_from_y(g_memoryScrollRect,pt.y,g_scrollDragOffset),memory_max_top())/16)*16);
                 InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
+            }
+            if (g_scrollDrag==3) {
+                POINT pt={LOWORD(lParam),HIWORD(lParam)};
+                unsigned visible=(unsigned)max(1,(g_bankMapScrollRect.bottom-g_bankMapScrollRect.top-2)/18);
+                unsigned maximum=g_bankMapRowCount>visible?g_bankMapRowCount-visible:0;
+                g_bankMapScroll=scroll_address(scrollbar_position_from_y(g_bankMapScrollRect,pt.y,g_scrollDragOffset),maximum);
+                if (g_bankMapScroll>maximum) g_bankMapScroll=maximum;
+                InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
             break;
         case WM_LBUTTONUP:
