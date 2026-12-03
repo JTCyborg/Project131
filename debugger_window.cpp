@@ -99,8 +99,9 @@ namespace
     {
         fill_rect(dc, r, primary ? RGB(40, 105, 160) : RGB(48, 57, 68));
         frame_rect(dc, r, primary ? C_BLUEHI : C_BORDER);
-        RECT t = r;
-        draw_text(dc, caption, t, RGB(245,248,251), g_boldFont);
+        RECT t = { r.left + 3, r.top, r.right - 3, r.bottom };
+        draw_text(dc, caption, t, RGB(245,248,251), g_smallFont,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 
     static void layout_rects(HWND hwnd, RECT &cpu, RECT &stack, RECT &code,
@@ -713,10 +714,10 @@ namespace
         button(dc,g_resetRect,"Reset",false);
         button(dc,g_hardResetRect,"Hard Reset",false);
         button(dc,g_nmiRect,"NMI",false);
-        button(dc,g_pauseRect,"Pause / Resume",true);
-        button(dc,g_overRect,"Step Over  F10",false);
-        button(dc,g_stepRect,"Step Into  F11",false);
-        button(dc,g_outRect,"Step Out  Shift+F11",false);
+        button(dc,g_pauseRect,"Pause / Run",true);
+        button(dc,g_overRect,"Over  F10",false);
+        button(dc,g_stepRect,"Into  F11",false);
+        button(dc,g_outRect,"Out  Shift+F11",false);
         draw_cpu(dc,cpu);
         draw_stack(dc,stack);
         draw_code(dc,code);
