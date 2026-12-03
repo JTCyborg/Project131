@@ -327,6 +327,7 @@ static void m_reset(ROM_MODE page)
 }
 void main_reset128() { m_reset(RM_128); }
 void main_resetsys() { m_reset(RM_SYS); }
+void main_hard_reset() { m_reset(RM_SYS); cpu.reset_registers(); }
 void main_reset48() { m_reset(RM_SOS); comp.p7FFD = 0x30; comp.pEFF7 |= EFF7_LOCKMEM; /*Alone Coder*/}
 void main_resetbas() { m_reset(RM_SOS); }
 void main_resetdos() { if (conf.trdos_present) m_reset(RM_DOS); }
