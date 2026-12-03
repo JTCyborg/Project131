@@ -11,6 +11,7 @@
 #include "atm.h"
 #include "gs.h"
 #include "emulkeys.h"
+#include "funcs.h"
 #include "z80/op_system.h"
 #include "z80/op_noprefix.h"
 #include "fontatm2.h"
