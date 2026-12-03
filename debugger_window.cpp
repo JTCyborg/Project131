@@ -28,6 +28,11 @@ namespace
     static const unsigned char *g_memoryPhysicalBase = nullptr;
     static char g_memoryPhysicalLabel[48] = "";
     static unsigned g_memoryPhysicalCursor = 0;
+    static int g_selectedBankMapRow = -1;
+    static unsigned g_memoryCursorAddress = 0;
+    static bool g_memoryCursorActive = false;
+    static bool g_memoryEditHighNibble = false;
+    static unsigned char g_memoryEditPending = 0;
     static int g_scrollDrag = 0;
     static int g_scrollDragOffset = 0;
     static unsigned g_codeTopAddress;
@@ -307,6 +312,13 @@ namespace
         unsigned addressLimit=g_memoryPhysicalBase ? PAGE : 0x10000u;
         if (address>memory_max_top()) address=memory_max_top();
         char line[224], ascii[17];
+        TEXTMETRICA metrics = {};
+        HDC measureDc = GetDC(g_window);
+        HFONT oldFont = (HFONT)SelectObject(measureDc, g_smallFont ? g_smallFont : g_font);
+        GetTextMetricsA(measureDc, &metrics);
+        SelectObject(measureDc, oldFont);
+        ReleaseDC(g_window, measureDc);
+        const int charWidth = metrics.tmAveCharWidth ? metrics.tmAveCharWidth : 7;
         int y=r.top+36;
         for (unsigned row=0;row<40 && y+19<r.bottom-4 && address<addressLimit;++row) {
             char *p=line;
@@ -321,17 +333,17 @@ namespace
             }
             ascii[16]=0;
             sprintf(p," %s",ascii);
-            if (g_memoryPhysicalBase &&
-                g_memoryPhysicalCursor >= address &&
-                g_memoryPhysicalCursor < address + 16) {
-                RECT selectedRow={r.left+4,y,r.right-19,y+18};
-                fill_rect(dc,selectedRow,RGB(48,83,111));
+            const bool cursorOnRow = g_memoryCursorActive &&
+                g_memoryCursorAddress >= address && g_memoryCursorAddress < address + 16;
+            if (cursorOnRow) {
+                unsigned col = g_memoryCursorAddress - address;
+                int cellLeft = r.left + 7 + (6 + (int)col * 3) * charWidth;
+                RECT cell = {cellLeft, y, cellLeft + charWidth * 2, y + 18};
+                fill_rect(dc, cell, RGB(55, 105, 145));
                 RECT marker={r.left+7,y,r.left+19,y+18};
                 draw_text(dc,">",marker,C_GREEN,g_boldFont);
-                draw_text(dc,line,{r.left+23,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
-            } else {
-                draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
             }
+            draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
             if (address>addressLimit-16) break;
             address+=16;
             y+=19;
@@ -383,6 +395,7 @@ namespace
 
     static bool select_bank_map_row(unsigned rowIndex)
     {
+        g_selectedBankMapRow = (int)rowIndex;
         if (rowIndex < 4) {
             // Selecting a CPU window must show that window's own address range.
             // Do not follow PC here: PC may belong to a different 16-KB window.
@@ -468,8 +481,10 @@ namespace
                 describe_memory_pointer(bankw[slot], writeName, sizeof(writeName));
                 sprintf(line,"CPU %04X-%04X     R: %-25s W: %s",
                     slot*PAGE,(slot+1)*PAGE-1,readName,writeName);
+                if ((int)index == g_selectedBankMapRow)
+                    fill_rect(dc,{body.left+4,y,body.right-19,y+17},RGB(43,78,105));
                 if (bankr[slot] != bankw[slot])
-                    fill_rect(dc,{body.left+4,y,body.right-19,y+17},RGB(68,54,42));
+                    fill_rect(dc,{body.left+4,y,body.left+7,y+17},RGB(205,145,55));
                 draw_text(dc,line,{body.left+9,y,body.right-21,y+17},
                     bankr[slot] != bankw[slot] ? C_YELLOW : C_TEXT,g_smallFont);
             } else {
@@ -510,6 +525,8 @@ namespace
                         (writeSlots&4)?'2':'-',(writeSlots&8)?'3':'-');
                 } else strcpy(mapping,isGs?"not CPU-mapped":"not mapped");
                 sprintf(line,"%-6s #%03X  %s",kind?kind:"UNKNOWN",page,mapping);
+                if ((int)index == g_selectedBankMapRow)
+                    fill_rect(dc,{body.left+4,y,body.right-19,y+17},RGB(43,78,105));
                 COLORREF color = (readSlots || writeSlots) ? C_GREEN : C_TEXT;
                 draw_text(dc,line,{body.left+13,y,body.right-21,y+17},color,g_smallFont);
             }
@@ -738,12 +755,40 @@ namespace
                 if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=min(memory_max_top(),(scroll_address(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset),memory_max_top())/16)*16);
                 SetCapture(hwnd); InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
+            if (PtInRect(&g_memoryRect, mouse) && y >= g_memoryRect.top + 36 &&
+                y < g_memoryRect.bottom - 4 && x < g_memoryScrollRect.left - 4) {
+                TEXTMETRICA metrics = {};
+                HDC measureDc = GetDC(hwnd);
+                HFONT oldFont = (HFONT)SelectObject(measureDc, g_smallFont ? g_smallFont : g_font);
+                GetTextMetricsA(measureDc, &metrics);
+                SelectObject(measureDc, oldFont);
+                ReleaseDC(hwnd, measureDc);
+                int charWidth = metrics.tmAveCharWidth ? metrics.tmAveCharWidth : 7;
+                int row = (y - (g_memoryRect.top + 36)) / 19;
+                int relativeX = x - (g_memoryRect.left + 7 + 6 * charWidth);
+                if (relativeX >= 0 && relativeX < 16 * 3 * charWidth) {
+                    unsigned col = (unsigned)(relativeX / (3 * charWidth));
+                    unsigned address = g_memoryTopAddress + (unsigned)row * 16 + col;
+                    unsigned limit = g_memoryPhysicalBase ? PAGE : 0x10000u;
+                    if (address < limit) {
+                        g_memoryCursorAddress = address;
+                        g_memoryCursorActive = true;
+                        g_memoryEditHighNibble = false;
+                        SetFocus(hwnd);
+                        InvalidateRect(hwnd, &g_memoryRect, FALSE);
+                        return 0;
+                    }
+                }
+            }
             if (g_activeTab==TAB_BANKMAP) {
                 int rowTop=g_bankMapScrollRect.top+19;
                 if (y>=rowTop && y<g_bankMapScrollRect.bottom-3 &&
                     x<g_bankMapScrollRect.right-15) {
                     unsigned visibleRow=(unsigned)(y-rowTop)/18;
                     if (select_bank_map_row(g_bankMapScroll+visibleRow)) {
+                        g_memoryCursorActive = false;
+                        g_memoryEditHighNibble = false;
+                        InvalidateRect(hwnd,nullptr,FALSE);
                         InvalidateRect(hwnd,&g_memoryRect,FALSE);
                         InvalidateRect(hwnd,&g_bankMapScrollRect,FALSE);
                         return 0;
@@ -792,6 +837,30 @@ namespace
         case WM_LBUTTONUP:
             if (g_scrollDrag) { g_scrollDrag=0; ReleaseCapture(); return 0; }
             break;
+        case WM_CHAR: {
+            if (!g_memoryCursorActive || !g_cpu) break;
+            unsigned char ch = (unsigned char)wParam;
+            unsigned nibble;
+            if (ch >= '0' && ch <= '9') nibble = ch - '0';
+            else if (ch >= 'a' && ch <= 'f') nibble = ch - 'a' + 10;
+            else if (ch >= 'A' && ch <= 'F') nibble = ch - 'A' + 10;
+            else break;
+            if (!g_memoryEditHighNibble) {
+                g_memoryEditPending = (unsigned char)(nibble << 4);
+                g_memoryEditHighNibble = true;
+            } else {
+                unsigned char value = (unsigned char)(g_memoryEditPending | nibble);
+                if (g_memoryPhysicalBase)
+                    const_cast<unsigned char *>(g_memoryPhysicalBase)[g_memoryCursorAddress] = value;
+                else
+                    g_cpu->DirectWm(g_memoryCursorAddress, value);
+                g_memoryEditHighNibble = false;
+                g_memoryCursorAddress = min(g_memoryCursorAddress + 1,
+                    (g_memoryPhysicalBase ? PAGE : 0x10000u) - 1);
+            }
+            InvalidateRect(hwnd,&g_memoryRect,FALSE);
+            return 0;
+        }
         case WM_KEYDOWN:
             if (wParam==VK_F5) { resume_emulation(); return 0; }
             if (wParam==VK_F11) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
