@@ -1050,7 +1050,7 @@ namespace
             HWND owner = GetWindow(hwnd, GW_OWNER);
             if (owner) EnableWindow(owner, FALSE);
             HWND sourceLabel = CreateWindowExA(0, "STATIC", "SOURCE",
-                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+                WS_CHILD | WS_VISIBLE | SS_OWNERDRAW,
                 18, 16, 78, 24, hwnd, nullptr, hIn, nullptr);
             g_saveSourceCombo = CreateWindowExA(WS_EX_CLIENTEDGE, "COMBOBOX", "",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -1059,19 +1059,19 @@ namespace
             SendMessageA(g_saveSourceCombo, CB_ADDSTRING, 0, (LPARAM)"Memory");
             SendMessageA(g_saveSourceCombo, CB_SETCURSEL, 0, 0);
             HWND startLabel = CreateWindowExA(0, "STATIC", "Start address:",
-                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
-                18, 55, 86, 24, hwnd, nullptr, hIn, nullptr);
+                WS_CHILD | WS_VISIBLE | SS_OWNERDRAW,
+                18, 55, 105, 24, hwnd, nullptr, hIn, nullptr);
             g_saveStartEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "0000",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-                105, 55, 100, 24, hwnd, (HMENU)ID_SAVE_START, hIn, nullptr);
+                130, 55, 95, 24, hwnd, (HMENU)ID_SAVE_START, hIn, nullptr);
             HWND endLabel = CreateWindowExA(0, "STATIC", "End address:",
-                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
-                235, 55, 86, 24, hwnd, nullptr, hIn, nullptr);
+                WS_CHILD | WS_VISIBLE | SS_OWNERDRAW,
+                245, 55, 95, 24, hwnd, nullptr, hIn, nullptr);
             g_saveEndEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "FFFF",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-                325, 55, 100, 24, hwnd, (HMENU)ID_SAVE_END, hIn, nullptr);
+                345, 55, 95, 24, hwnd, (HMENU)ID_SAVE_END, hIn, nullptr);
             HWND fileLabel = CreateWindowExA(0, "STATIC", "File:",
-                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+                WS_CHILD | WS_VISIBLE | SS_OWNERDRAW,
                 18, 94, 78, 24, hwnd, nullptr, hIn, nullptr);
             char defaultPath[MAX_PATH] = {};
             save_dialog_default_path(defaultPath, sizeof(defaultPath), true);
@@ -1087,8 +1087,8 @@ namespace
             HWND cancel = CreateWindowExA(0, "BUTTON", "Cancel",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                 444, 143, 82, 28, hwnd, (HMENU)ID_SAVE_CANCEL, hIn, nullptr);
-            HWND labels[] = {sourceLabel,startLabel,endLabel,fileLabel};
-            for (unsigned i=0;i<_countof(labels);++i) save_dialog_set_font(labels[i]);
+            // Labels are owner-drawn to match the custom dialog background.
+            (void)sourceLabel; (void)startLabel; (void)endLabel; (void)fileLabel;
             HWND controls[] = {g_saveSourceCombo,g_saveStartEdit,g_saveEndEdit,g_savePathEdit,browse,save,cancel};
             for (unsigned i=0;i<_countof(controls);++i) save_dialog_set_font(controls[i]);
             return 0;
@@ -1113,6 +1113,20 @@ namespace
         }
         case WM_DRAWITEM: {
             DRAWITEMSTRUCT *item = (DRAWITEMSTRUCT *)lParam;
+            if (item && item->CtlType == ODT_STATIC) {
+                char caption[64] = {};
+                GetWindowTextA(item->hwndItem, caption, sizeof(caption));
+                FillRect(item->hDC, &item->rcItem, g_saveBackgroundBrush);
+                SetBkMode(item->hDC, TRANSPARENT);
+                SetTextColor(item->hDC, C_MUTED);
+                HFONT oldFont = (HFONT)SelectObject(item->hDC, g_smallFont);
+                RECT textRect = item->rcItem;
+                textRect.left += 1;
+                DrawTextA(item->hDC, caption, -1, &textRect,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                SelectObject(item->hDC, oldFont);
+                return TRUE;
+            }
             if (item && item->CtlType == ODT_BUTTON) {
                 bool primary = item->CtlID == ID_SAVE_OK;
                 HBRUSH face = CreateSolidBrush(primary ? RGB(40,105,160) : RGB(48,57,68));
