@@ -22,6 +22,7 @@ void main_poke();
 void main_starttape();
 void main_reset128();
 void main_resetsys();
+void main_hard_reset();
 void main_reset48();
 void main_resetbas();
 void main_resetdos();
