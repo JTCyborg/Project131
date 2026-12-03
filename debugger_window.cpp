@@ -180,6 +180,45 @@ namespace
         }
         sprintf(s,"F = %02X",c.f);
         draw_text(dc,s,{left,y+83,right,y+103},C_MUTED,g_font);
+
+        // Hardware port latches (same model-specific selection as the legacy monitor).
+        y += 108;
+        draw_text(dc,"PORTS", {left,y,right,y+18}, C_BLUEHI, g_boldFont); y += 18;
+        sprintf(s,"FE:%02X       7FFD:%02X",comp.pFE,comp.p7FFD);
+        draw_text(dc,s,{left,y,right,y+17},C_TEXT,g_smallFont); y += 18;
+        unsigned extPort = 0xffffffffu;
+        unsigned extValue = 0;
+        switch (conf.mem_model) {
+            case MM_KAY: case MM_SCORP: case MM_PROFSCORP: case MM_PLUS3:
+                extPort=0x1FFD; extValue=comp.p1FFD; break;
+            case MM_PROFI:
+                extPort=0xDFFD; extValue=comp.pDFFD; break;
+            case MM_ATM450:
+                extPort=0xFDFD; extValue=comp.pFDFD; break;
+            case MM_ATM710: case MM_ATM3:
+                extPort=comp.aFF77 & 0xffff; extValue=comp.pFF77; break;
+            case MM_QUORUM:
+                extPort=0x0000; extValue=comp.p00; break;
+            default: break;
+        }
+        if (extPort != 0xffffffffu)
+            sprintf(s,"%04X:%02X     EFF7:%02X",extPort,extValue,comp.pEFF7);
+        else
+            sprintf(s,"CMOS:%02X     EFF7:%02X",comp.cmos_addr,comp.pEFF7);
+        draw_text(dc,s,{left,y,right,y+17},C_TEXT,g_smallFont); y += 21;
+
+        // Beta128 / WD1793 controller state.
+        draw_text(dc,"BETA128 / FDC", {left,y,right,y+18}, C_BLUEHI, g_boldFont); y += 18;
+        COLORREF fdcColor = conf.trdos_present ? C_TEXT : C_MUTED;
+        sprintf(s,"CMD/DATA: %02X%02X",comp.wd.cmd,comp.wd.data);
+        draw_text(dc,s,{left,y,right,y+17},fdcColor,g_smallFont); y += 18;
+        sprintf(s,"STATUS: %02X   SECTOR: %02X",comp.wd.RdStatus(),comp.wd.sector);
+        draw_text(dc,s,{left,y,right,y+17},fdcColor,g_smallFont); y += 18;
+        sprintf(s,"TRACK: %02X/%02X",
+            comp.wd.seldrive ? comp.wd.seldrive->track : 0xff,comp.wd.track);
+        draw_text(dc,s,{left,y,right,y+17},fdcColor,g_smallFont); y += 18;
+        sprintf(s,"SYSTEM: %02X  REQUEST: %02X",comp.wd.system,comp.wd.rqs);
+        draw_text(dc,s,{left,y,right,y+17},fdcColor,g_smallFont);
     }
 
     static void draw_stack(HDC dc, RECT r)
