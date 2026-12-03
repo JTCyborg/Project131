@@ -658,6 +658,9 @@ struct BPX_EDIT_CONTEXT
    bool accepted;
 };
 
+static HBRUSH g_bpxDialogBrush;
+static HFONT g_bpxDialogFont;
+
 static INT_PTR CALLBACK bpxeditdlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 {
    BPX_EDIT_CONTEXT *context = (BPX_EDIT_CONTEXT *)GetWindowLongPtr(dlg, DWLP_USER);
@@ -665,6 +668,11 @@ static INT_PTR CALLBACK bpxeditdlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
    {
       context = (BPX_EDIT_CONTEXT *)lp;
       SetWindowLongPtr(dlg, DWLP_USER, (LONG_PTR)context);
+      g_bpxDialogBrush = CreateSolidBrush(RGB(25, 29, 35));
+      g_bpxDialogFont = CreateFontA(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,ANSI_CHARSET,
+         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FIXED_PITCH|FF_MODERN,"Consolas");
+      for (HWND child = GetWindow(dlg, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+         SendMessage(child, WM_SETFONT, (WPARAM)g_bpxDialogFont, TRUE);
       if (context->editing)
       {
          char address[32];
@@ -677,6 +685,14 @@ static INT_PTR CALLBACK bpxeditdlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
       SetFocus(GetDlgItem(dlg, IDE_BPX));
       SendDlgItemMessage(dlg, IDE_BPX, EM_SETSEL, 0, -1);
       return FALSE;
+   }
+   if (msg == WM_CTLCOLORDLG || msg == WM_CTLCOLORSTATIC || msg == WM_CTLCOLOREDIT ||
+       msg == WM_CTLCOLORLISTBOX || msg == WM_CTLCOLORBTN)
+   {
+      HDC dc = (HDC)wp;
+      SetTextColor(dc, RGB(218, 225, 233));
+      SetBkColor(dc, RGB(25, 29, 35));
+      return (INT_PTR)g_bpxDialogBrush;
    }
    if (msg == WM_COMMAND)
    {
@@ -714,10 +730,15 @@ static INT_PTR CALLBACK bpxeditdlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
       EndDialog(dlg, 0);
       return TRUE;
    }
+   if (msg == WM_NCDESTROY)
+   {
+      if (g_bpxDialogBrush) { DeleteObject(g_bpxDialogBrush); g_bpxDialogBrush = nullptr; }
+      if (g_bpxDialogFont) { DeleteObject(g_bpxDialogFont); g_bpxDialogFont = nullptr; }
+   }
    return FALSE;
 }
 
-bool mon_bpx_edit(unsigned start, unsigned end)
+bool mon_bpx_edit(void *owner, unsigned start, unsigned end)
 {
    BPX_EDIT_CONTEXT context = {};
    context.editing = start < 0x10000;
@@ -725,7 +746,7 @@ bool mon_bpx_edit(unsigned start, unsigned end)
    context.end = context.editing ? end : start;
    if (context.editing && (context.end < context.start || context.end >= 0x10000))
       return false;
-   DialogBoxParam(hIn, MAKEINTRESOURCE(IDD_BPX_SINGLE), wnd, bpxeditdlg, (LPARAM)&context);
+   DialogBoxParam(hIn, MAKEINTRESOURCE(IDD_BPX_SINGLE), (HWND)owner, bpxeditdlg, (LPARAM)&context);
    return context.accepted;
 }
 
