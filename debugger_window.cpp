@@ -950,6 +950,9 @@ namespace
             strcat(path, name);
     }
 
+    // Forward declaration: the path-update handler uses this helper before its definition.
+    static void save_dialog_set_extension(char *path, size_t capacity, const char *extension);
+
     static void save_dialog_update_path_extension()
     {
         if (!g_savePathEdit || !g_saveSourceCombo) return;
