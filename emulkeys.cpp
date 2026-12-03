@@ -22,6 +22,11 @@
 #include "funcs.h"
 #include "util.h"
 
+// Native debugger window helpers.
+bool debugger_window_is_open();
+void debugger_window_toggle_selected_breakpoint();
+void debugger_window_refresh();
+
 void main_pause()
 {
    text_i(rbuf+temp.scx/2-8,"pause",0x0F); flip();
@@ -37,8 +42,15 @@ void main_pause()
    while (pause)
    {
       unsigned key = process_msgs();
-      if (key == VK_PAUSE || key == VK_ESCAPE || key == VK_F5 ||
-          key == VK_SPACE || key == VK_RETURN)
+      if (key == VK_SPACE && debugger_window_is_open())
+      {
+         // Space belongs to the disassembly selection while the native
+         // debugger is open; it must not resume emulation.
+         debugger_window_toggle_selected_breakpoint();
+         debugger_window_refresh();
+      }
+      else if (key == VK_PAUSE || key == VK_ESCAPE || key == VK_F5 ||
+               key == VK_SPACE || key == VK_RETURN)
          pause = 0;
       if (pause)
          Sleep(1);
