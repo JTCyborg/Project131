@@ -258,13 +258,13 @@ namespace
         // exactly the same number of rows.
         for (unsigned row=0;row<40 && y+19<r.bottom-4 && address<=0xffff;++row) {
             char *p=line;
-            p+=sprintf(p,"%04X  ",address&0xffff);
+            p+=sprintf(p,"%04X  ",address);
+            memset(ascii,' ',16);
             for (unsigned col=0;col<16 && address+col<=0xffff;++col) {
                 unsigned char v=g_cpu->DirectRm(address+col);
                 p+=sprintf(p,"%02X ",v);
                 ascii[col]=(v>=32 && v<127)?char(v):'.';
             }
-            for (unsigned col=0;col<16;++col) if (col >= 0 && !ascii[col]) ascii[col]=' ';
             ascii[16]=0;
             sprintf(p," %s",ascii);
             draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
