@@ -19,6 +19,7 @@ bool debugger_window_open(Z80 *cpu);
 void debugger_window_refresh();
 bool debugger_window_is_open();
 void debugger_window_close();
+void debugger_window_toggle_selected_breakpoint();
 
 #ifdef MOD_MONITOR
 
@@ -191,6 +192,10 @@ static bool debug_native_window(Z80 *cpu)
       unsigned key = process_msgs();
       switch (key)
       {
+      case VK_SPACE:
+         debugger_window_toggle_selected_breakpoint();
+         debugger_window_refresh();
+         break;
       case VK_ESCAPE:
       case VK_F5:
          cpu->dbgbreak = 0;
