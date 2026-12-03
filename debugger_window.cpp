@@ -899,6 +899,21 @@ namespace
                 SetCapture(hwnd); InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
             if (g_activeTab==TAB_BREAKPOINTS && g_cpu) {
+                if (PtInRect(&g_bpxAddRect,mouse)) {
+                    mon_bpdialog();
+                    InvalidateRect(hwnd,nullptr,FALSE);
+                    return 0;
+                }
+                if (PtInRect(&g_bpxDeleteRect,mouse)) {
+                    if (g_selectedBreakpointStart>=0 && g_selectedBreakpointEnd>=g_selectedBreakpointStart) {
+                        for (unsigned a=(unsigned)g_selectedBreakpointStart; a<=(unsigned)g_selectedBreakpointEnd; ++a)
+                            g_cpu->membits[a] &= (unsigned char)~MEMBITS_BPX;
+                        g_cpu->dbgchk=isbrk(*g_cpu);
+                        g_selectedBreakpointStart=g_selectedBreakpointEnd=-1;
+                        InvalidateRect(hwnd,nullptr,FALSE);
+                    }
+                    return 0;
+                }
                 RECT cRect,sRect,codeRect,memoryRect,bottomRect;
                 layout_rects(hwnd,cRect,sRect,codeRect,memoryRect,bottomRect);
                 int listY=bottomRect.top+37+36;
@@ -912,7 +927,7 @@ namespace
                         if (index++==row) {
                             g_selectedBreakpointStart=(int)start;
                             g_selectedBreakpointEnd=(int)end;
-                            mon_bpdialog();
+                            mon_bpdialog(start);
                             InvalidateRect(hwnd,nullptr,FALSE);
                             return 0;
                         }
