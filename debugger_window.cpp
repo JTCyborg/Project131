@@ -1049,26 +1049,30 @@ namespace
         case WM_CREATE: {
             HWND owner = GetWindow(hwnd, GW_OWNER);
             if (owner) EnableWindow(owner, FALSE);
-            CreateWindowExA(0, "STATIC", "SOURCE", WS_CHILD | WS_VISIBLE,
-                18, 18, 78, 22, hwnd, nullptr, hIn, nullptr);
+            HWND sourceLabel = CreateWindowExA(0, "STATIC", "SOURCE",
+                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+                18, 16, 78, 24, hwnd, nullptr, hIn, nullptr);
             g_saveSourceCombo = CreateWindowExA(WS_EX_CLIENTEDGE, "COMBOBOX", "",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
                 105, 16, 390, 180, hwnd, (HMENU)ID_SAVE_SOURCE, hIn, nullptr);
             SendMessageA(g_saveSourceCombo, CB_ADDSTRING, 0, (LPARAM)"Code / Disassembly");
             SendMessageA(g_saveSourceCombo, CB_ADDSTRING, 0, (LPARAM)"Memory");
             SendMessageA(g_saveSourceCombo, CB_SETCURSEL, 0, 0);
-            CreateWindowExA(0, "STATIC", "Start address:", WS_CHILD | WS_VISIBLE,
-                18, 57, 86, 22, hwnd, nullptr, hIn, nullptr);
+            HWND startLabel = CreateWindowExA(0, "STATIC", "Start address:",
+                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+                18, 55, 86, 24, hwnd, nullptr, hIn, nullptr);
             g_saveStartEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "0000",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
                 105, 55, 100, 24, hwnd, (HMENU)ID_SAVE_START, hIn, nullptr);
-            CreateWindowExA(0, "STATIC", "End address:", WS_CHILD | WS_VISIBLE,
-                235, 57, 86, 22, hwnd, nullptr, hIn, nullptr);
+            HWND endLabel = CreateWindowExA(0, "STATIC", "End address:",
+                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+                235, 55, 86, 24, hwnd, nullptr, hIn, nullptr);
             g_saveEndEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "FFFF",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
                 325, 55, 100, 24, hwnd, (HMENU)ID_SAVE_END, hIn, nullptr);
-            CreateWindowExA(0, "STATIC", "File:", WS_CHILD | WS_VISIBLE,
-                18, 96, 78, 22, hwnd, nullptr, hIn, nullptr);
+            HWND fileLabel = CreateWindowExA(0, "STATIC", "File:",
+                WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+                18, 94, 78, 24, hwnd, nullptr, hIn, nullptr);
             char defaultPath[MAX_PATH] = {};
             save_dialog_default_path(defaultPath, sizeof(defaultPath), true);
             g_savePathEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", defaultPath,
@@ -1083,6 +1087,8 @@ namespace
             HWND cancel = CreateWindowExA(0, "BUTTON", "Cancel",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                 444, 143, 82, 28, hwnd, (HMENU)ID_SAVE_CANCEL, hIn, nullptr);
+            HWND labels[] = {sourceLabel,startLabel,endLabel,fileLabel};
+            for (unsigned i=0;i<_countof(labels);++i) save_dialog_set_font(labels[i]);
             HWND controls[] = {g_saveSourceCombo,g_saveStartEdit,g_saveEndEdit,g_savePathEdit,browse,save,cancel};
             for (unsigned i=0;i<_countof(controls);++i) save_dialog_set_font(controls[i]);
             return 0;
@@ -1099,7 +1105,10 @@ namespace
         case WM_CTLCOLORSTATIC: {
             HDC dc = (HDC)wParam;
             SetTextColor(dc, C_MUTED);
-            SetBkMode(dc, TRANSPARENT);
+            // Static labels must paint an opaque background. Transparent text
+            // leaves stale pixels visible when the dialog is repainted.
+            SetBkColor(dc, C_BG);
+            SetBkMode(dc, OPAQUE);
             return (LRESULT)g_saveBackgroundBrush;
         }
         case WM_DRAWITEM: {
