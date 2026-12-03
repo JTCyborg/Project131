@@ -27,6 +27,7 @@ namespace
     static unsigned g_bankMapRowCount = 0;
     static const unsigned char *g_memoryPhysicalBase = nullptr;
     static char g_memoryPhysicalLabel[48] = "";
+    static unsigned g_memoryPhysicalCursor = 0;
     static int g_scrollDrag = 0;
     static int g_scrollDragOffset = 0;
     static unsigned g_codeTopAddress;
@@ -320,7 +321,17 @@ namespace
             }
             ascii[16]=0;
             sprintf(p," %s",ascii);
-            draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
+            if (g_memoryPhysicalBase &&
+                g_memoryPhysicalCursor >= address &&
+                g_memoryPhysicalCursor < address + 16) {
+                RECT selectedRow={r.left+4,y,r.right-19,y+18};
+                fill_rect(dc,selectedRow,RGB(48,83,111));
+                RECT marker={r.left+7,y,r.left+19,y+18};
+                draw_text(dc,">",marker,C_GREEN,g_boldFont);
+                draw_text(dc,line,{r.left+23,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
+            } else {
+                draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
+            }
             if (address>addressLimit-16) break;
             address+=16;
             y+=19;
@@ -404,6 +415,7 @@ namespace
         }
         g_memoryPhysicalBase = base + page * PAGE;
         sprintf(g_memoryPhysicalLabel,"%s #%03X",kind,page);
+        g_memoryPhysicalCursor = 0;
         g_memoryTopAddress=0;
         return true;
     }
