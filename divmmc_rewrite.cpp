@@ -418,7 +418,7 @@ namespace
                     const unsigned pos = g_spi_trace_response_pos;
                     if (pos == 2)
                     {
-                        printf("[DIVMMC] SPI-DATA TOKEN SECTOR=%lu SD=%02X CPU=%02X MATCH=%d\\n",
+                        printf("[DIVMMC] SPI-DATA TOKEN SECTOR=%lu SD=%02X CPU=%02X MATCH=%d\n",
                             trace_card.trace_sector, g_card_rx, g_spi_cpu,
                             g_card_rx == g_spi_cpu ? 1 : 0);
                     }
@@ -432,18 +432,18 @@ namespace
                             ++trace_card.trace_payload_mismatch;
                         if (index < 8 || index >= 504 || g_card_rx != g_spi_cpu)
                         {
-                            printf("[DIVMMC] SPI-DATA BYTE SECTOR=%lu INDEX=%u SD=%02X CPU=%02X MATCH=%d\\n",
+                            printf("[DIVMMC] SPI-DATA BYTE SECTOR=%lu INDEX=%u SD=%02X CPU=%02X MATCH=%d\n",
                                 trace_card.trace_sector, index, g_card_rx, g_spi_cpu,
                                 g_card_rx == g_spi_cpu ? 1 : 0);
                         }
                     }
                     else if (pos >= 515)
                     {
-                        printf("[DIVMMC] SPI-DATA CRC SECTOR=%lu INDEX=%u BYTE=%02X\\n",
+                        printf("[DIVMMC] SPI-DATA CRC SECTOR=%lu INDEX=%u BYTE=%02X\n",
                             trace_card.trace_sector, pos - 515, g_spi_cpu);
                         if (pos == 516)
                         {
-                            printf("[DIVMMC] SPI-DATA END SECTOR=%lu BYTES=%u MISMATCH=%u SOURCE_HASH=%08X CPU_HASH=%08X\\n",
+                            printf("[DIVMMC] SPI-DATA END SECTOR=%lu BYTES=%u MISMATCH=%u SOURCE_HASH=%08X CPU_HASH=%08X\n",
                                 trace_card.trace_sector, trace_card.trace_payload_bytes,
                                 trace_card.trace_payload_mismatch,
                                 trace_card.trace_source_hash, trace_card.trace_cpu_hash);
