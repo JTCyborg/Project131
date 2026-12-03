@@ -244,3 +244,81 @@ Do not merge the older CMD58/OCR-stall checkpoint above with later runs that sho
 5. Trace the branch and flags at `#0233–#0236`, then the later boot/handoff path. Do not change SPI or FAT behavior without identifying a concrete divergence.
 
 **Status:** source-level startup sequence and size mismatches are documented. No emulator fix, successful rebuild, or successful full boot is claimed by this checkpoint.
+
+
+## Checkpoint — TBBlue FAT16 image validated; runtime sector reads correlated
+
+**Review date:** 2026-12-03  
+**Image checked locally by the user:** `tbblue.mmc` (67,108,864 bytes / 64 MiB).  
+**Runtime log:** `divmmc_console.part001.txt`–`divmmc_console.part009.txt` on `feature/divmmc-clean-rewrite`.
+
+### Image structure confirmed from the actual `tbblue.mmc`
+
+- MBR signature: `55AA`.
+- One partition: type `04`, start LBA 2048, length 129024 sectors; the other three entries are empty.
+- Partition boot sector at absolute LBA 2048: jump `EB 3C 90`, OEM `mkfs.fat`, signature `55AA`.
+- BPB identifies FAT16: 512 bytes/sector, 4 sectors/cluster (2048-byte clusters), 4 reserved sectors, 2 FATs, 128 sectors/FAT, 512 fixed-root entries, 129024 total sectors, volume label `TBBLUE`.
+- Relative layout: reserved sectors 0–3; FAT1 4–131; FAT2 132–259; fixed root directory 260–291; data area starts at sector 292. Absolute root-directory start is LBA 2308.
+- FAT1 and FAT2 compare byte-for-byte identical.
+- Root directory contains BIN, DOCS, SYS, TMP, ESXIDE.BIN, ESXMMC.BIN, ESX089.NFO, ESXIDE.TAP, ESXMB03.TAP, ESXMMC.TAP, README.TXT.
+- `/SYS` contains BDIR.KO, BETADISK.SYS, BFILE.KO, ERRMSG.KO, ESXDOS.SYS, NMI.SYS, NMI_HELP.SCR, TAPE.KO, TRDBOOT.BIN, TRDOS54T.KO, VDISK.KO, and CONFIG. `RTC.SYS` is absent.
+- All reported non-directory SYS file FAT chains terminate correctly, have no loops/free/bad/reserved entries, and have enough clusters for the directory file size. The two FAT copies are identical.
+
+### FAT-to-runtime LBA correlation
+
+The runtime log records successful CMD17 sector fetches for the same FAT16 layout. The relevant absolute LBAs map as follows:
+
+| File / structure | FAT16 location | Runtime CMD17 reads |
+|---|---|---|
+| MBR | LBA 0 | 0 |
+| Partition boot sector | LBA 2048 | 2048 |
+| FAT1 | LBA 2052 onward | 2052 |
+| Fixed root directory | LBA 2308–2309 | 2308, 2309 |
+| SYS directory | LBA 2600 onward | 2600 |
+| ESXDOS.SYS, cluster chain 76–77 | LBA 2636–2643 | 2636–2643 |
+| NMI.SYS, cluster chain 78–79 | LBA 2644–2651 | 2644–2650 |
+| BETADISK.SYS, cluster chain 72–73 | LBA 2620–2627 | 2620–2624 |
+
+The CMD17 records in parts 008–009 report `RESULT=OK IDLE=0`. The file-data read lengths visible from the requested files are consistent with their actual file sizes: ESXDOS.SYS 4090 bytes (8 sectors), NMI.SYS 3539 bytes (7 sectors), BETADISK.SYS 2233 bytes (5 sectors). This is a strong mapping between the image's FAT16 metadata and the sectors requested by the ROM.
+
+**Limit of this evidence:** `SD-READ RESULT=OK` is emitted after the emulator's host-side `read_sector()` succeeds and the 512-byte block is queued. It does not prove that the Z80 consumed all bytes correctly or that the file API copied the expected number of bytes to the correct SRAM page/address. No API-level open/read return-count trace is present in these log parts.
+
+### Image-path label discrepancy in the runtime log
+
+The first log part's reset line literally names `Image=C:\\Temp\\trdos\\131\\ESXMMC.MMC` (or the corresponding configured image path) while reporting 131072 sectors. The user identifies this uploaded run as the `tbblue.mmc` run. The sector layout actually exercised by the log (partition at LBA 2048, root at 2308, SYS at 2600, file data at 2620/2636/2644) matches the locally inspected TBBlue FAT16 layout, not the previously documented ESXMMC FAT32 layout. Preserve both facts: the log's configured-path string is inconsistent/stale and must not be used alone to identify the image; the LBA pattern corroborates the TBBlue FAT16 contents. Resolve the path label in a future log/manifest, but do not ask for another run solely to repeat the already available FAT evidence.
+
+### Current boot-flow evidence
+
+The latest split log ends with execution at `PC=#0260` (`JR BOOT_ERR`) and then `#026A`, `#026D`, `#0270`, `#1FFB`, finally jumping to `#0001` (ZX BASIC). This is the `BOOT_START` fall-through path at `#0260`, not the earlier previously documented `BOOT_SKIP` path at `#0127 -> #0262`. Do not carry the old BOOT_SKIP explanation into this run.
+
+The ROM startup sequence still calls:
+- `LOAD_ESX` at `#020B`;
+- `LOAD_RTC` at `#0224` (the file is absent in this image);
+- `LOAD_NMI` at `#0230`;
+- conditional `LOAD_BETA` at `#0244`.
+
+The sector log shows reads for ESXDOS.SYS, NMI.SYS and BETADISK.SYS, but no RTC.SYS data read. The log does not currently prove the exact API open/read result, returned byte count, destination page/address, or the branch flags at `#0233–#0236`. Therefore do not infer from CMD17 success alone that each file was successfully loaded or initialized.
+
+### SPI trace coverage limitation and next investigation
+
+The current `divmmc_rewrite.cpp` logs only the first 8192 `SPI-BYTE` events and first 512 `SPI-IO` events globally. In the uploaded run, the 8192-byte trace budget is consumed while the ROM polls at `PC=#1E5A`; consequently the actual CMD17 data payloads are not covered by the byte-level trace. The later `SD-READ` records are host-side sector-read results, not per-byte MISO delivery records.
+
+The original MicroDRV `3256/divmmc.vhd` SPI state machine was rechecked:
+- `IDLE` detects an access to port `#EB`;
+- `SAMPLE` captures the CPU data bus for writes;
+- `TRANSMIT` advances the 4-bit T-state counter;
+- `toSDByte` shifts on odd old TState values;
+- `fromSDByte` samples MISO on odd old TState values;
+- at old TState 15, `toCPUByte` is latched from the seven previously sampled bits plus the final MISO bit;
+- SPI clock is `TState(0)), MOSI is `toSDByte(7)`.
+
+The current C++ model uses a similar 16-phase transfer, but the existing global trace cap prevents validating the actual data bytes against the original VHDL. No SPI fix is justified yet.
+
+**Next diagnostic stage (no new user run required for source work):**
+1. Add targeted, bounded tracing for CMD17 response/data bytes, keyed to the active sector and response offset; do not spend a global trace budget on idle/polling bytes.
+2. Log the exact MISO byte returned by each completed port `#EB` read during a data block, including byte index 0–511 and final CRC/token handling. Keep trace output bounded to selected sectors (MBR, BPB, root/SYS directory, and one file sector).
+3. Add API 9Ah/9Dh trace points or equivalent Z80 instrumentation for filename, open result/descriptor, requested BC, returned BC, HL destination, active SRAM page, and close result.
+4. Trace flags and control flow around `#0221–#024C` and `#0258–#0270` to establish why the run takes `BOOT_START -> BOOT_ERR`.
+5. Reconcile the configured image path string with the user's stated `tbblue.mmc` selection in the next manifest/log.
+
+**Status:** the TBBlue FAT16 structure and its on-disk file chains are validated; runtime CMD17 requests correlate with the image's sectors. Actual byte-for-byte SPI delivery and ESXDOS file-API transfer results remain unverified. No emulator fix, successful full boot, or successful system-file handoff is claimed.
