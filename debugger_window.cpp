@@ -9,317 +9,365 @@
 
 namespace
 {
-    enum
-    {
-        ID_DEBUG_RUN = 4101,
-        ID_DEBUG_STEP,
-        ID_DEBUG_OVER,
-        ID_DEBUG_CPU,
-        ID_DEBUG_CODE,
-        ID_DEBUG_MEMORY,
-        ID_DEBUG_STACK,
-        ID_DEBUG_TIMER = 1
-    };
+    enum { ID_DEBUG_TIMER = 1 };
+    enum { TAB_IMMEDIATE, TAB_BREAKPOINTS, TAB_LOGGING };
 
     static const char DebuggerClass[] = "PROJECT131_NATIVE_DEBUGGER";
-
     static HWND g_window;
-    static HWND g_cpuPanel;
-    static HWND g_codePanel;
-    static HWND g_memoryPanel;
-    static HWND g_stackPanel;
-    static HWND g_runButton;
-    static HWND g_stepButton;
-    static HWND g_overButton;
-    static HWND g_cpuText;
-    static HWND g_codeText;
-    static HWND g_memoryText;
-    static HWND g_stackText;
     static HFONT g_font;
+    static HFONT g_boldFont;
+    static HFONT g_smallFont;
     static Z80 *g_cpu;
+    static int g_activeTab = TAB_IMMEDIATE;
+    static RECT g_runRect, g_stepRect, g_overRect;
+    static RECT g_tabRects[3];
 
-    static HWND make_control(const char *className, const char *caption,
-        DWORD style, int id)
+    static COLORREF C_BG       = RGB(25, 29, 35);
+    static COLORREF C_PANEL    = RGB(34, 40, 48);
+    static COLORREF C_PANEL2   = RGB(29, 34, 41);
+    static COLORREF C_BORDER   = RGB(65, 76, 89);
+    static COLORREF C_TEXT     = RGB(218, 225, 233);
+    static COLORREF C_MUTED    = RGB(139, 153, 169);
+    static COLORREF C_BLUE     = RGB(65, 145, 210);
+    static COLORREF C_BLUEHI   = RGB(92, 174, 235);
+    static COLORREF C_GREEN    = RGB(105, 190, 125);
+    static COLORREF C_YELLOW   = RGB(225, 190, 90);
+
+    static void fill_rect(HDC dc, const RECT &r, COLORREF color)
     {
-        return CreateWindowEx(0, className, caption,
-            WS_CHILD | WS_VISIBLE | style,
-            0, 0, 0, 0, g_window, (HMENU)(INT_PTR)id, hIn, nullptr);
+        HBRUSH b = CreateSolidBrush(color);
+        FillRect(dc, &r, b);
+        DeleteObject(b);
     }
 
-    static void layout_controls(HWND hwnd)
+    static void frame_rect(HDC dc, const RECT &r, COLORREF color)
+    {
+        HBRUSH b = CreateSolidBrush(color);
+        FrameRect(dc, &r, b);
+        DeleteObject(b);
+    }
+
+    static void draw_text(HDC dc, const char *s, RECT r, COLORREF color,
+        HFONT font, UINT flags = DT_LEFT | DT_VCENTER | DT_SINGLELINE)
+    {
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, color);
+        HFONT old = (HFONT)SelectObject(dc, font ? font : g_font);
+        DrawTextA(dc, s, -1, &r, flags | DT_NOPREFIX);
+        SelectObject(dc, old);
+    }
+
+    static void panel(HDC dc, RECT r, const char *caption)
+    {
+        fill_rect(dc, r, C_PANEL);
+        frame_rect(dc, r, C_BORDER);
+        RECT h = r;
+        h.bottom = h.top + 27;
+        fill_rect(dc, h, C_PANEL2);
+        RECT t = { r.left + 10, r.top + 1, r.right - 8, r.top + 26 };
+        draw_text(dc, caption, t, C_BLUEHI, g_boldFont);
+    }
+
+    static void button(HDC dc, RECT r, const char *caption, bool primary)
+    {
+        fill_rect(dc, r, primary ? RGB(40, 105, 160) : RGB(48, 57, 68));
+        frame_rect(dc, r, primary ? C_BLUEHI : C_BORDER);
+        RECT t = r;
+        draw_text(dc, caption, t, RGB(245,248,251), g_boldFont);
+    }
+
+    static void layout_rects(HWND hwnd, RECT &cpu, RECT &stack, RECT &code,
+        RECT &memory, RECT &bottom)
     {
         RECT rc;
         GetClientRect(hwnd, &rc);
-
-        const int width = rc.right - rc.left;
-        const int height = rc.bottom - rc.top;
-        const int margin = 8;
-        const int toolbarHeight = 38;
-        const int gap = 8;
-        const int panelTop = toolbarHeight + margin;
-        const int panelHeight = max(120, height - panelTop - margin);
-        const int leftWidth = max(280, (width - margin * 2 - gap) / 2);
-        const int rightWidth = max(280, width - margin * 2 - gap - leftWidth);
-        const int rightX = margin + leftWidth + gap;
-        const int topHeight = max(180, (panelHeight - gap) / 2);
-        const int bottomY = panelTop + topHeight + gap;
-        const int bottomHeight = max(120, panelHeight - topHeight - gap);
-
-        SetWindowPos(g_runButton, nullptr, margin, 6, 90, 28, SWP_NOZORDER);
-        SetWindowPos(g_stepButton, nullptr, margin + 98, 6, 90, 28, SWP_NOZORDER);
-        SetWindowPos(g_overButton, nullptr, margin + 196, 6, 100, 28, SWP_NOZORDER);
-
-        SetWindowPos(g_cpuPanel, nullptr, margin, panelTop, leftWidth, topHeight, SWP_NOZORDER);
-        SetWindowPos(g_codePanel, nullptr, rightX, panelTop, rightWidth, topHeight, SWP_NOZORDER);
-        SetWindowPos(g_memoryPanel, nullptr, margin, bottomY, leftWidth, bottomHeight, SWP_NOZORDER);
-        SetWindowPos(g_stackPanel, nullptr, rightX, bottomY, rightWidth, bottomHeight, SWP_NOZORDER);
-
-        SetWindowPos(g_cpuText, nullptr, margin + 10, panelTop + 24,
-            leftWidth - 20, topHeight - 32, SWP_NOZORDER);
-        SetWindowPos(g_codeText, nullptr, rightX + 10, panelTop + 24,
-            rightWidth - 20, topHeight - 32, SWP_NOZORDER);
-        SetWindowPos(g_memoryText, nullptr, margin + 10, bottomY + 24,
-            leftWidth - 20, bottomHeight - 32, SWP_NOZORDER);
-        SetWindowPos(g_stackText, nullptr, rightX + 10, bottomY + 24,
-            rightWidth - 20, bottomHeight - 32, SWP_NOZORDER);
+        const int w = rc.right, h = rc.bottom;
+        const int m = 9, gap = 7, toolbar = 43, bottomH = max(125, min(190, h / 4));
+        int top = toolbar + m;
+        int mainBottom = h - bottomH - gap - m;
+        int mainH = max(180, mainBottom - top);
+        int cpuW = 218, stackW = 168, memW = 310;
+        int codeW = max(190, w - 2*m - 3*gap - cpuW - stackW - memW);
+        int x = m;
+        cpu = { x, top, x + cpuW, mainBottom }; x += cpuW + gap;
+        stack = { x, top, x + stackW, mainBottom }; x += stackW + gap;
+        code = { x, top, x + codeW, mainBottom }; x += codeW + gap;
+        memory = { x, top, w - m, mainBottom };
+        bottom = { m, mainBottom + gap, w - m, h - m };
+        g_runRect = { m, 7, m + 86, 35 };
+        g_stepRect = { m + 94, 7, m + 180, 35 };
+        g_overRect = { m + 188, 7, m + 292, 35 };
     }
 
-    static void refresh_text()
+    static void draw_cpu(HDC dc, RECT r)
     {
-        if (!g_window || !g_cpu)
-            return;
+        panel(dc, r, "CPU");
+        if (!g_cpu) return;
+        Z80 &c = *g_cpu;
+        char s[128];
+        int y = r.top + 37;
+        const int lh = 22;
+        const int left = r.left + 10;
+        const int mid = r.left + 112;
+        const int right = r.right - 9;
+        struct Pair { const char *name; unsigned value; const char *name2; unsigned value2; };
+        Pair rows[] = {
+            { "AF", c.af, "AF'", c.alt.af }, { "BC", c.bc, "BC'", c.alt.bc },
+            { "DE", c.de, "DE'", c.alt.de }, { "HL", c.hl, "HL'", c.alt.hl },
+            { "IX", c.ix, "IY", c.iy }, { "SP", c.sp, "PC", c.pc }
+        };
+        for (unsigned i=0; i<_countof(rows); ++i) {
+            RECT a = {left,y,left+27,y+lh}, b = {left+28,y,mid-5,y+lh};
+            RECT d = {mid,y,mid+28,y+lh}, e = {mid+29,y,right,y+lh};
+            draw_text(dc, rows[i].name, a, C_MUTED, g_font);
+            draw_text(dc, (sprintf(s,"%04X",rows[i].value),s), b, C_TEXT, g_font);
+            draw_text(dc, rows[i].name2, d, C_MUTED, g_font);
+            draw_text(dc, (sprintf(s,"%04X",rows[i].value2),s), e, C_TEXT, g_font);
+            y += lh;
+        }
+        y += 3;
+        sprintf(s, "I  %02X       R  %02X", c.i, c.r_low);
+        draw_text(dc, s, {left,y,right,y+lh}, C_TEXT, g_font); y += lh;
+        sprintf(s, "IM %u      T  %08X", c.im, c.t);
+        draw_text(dc, s, {left,y,right,y+lh}, C_TEXT, g_font); y += lh;
+        sprintf(s, "IFF1 %u    IFF2 %u", c.iff1, c.iff2);
+        draw_text(dc, s, {left,y,right,y+lh}, C_TEXT, g_font); y += lh;
+        sprintf(s, "HALT %u", c.halted);
+        draw_text(dc, s, {left,y,right,y+lh}, C_TEXT, g_font); y += lh + 5;
+        draw_text(dc, "FLAGS", {left,y,right,y+18}, C_MUTED, g_boldFont); y += 19;
+        const char *names[] = {"S","Z","5","H","3","P/V","N","C"};
+        const unsigned masks[] = {0x80,0x40,0x20,0x10,0x08,0x04,0x02,0x01};
+        int cellW = (right-left)/8;
+        for (int i=0;i<8;++i) {
+            RECT f = {left+i*cellW,y,left+(i+1)*cellW-2,y+25};
+            fill_rect(dc,f,(c.f&masks[i])?RGB(46,105,78):C_PANEL2);
+            frame_rect(dc,f,C_BORDER);
+            draw_text(dc,names[i],f,(c.f&masks[i])?RGB(175,235,190):C_MUTED,g_boldFont);
+        }
+        sprintf(s,"F = %02X",c.f);
+        draw_text(dc,s,{left,y+31,right,y+52},C_MUTED,g_font);
+    }
 
-        Z80 &cpu = *g_cpu;
-        char text[4096];
+    static void draw_stack(HDC dc, RECT r)
+    {
+        panel(dc,r,"STACK");
+        if (!g_cpu) return;
+        char s[96];
+        unsigned a = g_cpu->sp;
+        int y = r.top + 37;
+        for (unsigned i=0;i<18 && y+19<r.bottom-5;++i) {
+            unsigned lo=g_cpu->DirectRm((a+i*2)&0xffff);
+            unsigned hi=g_cpu->DirectRm((a+i*2+1)&0xffff);
+            sprintf(s,"%04X  %02X %02X", (a+i*2)&0xffff,lo,hi);
+            RECT t={r.left+8,y,r.right-7,y+19};
+            if (!i) { fill_rect(dc,{r.left+3,y-1,r.right-3,y+19},RGB(43,75,91)); }
+            draw_text(dc,s,t,i?C_TEXT:C_BLUEHI,g_font);
+            y+=20;
+        }
+    }
+
+    static void draw_code(HDC dc, RECT r)
+    {
+        panel(dc,r,"CODE / DISASSEMBLY");
+        if (!g_cpu) return;
         char line[256];
-
-        sprintf(text,
-            "Z80 #%u\r\n"
-            "AF  %04X    AF' %04X\r\n"
-            "BC  %04X    BC' %04X\r\n"
-            "DE  %04X    DE' %04X\r\n"
-            "HL  %04X    HL' %04X\r\n"
-            "IX  %04X    IY  %04X\r\n"
-            "SP  %04X    PC  %04X\r\n"
-            "I   %02X      R   %02X\r\n"
-            "IM  %u       IFF1 %u  IFF2 %u\r\n"
-            "T   %08X   HALT %u\r\n"
-            "F   %02X  [S:%u Z:%u H:%u P/V:%u N:%u C:%u]",
-            cpu.GetIdx(),
-            cpu.af, cpu.alt.af, cpu.bc, cpu.alt.bc,
-            cpu.de, cpu.alt.de, cpu.hl, cpu.alt.hl,
-            cpu.ix, cpu.iy, cpu.sp, cpu.pc,
-            cpu.i, cpu.r_low, cpu.im, cpu.iff1, cpu.iff2,
-            cpu.t, cpu.halted, cpu.f,
-            !!(cpu.f & 0x80), !!(cpu.f & 0x40), !!(cpu.f & 0x10),
-            !!(cpu.f & 0x04), !!(cpu.f & 0x02), !!(cpu.f & 0x01));
-        SetWindowTextA(g_cpuText, text);
-
-        unsigned address = cpu.pc & 0xFFFF;
-        text[0] = 0;
-        for (unsigned i = 0; i < 18; ++i)
-        {
-            int length = disasm_line(address, line);
-            if (length <= 0)
-                break;
-            line[sizeof(line) - 1] = 0;
-            strcat(text, line);
-            strcat(text, "\r\n");
-            address = (address + unsigned(length)) & 0xFFFF;
-        }
-        SetWindowTextA(g_codeText, text);
-
-        address = cpu.pc & 0xFFF0;
-        text[0] = 0;
-        for (unsigned row = 0; row < 10; ++row)
-        {
-            char ascii[17];
-            char *dst = line;
-            dst += sprintf(dst, "%04X  ", address & 0xFFFF);
-            for (unsigned col = 0; col < 16; ++col)
-            {
-                unsigned char value = cpu.DirectRm((address + col) & 0xFFFF);
-                dst += sprintf(dst, "%02X ", value);
-                ascii[col] = (value >= 32 && value < 127) ? char(value) : '.';
+        unsigned address=g_cpu->pc&0xffff;
+        int y=r.top+36;
+        for (unsigned i=0;i<40 && y+19<r.bottom-4;++i) {
+            int n=disasm_line(address,line);
+            if (n<=0) break;
+            line[sizeof(line)-1]=0;
+            RECT row={r.left+3,y-1,r.right-3,y+19};
+            if (!i) {
+                fill_rect(dc,row,RGB(56,91,119));
+                RECT arrow={r.left+6,y,r.left+19,y+18};
+                draw_text(dc,">",arrow,C_GREEN,g_boldFont);
             }
-            ascii[16] = 0;
-            sprintf(dst, " %s\r\n", ascii);
-            strcat(text, line);
-            address = (address + 16) & 0xFFFF;
+            RECT addr={r.left+22,y,r.left+69,y+18};
+            RECT code={r.left+73,y,r.right-7,y+18};
+            char a[16]; sprintf(a,"%04X",address);
+            draw_text(dc,a,addr,i?C_MUTED:C_BLUEHI,g_font);
+            draw_text(dc,line,code,i?C_TEXT:RGB(255,255,255),g_font);
+            address=(address+(unsigned)n)&0xffff;
+            y+=19;
         }
-        SetWindowTextA(g_memoryText, text);
+    }
 
-        address = cpu.sp;
-        text[0] = 0;
-        for (unsigned row = 0; row < 12; ++row)
-        {
-            unsigned lo = cpu.DirectRm((address + row * 2) & 0xFFFF);
-            unsigned hi = cpu.DirectRm((address + row * 2 + 1) & 0xFFFF);
-            sprintf(line, "%04X: %02X %02X   -> %04X%s\r\n",
-                (address + row * 2) & 0xFFFF, lo, hi,
-                lo | (hi << 8), row == 0 ? "  <- SP" : "");
-            strcat(text, line);
+    static void draw_memory(HDC dc, RECT r)
+    {
+        panel(dc,r,"MEMORY");
+        if (!g_cpu) return;
+        unsigned address=g_cpu->pc&0xfff0;
+        char line[160], ascii[17];
+        int y=r.top+36;
+        for (unsigned row=0;row<32 && y+19<r.bottom-4;++row) {
+            char *p=line;
+            p+=sprintf(p,"%04X  ",address&0xffff);
+            for (unsigned col=0;col<16;++col) {
+                unsigned char v=g_cpu->DirectRm((address+col)&0xffff);
+                p+=sprintf(p,"%02X ",v);
+                ascii[col]=(v>=32 && v<127)?char(v):'.';
+            }
+            ascii[16]=0;
+            sprintf(p," %s",ascii);
+            draw_text(dc,line,{r.left+7,y,r.right-5,y+18},C_TEXT,g_font);
+            address=(address+16)&0xffff;
+            y+=19;
         }
-        SetWindowTextA(g_stackText, text);
+    }
+
+    static void draw_bottom(HDC dc, RECT r)
+    {
+        fill_rect(dc,r,C_PANEL);
+        frame_rect(dc,r,C_BORDER);
+        const char *labels[]={"Immediate","Breakpoints","Logging"};
+        int x=r.left+7;
+        for (int i=0;i<3;++i) {
+            SIZE z={0,0};
+            HGDIOBJ old=SelectObject(dc,g_boldFont);
+            GetTextExtentPoint32A(dc,labels[i],(int)strlen(labels[i]),&z);
+            SelectObject(dc,old);
+            RECT tab={x,r.top+5,x+max(94,(int)z.cx+25),r.top+31};
+            g_tabRects[i]=tab;
+            fill_rect(dc,tab,i==g_activeTab?C_BG:C_PANEL2);
+            frame_rect(dc,tab,i==g_activeTab?C_BLUE:C_BORDER);
+            draw_text(dc,labels[i],tab,i==g_activeTab?C_BLUEHI:C_MUTED,g_boldFont);
+            x=tab.right+5;
+        }
+        RECT body={r.left+10,r.top+37,r.right-10,r.bottom-8};
+        fill_rect(dc,body,C_PANEL2);
+        if (g_activeTab==TAB_IMMEDIATE) {
+            draw_text(dc,"Debugger console",{body.left+8,body.top+5,body.right-8,body.top+24},C_GREEN,g_font);
+            draw_text(dc,"> _",{body.left+8,body.top+28,body.right-8,body.bottom-2},C_TEXT,g_font);
+        } else if (g_activeTab==TAB_BREAKPOINTS) {
+            draw_text(dc,"No breakpoints are currently registered.",{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+        } else {
+            draw_text(dc,"Debugger event log",{body.left+8,body.top+5,body.right-8,body.bottom-2},C_MUTED,g_font);
+        }
+    }
+
+    static void paint_debugger(HWND hwnd)
+    {
+        PAINTSTRUCT ps;
+        HDC dc=BeginPaint(hwnd,&ps);
+        RECT client; GetClientRect(hwnd,&client);
+        fill_rect(dc,client,C_BG);
+        RECT cpu,stack,code,memory,bottom;
+        layout_rects(hwnd,cpu,stack,code,memory,bottom);
+        button(dc,g_runRect,"▶  Run  F5",true);
+        button(dc,g_stepRect,"Step  F11",false);
+        button(dc,g_overRect,"Step over  F10",false);
+        RECT status={g_overRect.right+16,7,client.right-8,35};
+        draw_text(dc,"Z80 DEBUGGER  |  PAUSED",status,C_MUTED,g_boldFont);
+        draw_cpu(dc,cpu);
+        draw_stack(dc,stack);
+        draw_code(dc,code);
+        draw_memory(dc,memory);
+        draw_bottom(dc,bottom);
+        EndPaint(hwnd,&ps);
     }
 
     static void resume_emulation()
     {
-        if (g_cpu)
-            g_cpu->dbgbreak = 0;
-        dbgbreak = 0;
+        if (g_cpu) g_cpu->dbgbreak=0;
+        dbgbreak=0;
     }
 
-    static LRESULT CALLBACK DebuggerWndProc(HWND hwnd, UINT message,
-        WPARAM wParam, LPARAM lParam)
+    static LRESULT CALLBACK DebuggerWndProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
     {
-        switch (message)
-        {
+        switch(message) {
         case WM_CREATE:
-            g_window = hwnd;
-            g_runButton = make_control("BUTTON", "Run (F5)", BS_PUSHBUTTON, ID_DEBUG_RUN);
-            g_stepButton = make_control("BUTTON", "Step (F11)", BS_PUSHBUTTON, ID_DEBUG_STEP);
-            g_overButton = make_control("BUTTON", "Step over (F10)", BS_PUSHBUTTON, ID_DEBUG_OVER);
-
-            g_cpuPanel = make_control("BUTTON", "CPU", BS_GROUPBOX, 0);
-            g_codePanel = make_control("BUTTON", "Code", BS_GROUPBOX, 0);
-            g_memoryPanel = make_control("BUTTON", "Memory", BS_GROUPBOX, 0);
-            g_stackPanel = make_control("BUTTON", "Stack", BS_GROUPBOX, 0);
-
-            g_cpuText = make_control("STATIC", "", SS_LEFT | SS_NOPREFIX, ID_DEBUG_CPU);
-            g_codeText = make_control("STATIC", "", SS_LEFT | SS_NOPREFIX, ID_DEBUG_CODE);
-            g_memoryText = make_control("STATIC", "", SS_LEFT | SS_NOPREFIX, ID_DEBUG_MEMORY);
-            g_stackText = make_control("STATIC", "", SS_LEFT | SS_NOPREFIX, ID_DEBUG_STACK);
-
-            g_font = CreateFontA(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
-            {
-                HWND controls[] = {
-                    g_runButton, g_stepButton, g_overButton,
-                    g_cpuPanel, g_codePanel, g_memoryPanel, g_stackPanel,
-                    g_cpuText, g_codeText, g_memoryText, g_stackText
-                };
-                for (unsigned i = 0; i < _countof(controls); ++i)
-                    if (controls[i])
-                        SendMessage(controls[i], WM_SETFONT, (WPARAM)g_font, TRUE);
-            }
-            SetTimer(hwnd, ID_DEBUG_TIMER, 150, nullptr);
-            layout_controls(hwnd);
-            refresh_text();
+            g_window=hwnd;
+            g_font=CreateFontA(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,ANSI_CHARSET,
+                OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FIXED_PITCH|FF_MODERN,"Consolas");
+            g_boldFont=CreateFontA(-14,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,ANSI_CHARSET,
+                OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FIXED_PITCH|FF_MODERN,"Consolas");
+            g_smallFont=CreateFontA(-12,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,ANSI_CHARSET,
+                OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FIXED_PITCH|FF_MODERN,"Consolas");
+            SetTimer(hwnd,ID_DEBUG_TIMER,150,nullptr);
             return 0;
-
-        case WM_SIZE:
-            layout_controls(hwnd);
-            return 0;
-
-        case WM_GETMINMAXINFO:
-            ((MINMAXINFO*)lParam)->ptMinTrackSize.x = 900;
-            ((MINMAXINFO*)lParam)->ptMinTrackSize.y = 620;
-            return 0;
-
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: paint_debugger(hwnd); return 0;
+        case WM_SIZE: InvalidateRect(hwnd,nullptr,FALSE); return 0;
         case WM_TIMER:
-            if (wParam == ID_DEBUG_TIMER)
-                refresh_text();
+            if (wParam==ID_DEBUG_TIMER) InvalidateRect(hwnd,nullptr,FALSE);
             return 0;
-
-        case WM_COMMAND:
-            if (HIWORD(wParam) == BN_CLICKED)
-            {
-                switch (LOWORD(wParam))
-                {
-                case ID_DEBUG_RUN:
-                    resume_emulation();
-                    return 0;
-                case ID_DEBUG_STEP:
-                    mon_step();
-                    refresh_text();
-                    return 0;
-                case ID_DEBUG_OVER:
-                    mon_stepover();
-                    refresh_text();
-                    return 0;
-                }
+        case WM_LBUTTONDOWN: {
+            int x=LOWORD(lParam),y=HIWORD(lParam);
+            if (PtInRect(&g_runRect,POINT{x,y})) { resume_emulation(); return 0; }
+            if (PtInRect(&g_stepRect,POINT{x,y})) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_overRect,POINT{x,y})) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            for (int i=0;i<3;++i) if (PtInRect(&g_tabRects[i],POINT{x,y})) {
+                g_activeTab=i; InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
+            return 0;
+        }
+        case WM_KEYDOWN:
+            if (wParam==VK_F5) { resume_emulation(); return 0; }
+            if (wParam==VK_F11) { mon_step(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (wParam==VK_F10) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (wParam==VK_ESCAPE) { resume_emulation(); return 0; }
             break;
-
+        case WM_GETMINMAXINFO:
+            ((MINMAXINFO*)lParam)->ptMinTrackSize.x=1100;
+            ((MINMAXINFO*)lParam)->ptMinTrackSize.y=650;
+            return 0;
         case WM_CLOSE:
             resume_emulation();
             DestroyWindow(hwnd);
             return 0;
-
         case WM_DESTROY:
-            KillTimer(hwnd, ID_DEBUG_TIMER);
-            if (g_font)
-            {
-                DeleteObject(g_font);
-                g_font = nullptr;
-            }
-            g_window = nullptr;
-            g_cpuPanel = g_codePanel = g_memoryPanel = g_stackPanel = nullptr;
-            g_runButton = g_stepButton = g_overButton = nullptr;
-            g_cpuText = g_codeText = g_memoryText = g_stackText = nullptr;
+            KillTimer(hwnd,ID_DEBUG_TIMER);
+            if (g_font) { DeleteObject(g_font); g_font=nullptr; }
+            if (g_boldFont) { DeleteObject(g_boldFont); g_boldFont=nullptr; }
+            if (g_smallFont) { DeleteObject(g_smallFont); g_smallFont=nullptr; }
+            g_window=nullptr;
             return 0;
         }
-        return DefWindowProc(hwnd, message, wParam, lParam);
+        return DefWindowProc(hwnd,message,wParam,lParam);
     }
 }
 
 bool debugger_window_open(Z80 *cpu)
 {
-    g_cpu = cpu;
-    if (g_window)
-    {
-        ShowWindow(g_window, SW_SHOW);
+    g_cpu=cpu;
+    if (g_window) {
+        ShowWindow(g_window,SW_SHOW);
         SetForegroundWindow(g_window);
-        refresh_text();
+        InvalidateRect(g_window,nullptr,FALSE);
         return true;
     }
-
-    WNDCLASSEX wc = {};
-    wc.cbSize = sizeof(wc);
-    wc.lpfnWndProc = DebuggerWndProc;
-    wc.hInstance = hIn ? hIn : GetModuleHandle(nullptr);
-    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-    wc.lpszClassName = DebuggerClass;
-
-    if (!RegisterClassEx(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
-        return false;
-
-    g_window = CreateWindowEx(WS_EX_APPWINDOW, DebuggerClass,
-        "Project131 - Z80 Debugger",
-        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-        CW_USEDEFAULT, CW_USEDEFAULT, 1180, 820,
-        nullptr, nullptr, wc.hInstance, nullptr);
-
-    if (!g_window)
-        return false;
-
-    ShowWindow(g_window, SW_SHOW);
+    WNDCLASSEX wc={};
+    wc.cbSize=sizeof(wc);
+    wc.lpfnWndProc=DebuggerWndProc;
+    wc.hInstance=hIn?hIn:GetModuleHandle(nullptr);
+    wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+    wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
+    wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
+    wc.lpszClassName=DebuggerClass;
+    if (!RegisterClassEx(&wc) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) return false;
+    g_window=CreateWindowEx(WS_EX_APPWINDOW,DebuggerClass,"Project131 - Debugger",
+        WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1500,900,
+        nullptr,nullptr,wc.hInstance,nullptr);
+    if (!g_window) return false;
+    ShowWindow(g_window,SW_SHOW);
     UpdateWindow(g_window);
     SetForegroundWindow(g_window);
-    refresh_text();
     return true;
 }
 
 void debugger_window_refresh()
 {
-    refresh_text();
+    if (g_window) InvalidateRect(g_window,nullptr,FALSE);
 }
 
-bool debugger_window_is_open()
-{
-    return g_window != nullptr;
-}
+bool debugger_window_is_open() { return g_window!=nullptr; }
 
 void debugger_window_close()
 {
-    if (g_window)
-        DestroyWindow(g_window);
-    g_window = nullptr;
-    g_cpu = nullptr;
+    if (g_window) DestroyWindow(g_window);
+    g_window=nullptr;
+    g_cpu=nullptr;
 }
 
 #else
