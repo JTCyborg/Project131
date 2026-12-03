@@ -372,7 +372,12 @@ namespace
 
     static bool select_bank_map_row(unsigned rowIndex)
     {
-        if (rowIndex < 4) return false;
+        if (rowIndex < 4) {
+            g_memoryPhysicalBase = nullptr;
+            g_memoryPhysicalLabel[0] = 0;
+            g_memoryTopAddress = g_cpu ? ((g_cpu->pc / 16) * 16) : 0;
+            return true;
+        }
         unsigned pageIndex = rowIndex - 4;
         unsigned ramPages = (unsigned)temp.ram_mask + 1;
         unsigned romPages = (unsigned)temp.rom_mask + 1;
