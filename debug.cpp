@@ -208,7 +208,6 @@ static bool debug_native_window(Z80 *cpu)
       Sleep(10);
    }
 
-   debugger_window_close();
    *prevcpu = *cpu;
    cpu->SetLastT();
    OnExitGui();
