@@ -394,7 +394,7 @@ namespace
             }
             return 0;
         case WM_MOUSEWHEEL: {
-            POINT pt={GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam)};
+            POINT pt={(short)LOWORD(lParam),(short)HIWORD(lParam)};
             ScreenToClient(hwnd,&pt);
             int notches=(short)HIWORD(wParam)/WHEEL_DELTA;
             if (!notches) return 0;
