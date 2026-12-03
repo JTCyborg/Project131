@@ -28,7 +28,8 @@ namespace
     static HFONT g_smallFont;
     static Z80 *g_cpu;
     static int g_activeTab = TAB_IMMEDIATE;
-    static RECT g_resetRect, g_hardResetRect, g_nmiRect;
+    static RECT g_resetRect, g_hardResetRect, g_nmiRect, g_videoRect;
+    static bool g_videoAlwaysOnTop = false;
     static RECT g_cpuSelectRect;
     static RECT g_pauseRect, g_overRect, g_stepRect, g_outRect;
     static RECT g_bpxAddRect, g_bpxDeleteRect;
@@ -139,6 +140,7 @@ namespace
         g_resetRect = { m, 7, m + 78, 35 };
         g_hardResetRect = { m + 85, 7, m + 190, 35 };
         g_nmiRect = { m + 197, 7, m + 267, 35 };
+        g_videoRect = { m + 274, 7, m + 354, 35 };
         const int right = w - m;
         g_outRect = { right - 105, 7, right, 35 };
         g_stepRect = { right - 214, 7, right - 109, 35 };
@@ -831,6 +833,7 @@ namespace
         button(dc,g_resetRect,"Reset",false);
         button(dc,g_hardResetRect,"Hard Reset",false);
         button(dc,g_nmiRect,"NMI",false);
+        button(dc,g_videoRect,g_videoAlwaysOnTop ? "Video: ON" : "Video",g_videoAlwaysOnTop);
         button(dc,g_pauseRect,"Pause / Run",true);
         button(dc,g_overRect,"Over  F10",false);
         button(dc,g_stepRect,"Into  F11",false);
@@ -1149,6 +1152,14 @@ namespace
             if (PtInRect(&g_resetRect,POINT{x,y})) { main_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_hardResetRect,POINT{x,y})) { main_hard_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_nmiRect,POINT{x,y})) { main_nmi(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
+            if (PtInRect(&g_videoRect,POINT{x,y})) {
+                g_videoAlwaysOnTop = !g_videoAlwaysOnTop;
+                if (IsWindow(wnd))
+                    SetWindowPos(wnd, g_videoAlwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST,
+                        0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                InvalidateRect(hwnd,nullptr,FALSE);
+                return 0;
+            }
             if (PtInRect(&g_pauseRect,POINT{x,y})) {
                 if (dbgbreak) resume_emulation(); else main_pause_toggle();
                 InvalidateRect(hwnd,nullptr,FALSE); return 0;
@@ -1250,6 +1261,12 @@ namespace
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
+            if (g_videoAlwaysOnTop) {
+                g_videoAlwaysOnTop = false;
+                if (IsWindow(wnd))
+                    SetWindowPos(wnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
             KillTimer(hwnd,ID_DEBUG_TIMER);
             if (g_font) { DeleteObject(g_font); g_font=nullptr; }
             if (g_boldFont) { DeleteObject(g_boldFont); g_boldFont=nullptr; }
