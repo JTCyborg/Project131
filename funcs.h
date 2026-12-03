@@ -26,7 +26,13 @@ void reset_tape();
 unsigned char tape_bit();
 
 void out(unsigned port, unsigned char val);
-void log_port_ef(unsigned char val);
+void log_port_ef(unsigned char val, unsigned cpu);
+void port_ef_log_initialize();
+void port_ef_log_set_default_from_file(const char *source_file);
+void port_ef_log_set_enabled(unsigned cpu, bool enabled);
+bool port_ef_log_is_enabled(unsigned cpu);
+void port_ef_log_get_path(unsigned cpu, char *buffer, unsigned buffer_size);
+void port_ef_log_set_path(unsigned cpu, const char *path);
 unsigned char in(unsigned port);
 void set_banks();
 
