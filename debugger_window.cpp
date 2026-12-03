@@ -1,6 +1,7 @@
 #include "std.h"
 
 #include "emul.h"
+#include "fdd.h"
 #include "vars.h"
 #include "debug.h"
 #include "dbgtrace.h"
