@@ -182,7 +182,7 @@ static bool debug_native_window(Z80 *cpu)
 
    if (!debugger_window_open(cpu))
    {
-      OnExitGui(false);
+      OnExitGui();
       return false;
    }
 
@@ -211,7 +211,7 @@ static bool debug_native_window(Z80 *cpu)
    debugger_window_close();
    *prevcpu = *cpu;
    cpu->SetLastT();
-   OnExitGui(false);
+   OnExitGui();
    return true;
 }
 
