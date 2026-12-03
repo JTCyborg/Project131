@@ -4,6 +4,7 @@
 #include "fdd.h"
 #include "vars.h"
 #include "debug.h"
+#include "dbgcmd.h"
 #include "dbgtrace.h"
 #include "dbgbpx.h"
 #include "emulkeys.h"
