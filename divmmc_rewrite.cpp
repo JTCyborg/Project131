@@ -1,4 +1,9 @@
 #include "std.h"
+
+#ifndef DIVMMC_LOG
+#define DIVMMC_LOG(...) ((void)0)
+#endif
+
 #include "emul.h"
 #include "vars.h"
 #include "divmmc.h"
@@ -311,10 +316,10 @@ namespace
             break;
         }
         if (cmd == 17 || cmd == 18)
-            printf("[DIVMMC] SD-READ CMD%u CARD=%u SECTOR=%lu RESULT=%s IDLE=%d\n",
+            DIVMMC_LOG("[DIVMMC] SD-READ CMD%u CARD=%u SECTOR=%lu RESULT=%s IDLE=%d\n",
                 cmd, g_card, read_sector_number, read_ok ? "OK" : "FAIL", c.idle ? 1 : 0);
         else
-            printf("[DIVMMC] SD-CMD CMD%u CARD=%u ARG=%08lX IDLE=%d RSP=%u\n",
+            DIVMMC_LOG("[DIVMMC] SD-CMD CMD%u CARD=%u ARG=%08lX IDLE=%d RSP=%u\n",
                 cmd, g_card, arg, c.idle ? 1 : 0, c.response_size);
     }
     static void card_write_byte(unsigned char b)
@@ -418,7 +423,7 @@ namespace
                     const unsigned pos = g_spi_trace_response_pos;
                     if (pos == 2)
                     {
-                        printf("[DIVMMC] SPI-DATA TOKEN SECTOR=%lu SD=%02X CPU=%02X MATCH=%d\n",
+                        DIVMMC_LOG("[DIVMMC] SPI-DATA TOKEN SECTOR=%lu SD=%02X CPU=%02X MATCH=%d\n",
                             trace_card.trace_sector, g_card_rx, g_spi_cpu,
                             g_card_rx == g_spi_cpu ? 1 : 0);
                     }
@@ -432,18 +437,18 @@ namespace
                             ++trace_card.trace_payload_mismatch;
                         if (index < 8 || index >= 504 || g_card_rx != g_spi_cpu)
                         {
-                            printf("[DIVMMC] SPI-DATA BYTE SECTOR=%lu INDEX=%u SD=%02X CPU=%02X MATCH=%d\n",
+                            DIVMMC_LOG("[DIVMMC] SPI-DATA BYTE SECTOR=%lu INDEX=%u SD=%02X CPU=%02X MATCH=%d\n",
                                 trace_card.trace_sector, index, g_card_rx, g_spi_cpu,
                                 g_card_rx == g_spi_cpu ? 1 : 0);
                         }
                     }
                     else if (pos >= 515)
                     {
-                        printf("[DIVMMC] SPI-DATA CRC SECTOR=%lu INDEX=%u BYTE=%02X\n",
+                        DIVMMC_LOG("[DIVMMC] SPI-DATA CRC SECTOR=%lu INDEX=%u BYTE=%02X\n",
                             trace_card.trace_sector, pos - 515, g_spi_cpu);
                         if (pos == 516)
                         {
-                            printf("[DIVMMC] SPI-DATA END SECTOR=%lu BYTES=%u MISMATCH=%u SOURCE_HASH=%08X CPU_HASH=%08X\n",
+                            DIVMMC_LOG("[DIVMMC] SPI-DATA END SECTOR=%lu BYTES=%u MISMATCH=%u SOURCE_HASH=%08X CPU_HASH=%08X\n",
                                 trace_card.trace_sector, trace_card.trace_payload_bytes,
                                 trace_card.trace_payload_mismatch,
                                 trace_card.trace_source_hash, trace_card.trace_cpu_hash);
@@ -457,7 +462,7 @@ namespace
                 if (g_spi_byte_trace_count < 8192)
                 {
                     ++g_spi_byte_trace_count;
-                    printf("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%02X SELECTED=%u MOSI=%02X CARD-RX=%02X CPU=%02X T=%llu\n",
+                    DIVMMC_LOG("[DIVMMC] SPI-BYTE n=%u PC=%04X CS=%02X SELECTED=%u MOSI=%02X CARD-RX=%02X CPU=%02X T=%llu\n",
                         g_spi_byte_trace_count, g_spi_pc & 0xFFFF, g_cs_value,
                         g_cs_valid ? 1 : 0, g_mosi, g_card_rx, g_spi_cpu,
                         (unsigned long long)g_last_time);
@@ -573,7 +578,7 @@ void divmmc_reset()
     g_card_rx = 0xFF; g_spi_pc = 0;
     g_spi_byte_trace_count = 0; g_spi_io_trace_count = 0;
     g_spi_trace_byte_active = false; g_spi_trace_response_pos = 0;
-    printf("[DIVMMC] REWRITE RESET enabled=%d ROM=%s CS0=%lu sectors CS1=%lu sectors\n",
+    DIVMMC_LOG("[DIVMMC] REWRITE RESET enabled=%d ROM=%s CS0=%lu sectors CS1=%lu sectors\n",
         g_enabled ? 1 : 0, path, g_cards[0].sectors, g_cards[1].sectors);
 }
 
@@ -619,7 +624,7 @@ void divmmc_write_control(unsigned char value)
     // memory as the shadow ROM. Clearing CONMEM alone does not remove it.
     if (g_conmem) g_shadow_rom_active = true;
     if (old_conmem != g_conmem || old_mapram != g_mapram || old_bank != g_bank)
-        printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u LOWER_MAPRAM=%d UPPER_WR=%d SHADOW=%d\n",
+        DIVMMC_LOG("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u LOWER_MAPRAM=%d UPPER_WR=%d SHADOW=%d\n",
             value, g_conmem ? 1 : 0, g_mapram ? 1 : 0, g_bank,
             g_lower_bank_is_mapram ? 1 : 0, g_upper_bank_writable ? 1 : 0,
             g_shadow_rom_active ? 1 : 0);
@@ -692,7 +697,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     if (map3d)
     {
         if (!g_automap)
-            printf("[DIVMMC] AUTOMAP-SET SOURCE=3DXX FETCH=%04X\n", address);
+            DIVMMC_LOG("[DIVMMC] AUTOMAP-SET SOURCE=3DXX FETCH=%04X\n", address);
         g_automap = true;
         g_mapcond = true;
         paging(true);
@@ -714,7 +719,7 @@ void divmmc_m1_post_fetch()
     if (g_map_after)
     {
         if (!g_automap)
-            printf("[DIVMMC] AUTOMAP-SET SOURCE=ENTRY FETCH=%04X\n", g_transition_address);
+            DIVMMC_LOG("[DIVMMC] AUTOMAP-SET SOURCE=ENTRY FETCH=%04X\n", g_transition_address);
         g_automap = true;
         g_mapcond = true;
         paging(true);
@@ -722,7 +727,7 @@ void divmmc_m1_post_fetch()
     if (g_unmap_after)
     {
         if (g_automap)
-            printf("[DIVMMC] AUTOMAP-CLEAR FETCH=%04X\n", g_transition_address);
+            DIVMMC_LOG("[DIVMMC] AUTOMAP-CLEAR FETCH=%04X\n", g_transition_address);
         g_automap = false;
         g_mapcond = false;
         paging(false);
@@ -763,7 +768,7 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
         }
     }
     if (old_cs_value != g_cs_value || old_cs_valid != g_cs_valid)
-        printf("[DIVMMC] SD-CS VALUE=%02X PC=%04X SELECTED=%d CARD=%u\n",
+        DIVMMC_LOG("[DIVMMC] SD-CS VALUE=%02X PC=%04X SELECTED=%d CARD=%u\n",
             g_cs_value, pc & 0xFFFF, g_cs_valid ? 1 : 0, g_card);
 }
 void divmmc_sd_write(unsigned char value, unsigned pc)
@@ -776,7 +781,7 @@ void divmmc_sd_write(unsigned char value, unsigned pc)
     if (g_spi_io_trace_count < 512)
     {
         ++g_spi_io_trace_count;
-        printf("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\n",
+        DIVMMC_LOG("[DIVMMC] SPI-IO n=%u DIR=OUT PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\n",
             g_spi_io_trace_count, pc & 0xFFFF, value, now, g_spi_state,
             g_tstate, g_cs_value, g_cs_valid ? 1 : 0);
     }
@@ -797,7 +802,7 @@ unsigned char divmmc_sd_read(unsigned pc)
     if (g_spi_io_trace_count < 512)
     {
         ++g_spi_io_trace_count;
-        printf("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\n",
+        DIVMMC_LOG("[DIVMMC] SPI-IO n=%u DIR=IN PC=%04X DATA=%02X T=%llu STATE=%u TSTATE=%u CS=%02X SELECTED=%u\n",
             g_spi_io_trace_count, pc & 0xFFFF, g_spi_cpu, now, g_spi_state,
             g_tstate, g_cs_value, g_cs_valid ? 1 : 0);
     }
