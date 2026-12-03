@@ -48,6 +48,7 @@ namespace
     static unsigned g_memoryTopAddress;
     static unsigned g_lastPc;
     static bool g_scrollInitialized;
+    static int g_selectedCodeAddress = -1;
 
     static COLORREF C_BG       = RGB(25, 29, 35);
     static COLORREF C_PANEL    = RGB(34, 40, 48);
@@ -366,7 +367,9 @@ namespace
             RECT row={r.left+3,y-1,r.right-3,y+19};
             const bool isPc = (address & 0xffff) == (g_cpu->pc & 0xffff);
             const bool isBreakpoint = (g_cpu->membits[address & 0xffff] & MEMBITS_BPX) != 0;
-            if (isPc)
+            if (g_selectedCodeAddress == (int)(address & 0xffff))
+                fill_rect(dc,row,RGB(75,88,105));
+            else if (isPc)
                 fill_rect(dc,row,RGB(48,83,111));
             if (isBreakpoint) {
                 RECT mark={r.left+4,y,r.left+16,y+18};
@@ -857,6 +860,29 @@ namespace
                 if (!PtInRect(&thumb,mouse)) g_memoryTopAddress=min(memory_max_top(),(scroll_address(scrollbar_position_from_y(g_memoryScrollRect,y,g_scrollDragOffset),memory_max_top())/16)*16);
                 SetCapture(hwnd); InvalidateRect(hwnd,&g_memoryRect,FALSE); return 0;
             }
+            if (PtInRect(&g_codeRect, mouse) && y >= g_codeRect.top + 36 &&
+                y < g_codeRect.bottom - 4 && x < g_codeScrollRect.left - 4 && g_cpu) {
+                int row = (y - (g_codeRect.top + 36)) / 19;
+                unsigned address = g_codeTopAddress & 0xffff;
+                for (int i = 0; i < row; ++i) {
+                    char decoded[256];
+                    int length = disasm_line(address, decoded);
+                    if (length <= 0 || length > 4 || (unsigned)length > 0xffff - address) {
+                        address = 0x10000;
+                        break;
+                    }
+                    address += (unsigned)length;
+                }
+                if (address <= 0xffff) {
+                    char decoded[256];
+                    if (disasm_line(address, decoded) > 0) {
+                        g_selectedCodeAddress = (int)address;
+                        SetFocus(hwnd);
+                        InvalidateRect(hwnd, &g_codeRect, FALSE);
+                    }
+                }
+                return 0;
+            }
             if (PtInRect(&g_memoryRect, mouse) && y >= g_memoryRect.top + 36 &&
                 y < g_memoryRect.bottom - 4 && x < g_memoryScrollRect.left - 4) {
                 TEXTMETRICA metrics = {};
@@ -1028,6 +1054,14 @@ namespace
             return 0;
         }
         case WM_KEYDOWN:
+            if (wParam==VK_SPACE && g_cpu && g_selectedCodeAddress >= 0 && g_selectedCodeAddress <= 0xffff) {
+                unsigned address = (unsigned)g_selectedCodeAddress;
+                g_cpu->membits[address] ^= MEMBITS_BPX;
+                g_cpu->dbgchk = isbrk(*g_cpu);
+                InvalidateRect(hwnd, &g_codeRect, FALSE);
+                if (g_activeTab == TAB_BREAKPOINTS) InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
             if (wParam==VK_F5) { resume_emulation(); return 0; }
             if (wParam==VK_F11 && (GetKeyState(VK_SHIFT)&0x8000)) {
                 mon_exitsub(); InvalidateRect(hwnd,nullptr,FALSE); return 0;
@@ -1060,6 +1094,7 @@ bool debugger_window_open(Z80 *cpu)
 {
     g_cpu=cpu;
     g_codeTopAddress=cpu ? (cpu->pc&0xffff) : 0;
+    g_selectedCodeAddress=cpu ? (int)(cpu->pc&0xffff) : -1;
     g_memoryTopAddress=cpu ? ((cpu->pc/16)*16) : 0;
     g_memoryFollowPc=true;
     g_memoryCursorActive=false;
