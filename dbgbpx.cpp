@@ -509,7 +509,7 @@ static INT_PTR CALLBACK conddlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
    if (msg == WM_INITDIALOG)
    {
       FillCondBox(dlg, 0);
-      FillBpxBox(dlg, g_initialBpxAddress);
+      FillBpxBox(dlg, 0);
       FillMemBox(dlg, 0);
       SetFocus(GetDlgItem(dlg, IDE_CBP));
 
