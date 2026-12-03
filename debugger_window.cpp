@@ -555,8 +555,8 @@ namespace
         unsigned char *readBanks[4];
         unsigned char *writeBanks[4];
         for (unsigned slot = 0; slot < 4; ++slot) {
-            readBanks[slot] = readBanks[slot];
-            writeBanks[slot] = writeBanks[slot];
+            readBanks[slot] = bankr[slot];
+            writeBanks[slot] = bankw[slot];
         }
 #ifdef MOD_GSZ80
         if (g_cpu && g_cpu->GetIdx() == 1) {
@@ -637,7 +637,7 @@ namespace
 #endif
                 }
                 unsigned readSlots=0, writeSlots=0;
-                if (base && !isGs) {
+                if (base) {
                     for (unsigned slot=0;slot<4;++slot) {
                         if (pointer_in_page(readBanks[slot],base,pages,page)) readSlots |= 1u<<slot;
                         if (pointer_in_page(writeBanks[slot],base,pages,page)) writeSlots |= 1u<<slot;
