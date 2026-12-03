@@ -322,3 +322,36 @@ The current C++ model uses a similar 16-phase transfer, but the existing global 
 5. Reconcile the configured image path string with the user's stated `tbblue.mmc` selection in the next manifest/log.
 
 **Status:** the TBBlue FAT16 structure and its on-disk file chains are validated; runtime CMD17 requests correlate with the image's sectors. Actual byte-for-byte SPI delivery and ESXDOS file-API transfer results remain unverified. No emulator fix, successful full boot, or successful system-file handoff is claimed.
+
+
+## Diagnostic instrumentation committed — SPI payload and ESXDOS file API
+
+**Commits on `feature/divmmc-clean-rewrite`:**
+- `1bf0f83f46ce34b7734bc00d841694e3d7463339` — targeted CMD17 payload tracing in `divmmc_rewrite.cpp`.
+- `2382df10dd0c78f09091d449a9b19fef0ab21fc6` — corrected trace line endings.
+- `e2892ea48413713b124dc5d91779c4f555d0ebc7` — ESXDOS file API entry/return tracing in `z80_main.inl`.
+- `87d2d05b15db5677fd5181356775388b647ceca2` — clear API trace nesting state on a new DivMMC entry.
+
+### New SPI trace
+
+For CMD17, the emulator now tracks the queued response through the 16-phase shifter:
+- data token: `SPI-DATA TOKEN`;
+- payload: `SPI-DATA BYTE` for indices 0–7 and 504–511, plus every mismatch;
+- CRC bytes: `SPI-DATA CRC`;
+- block summary: `SPI-DATA END`, with payload byte count, mismatch count, source-sector FNV-1a hash, and hash of bytes latched for the Z80.
+
+The source hash is calculated from the 512 bytes read from the image. The CPU hash is calculated from the byte value reconstructed by the SPI shifter at its final TState. A complete block with `BYTES=512 MISMATCH=0` and matching hashes establishes byte-for-byte agreement between the image sector and the shifter's latched data. Missing/short summaries or mismatches identify a concrete SPI transfer problem. The existing global 8192-byte idle/polling trace limit is left unchanged; this new trace is separately targeted at CMD17 data blocks.
+
+### New ESXDOS API trace
+
+At the DivMMC ROM API dispatcher:
+- `API-IN CODE=9A` logs the filename pointer contents and input registers for file open.
+- `API-OUT CODE=9A` logs the actual return registers/flags.
+- `API-IN/OUT CODE=9D` logs requested and returned BC, destination HL, descriptor A, flags, and other registers for file reads.
+- `API-IN/OUT CODE=9B` logs file close calls and results.
+
+The trace is observational only; it does not change CPU registers, memory, SD responses, or file operations. It keeps a small nested API frame stack and clears it on a fresh DivMMC entry.
+
+**Next run required:** build the current branch and run the same `tbblue.mmc` selection once. Upload the new complete split log. Inspect `API-IN/OUT` first to establish whether RTC open fails as expected, and the actual returned byte counts for ESXDOS.SYS, NMI.SYS and BETADISK.SYS. Then compare `SPI-DATA END` hashes and mismatch counts for sectors 2636–2643, 2644–2650 and 2620–2624.
+
+**Build/runtime status:** these diagnostic source changes are committed but have not been built or executed in this environment. No compile success or runtime result is claimed.
