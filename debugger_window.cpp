@@ -31,6 +31,8 @@ namespace
     static RECT g_resetRect, g_hardResetRect, g_nmiRect, g_videoRect, g_saveRect;
     static HWND g_saveWindow;
     static HWND g_saveSourceCombo, g_saveStartEdit, g_saveEndEdit, g_savePathEdit;
+    static HBRUSH g_saveBackgroundBrush;
+    static HBRUSH g_saveEditBrush;
     enum { ID_SAVE_SOURCE = 4101, ID_SAVE_START, ID_SAVE_END, ID_SAVE_PATH, ID_SAVE_BROWSE, ID_SAVE_OK, ID_SAVE_CANCEL };
     static bool g_videoAlwaysOnTop = false;
     static RECT g_cpuSelectRect;
@@ -920,7 +922,42 @@ namespace
 
     static void save_dialog_set_font(HWND control)
     {
-        SendMessage(control, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+        SendMessage(control, WM_SETFONT, (WPARAM)g_font, TRUE);
+    }
+
+    static void save_dialog_default_path(char *path, size_t capacity, bool disassembly)
+    {
+        if (!path || !capacity) return;
+        path[0] = 0;
+        char logPath[MAX_PATH] = {};
+        unsigned cpuIndex = g_cpu ? g_cpu->GetIdx() : 0;
+        port_ef_log_get_path(cpuIndex, logPath, sizeof(logPath));
+        if (logPath[0]) {
+            char *slash1 = strrchr(logPath, '\\\\');
+            char *slash2 = strrchr(logPath, '/');
+            char *slash = slash1;
+            if (!slash || (slash2 && slash2 > slash)) slash = slash2;
+            if (slash) {
+                size_t directoryLength = (size_t)(slash - logPath + 1);
+                if (directoryLength + 16 < capacity) {
+                    memcpy(path, logPath, directoryLength);
+                    path[directoryLength] = 0;
+                }
+            }
+        }
+        const char *name = disassembly ? "code.asm" : "memory.bin";
+        if (strlen(path) + strlen(name) < capacity)
+            strcat(path, name);
+    }
+
+    static void save_dialog_update_path_extension()
+    {
+        if (!g_savePathEdit || !g_saveSourceCombo) return;
+        char path[MAX_PATH] = {};
+        GetWindowTextA(g_savePathEdit, path, sizeof(path));
+        save_dialog_set_extension(path, sizeof(path),
+            SendMessage(g_saveSourceCombo, CB_GETCURSEL, 0, 0) == 0 ? ".asm" : ".bin");
+        SetWindowTextA(g_savePathEdit, path);
     }
 
     static void save_dialog_set_extension(char *path, size_t capacity, const char *extension)
@@ -1009,7 +1046,7 @@ namespace
         case WM_CREATE: {
             HWND owner = GetWindow(hwnd, GW_OWNER);
             if (owner) EnableWindow(owner, FALSE);
-            CreateWindowExA(0, "STATIC", "Source:", WS_CHILD | WS_VISIBLE,
+            CreateWindowExA(0, "STATIC", "SOURCE", WS_CHILD | WS_VISIBLE,
                 18, 18, 78, 22, hwnd, nullptr, hIn, nullptr);
             g_saveSourceCombo = CreateWindowExA(WS_EX_CLIENTEDGE, "COMBOBOX", "",
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -1029,23 +1066,66 @@ namespace
                 325, 55, 100, 24, hwnd, (HMENU)ID_SAVE_END, hIn, nullptr);
             CreateWindowExA(0, "STATIC", "File:", WS_CHILD | WS_VISIBLE,
                 18, 96, 78, 22, hwnd, nullptr, hIn, nullptr);
-            g_savePathEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "code.asm",
+            char defaultPath[MAX_PATH] = {};
+            save_dialog_default_path(defaultPath, sizeof(defaultPath), true);
+            g_savePathEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", defaultPath,
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
                 105, 94, 325, 24, hwnd, (HMENU)ID_SAVE_PATH, hIn, nullptr);
             HWND browse = CreateWindowExA(0, "BUTTON", "Browse...",
-                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                 438, 93, 88, 26, hwnd, (HMENU)ID_SAVE_BROWSE, hIn, nullptr);
             HWND save = CreateWindowExA(0, "BUTTON", "Save",
-                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                 350, 143, 82, 28, hwnd, (HMENU)ID_SAVE_OK, hIn, nullptr);
             HWND cancel = CreateWindowExA(0, "BUTTON", "Cancel",
-                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                 444, 143, 82, 28, hwnd, (HMENU)ID_SAVE_CANCEL, hIn, nullptr);
             HWND controls[] = {g_saveSourceCombo,g_saveStartEdit,g_saveEndEdit,g_savePathEdit,browse,save,cancel};
             for (unsigned i=0;i<_countof(controls);++i) save_dialog_set_font(controls[i]);
             return 0;
         }
+        case WM_CTLCOLORDLG:
+            return (LRESULT)g_saveBackgroundBrush;
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX: {
+            HDC dc = (HDC)wParam;
+            SetTextColor(dc, C_TEXT);
+            SetBkColor(dc, C_PANEL2);
+            return (LRESULT)g_saveEditBrush;
+        }
+        case WM_CTLCOLORSTATIC: {
+            HDC dc = (HDC)wParam;
+            SetTextColor(dc, C_MUTED);
+            SetBkMode(dc, TRANSPARENT);
+            return (LRESULT)g_saveBackgroundBrush;
+        }
+        case WM_DRAWITEM: {
+            DRAWITEMSTRUCT *item = (DRAWITEMSTRUCT *)lParam;
+            if (item && item->CtlType == ODT_BUTTON) {
+                bool primary = item->CtlID == ID_SAVE_OK;
+                HBRUSH face = CreateSolidBrush(primary ? RGB(40,105,160) : RGB(48,57,68));
+                FillRect(item->hDC, &item->rcItem, face);
+                DeleteObject(face);
+                HBRUSH border = CreateSolidBrush(C_BORDER);
+                FrameRect(item->hDC, &item->rcItem, border);
+                DeleteObject(border);
+                SetBkMode(item->hDC, TRANSPARENT);
+                SetTextColor(item->hDC, RGB(245,248,251));
+                HFONT oldFont = (HFONT)SelectObject(item->hDC, g_smallFont);
+                char caption[64] = {};
+                GetWindowTextA(item->hwndItem, caption, sizeof(caption));
+                DrawTextA(item->hDC, caption, -1, (RECT *)&item->rcItem, DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+                SelectObject(item->hDC, oldFont);
+                if (item->itemState & ODS_FOCUS) DrawFocusRect(item->hDC, &item->rcItem);
+                return TRUE;
+            }
+            break;
+        }
         case WM_COMMAND:
+            if (LOWORD(wParam) == ID_SAVE_SOURCE && HIWORD(wParam) == CBN_SELCHANGE) {
+                save_dialog_update_path_extension();
+                return 0;
+            }
             switch (LOWORD(wParam)) {
             case ID_SAVE_BROWSE: {
                 char path[MAX_PATH] = {};
@@ -1074,10 +1154,21 @@ namespace
                 return 0;
             }
             break;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            RECT client; GetClientRect(hwnd, &client);
+            fill_rect(dc, client, C_BG);
+            panel(dc, {8,8,client.right-8,client.bottom-8}, "SAVE MEMORY / DISASSEMBLY");
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
         case WM_CLOSE:
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY: {
+            if (g_saveBackgroundBrush) { DeleteObject(g_saveBackgroundBrush); g_saveBackgroundBrush = nullptr; }
+            if (g_saveEditBrush) { DeleteObject(g_saveEditBrush); g_saveEditBrush = nullptr; }
             HWND owner = GetWindow(hwnd, GW_OWNER);
             if (owner) {
                 EnableWindow(owner, TRUE);
@@ -1102,7 +1193,8 @@ namespace
         wc.lpfnWndProc = SaveDialogWndProc;
         wc.hInstance = hIn ? hIn : GetModuleHandle(nullptr);
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.hbrBackground = g_saveBackgroundBrush = CreateSolidBrush(C_BG);
+        g_saveEditBrush = CreateSolidBrush(C_PANEL2);
         wc.lpszClassName = "PROJECT131_DEBUGGER_SAVE";
         if (!RegisterClassExA(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
             return;
