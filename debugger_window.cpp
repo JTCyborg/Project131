@@ -1054,7 +1054,7 @@ namespace
             return 0;
         }
         case WM_KEYDOWN:
-            if (wParam==VK_SPACE && g_cpu && g_selectedCodeAddress >= 0 && g_selectedCodeAddress <= 0xffff) {
+            if (wParam==VK_SPACE && !(lParam & (1L << 30)) && g_cpu && g_selectedCodeAddress >= 0 && g_selectedCodeAddress <= 0xffff) {
                 unsigned address = (unsigned)g_selectedCodeAddress;
                 g_cpu->membits[address] ^= MEMBITS_BPX;
                 g_cpu->dbgchk = isbrk(*g_cpu);
