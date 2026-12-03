@@ -94,7 +94,7 @@ namespace
         int top = toolbar + m;
         int mainBottom = h - bottomH - gap - m;
         int mainH = max(180, mainBottom - top);
-        int cpuW = 218, stackW = 168, memW = 400;
+        int cpuW = 218, stackW = 168, memW = 440;
         int codeW = max(190, w - 2*m - 3*gap - cpuW - stackW - memW);
         int x = m;
         cpu = { x, top, x + cpuW, mainBottom }; x += cpuW + gap;
@@ -250,20 +250,20 @@ namespace
         panel(dc,r,"MEMORY");
         if (!g_cpu) return;
         unsigned address=g_memoryTopAddress&0xffff;
-        char line[160], ascii[17];
+        char line[192], ascii[13];
         int y=r.top+36;
         for (unsigned row=0;row<24 && y+19<r.bottom-4;++row) {
             char *p=line;
             p+=sprintf(p,"%04X  ",address&0xffff);
-            for (unsigned col=0;col<8;++col) {
+            for (unsigned col=0;col<12;++col) {
                 unsigned char v=g_cpu->DirectRm((address+col)&0xffff);
                 p+=sprintf(p,"%02X ",v);
                 ascii[col]=(v>=32 && v<127)?char(v):'.';
             }
-            ascii[8]=0;
+            ascii[12]=0;
             sprintf(p," %s",ascii);
             draw_text(dc,line,{r.left+7,y,g_memoryScrollRect.left-5,y+18},C_TEXT,g_smallFont);
-            address=(address+8)&0xffff;
+            address=(address+12)&0xffff;
             y+=19;
         }
         draw_scrollbar(dc, g_memoryScrollRect, g_memoryTopAddress);
