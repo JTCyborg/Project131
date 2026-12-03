@@ -272,6 +272,65 @@ void Z80FAST step()
    const unsigned trace_a = cpu.a, trace_f = cpu.f;
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
+
+   // Trace ESXDOS RST08 file APIs. APICALL exchanges the caller's return
+   // address with HL at #0998, dispatches the API, then returns to #09B8.
+   // Capture input registers/path and the API's actual output registers.
+   struct DivMMCAPITraceFrame {
+      unsigned code, return_pc, a, f, bc, de, hl, ix, iy, sp;
+      char path[80];
+   };
+   static DivMMCAPITraceFrame divmmc_api_trace_stack[16];
+   static unsigned divmmc_api_trace_depth = 0;
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x0998) {
+      const unsigned return_pc = (unsigned)rm(cpu.sp) |
+         ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8);
+      const unsigned api_code = rm(return_pc);
+      if (divmmc_api_trace_depth < 16) {
+         DivMMCAPITraceFrame& frame =
+            divmmc_api_trace_stack[divmmc_api_trace_depth++];
+         frame.code = api_code;
+         frame.return_pc = return_pc;
+         frame.a = cpu.a & 0xFF;
+         frame.f = cpu.f & 0xFF;
+         frame.bc = cpu.bc & 0xFFFF;
+         frame.de = cpu.de & 0xFFFF;
+         frame.hl = cpu.hl & 0xFFFF;
+         frame.ix = cpu.ix & 0xFFFF;
+         frame.iy = cpu.iy & 0xFFFF;
+         frame.sp = cpu.sp & 0xFFFF;
+         frame.path[0] = 0;
+         if (api_code == 0x9A) {
+            unsigned p = frame.hl;
+            unsigned n = 0;
+            while (n < sizeof(frame.path) - 1) {
+               const unsigned char ch = rm(p++ & 0xFFFF);
+               if (!ch) break;
+               frame.path[n++] = (ch >= 32 && ch < 127) ? (char)ch : '?';
+            }
+            frame.path[n] = 0;
+         }
+         if (api_code == 0x9A || api_code == 0x9B || api_code == 0x9D) {
+            printf("[DIVMMC] API-IN CODE=%02X RET=%04X A=%02X F=%02X "
+               "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X PATH=%s\n",
+               frame.code, frame.return_pc, frame.a, frame.f, frame.bc,
+               frame.de, frame.hl, frame.ix, frame.iy, frame.sp, frame.path);
+         }
+      }
+   }
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x09B8 &&
+       divmmc_api_trace_depth) {
+      DivMMCAPITraceFrame& frame =
+         divmmc_api_trace_stack[--divmmc_api_trace_depth];
+      if (frame.code == 0x9A || frame.code == 0x9B || frame.code == 0x9D) {
+         printf("[DIVMMC] API-OUT CODE=%02X RET=%04X A=%02X F=%02X "
+            "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+            frame.code, frame.return_pc, cpu.a & 0xFF, cpu.f & 0xFF,
+            cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
+      }
+   }
+
    // Compact execution trace for DivMMC RST/interrupt-vector handoff.
    // It records the caller (RST 38), the mapped 0038 stub and its 1FFA return,
    // without changing paging or CPU execution.
