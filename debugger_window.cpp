@@ -384,9 +384,11 @@ namespace
     static bool select_bank_map_row(unsigned rowIndex)
     {
         if (rowIndex < 4) {
+            // Selecting a CPU window must show that window's own address range.
+            // Do not follow PC here: PC may belong to a different 16-KB window.
             g_memoryPhysicalBase = nullptr;
             g_memoryPhysicalLabel[0] = 0;
-            g_memoryTopAddress = g_cpu ? ((g_cpu->pc / 16) * 16) : 0;
+            g_memoryTopAddress = rowIndex * PAGE;
             return true;
         }
         unsigned pageIndex = rowIndex - 4;
