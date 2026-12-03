@@ -1,6 +1,7 @@
 #include "std.h"
 
 #include "emul.h"
+#include "funcs.h"
 #include "vars.h"
 #include "config.h"
 #include "dx.h"
