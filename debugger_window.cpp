@@ -9,6 +9,7 @@
 #include "dbgbpx.h"
 #include "emulkeys.h"
 #include "funcs.h"
+#include "z80.h"
 #include <commdlg.h>
 #ifdef MOD_GSZ80
 #include "gsz80.h"
@@ -64,6 +65,36 @@ namespace
     static unsigned g_lastPc;
     static bool g_scrollInitialized;
     static int g_selectedCodeAddress = -1;
+
+    // Use the CPU's mapped debug bus, not DirectMem, which bypasses overlays.
+    static unsigned char debugger_cpu_read(unsigned address)
+    {
+        address &= 0xffff;
+#ifdef MOD_GSZ80
+        if (g_cpu && g_cpu->GetIdx() == 1)
+            return z80gs::DbgXm(address);
+#endif
+        if (g_cpu && g_cpu->GetIdx() == 0)
+            return DbgXm(address);
+        return g_cpu ? (unsigned char)g_cpu->DirectRm(address) : 0xff;
+    }
+
+    static void debugger_cpu_write(unsigned address, unsigned char value)
+    {
+        address &= 0xffff;
+#ifdef MOD_GSZ80
+        if (g_cpu && g_cpu->GetIdx() == 1) {
+            z80gs::DbgWm(address, value);
+            return;
+        }
+#endif
+        if (g_cpu && g_cpu->GetIdx() == 0) {
+            DbgWm(address, value);
+            return;
+        }
+        if (g_cpu)
+            g_cpu->DirectWm(address, value);
+    }
 
     static COLORREF C_BG       = RGB(25, 29, 35);
     static COLORREF C_PANEL    = RGB(34, 40, 48);
@@ -452,7 +483,7 @@ namespace
             for (unsigned col=0;col<16 && address+col<addressLimit;++col) {
                 unsigned char v=g_memoryPhysicalBase
                     ? g_memoryPhysicalBase[address+col]
-                    : g_cpu->DirectRm(address+col);
+                    : debugger_cpu_read(address+col);
                 p+=sprintf(p,"%02X ",v);
                 ascii[col]=(v>=32 && v<127)?char(v):'.';
             }
@@ -1559,7 +1590,7 @@ namespace
                 if (g_memoryPhysicalBase)
                     const_cast<unsigned char *>(g_memoryPhysicalBase)[g_memoryCursorAddress] = value;
                 else
-                    g_cpu->DirectWm(g_memoryCursorAddress, value);
+                    debugger_cpu_write(g_memoryCursorAddress, value);
                 g_memoryEditHighNibble = false;
                 g_memoryCursorAddress = min(g_memoryCursorAddress + 1,
                     (g_memoryPhysicalBase ? PAGE : 0x10000u) - 1);
