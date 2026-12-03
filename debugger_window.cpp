@@ -176,6 +176,7 @@ namespace
         switch (message)
         {
         case WM_CREATE:
+            g_window = hwnd;
             g_runButton = make_control("BUTTON", "Run (F5)", BS_PUSHBUTTON, ID_DEBUG_RUN);
             g_stepButton = make_control("BUTTON", "Step (F11)", BS_PUSHBUTTON, ID_DEBUG_STEP);
             g_overButton = make_control("BUTTON", "Step over (F10)", BS_PUSHBUTTON, ID_DEBUG_OVER);
