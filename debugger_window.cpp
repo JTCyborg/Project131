@@ -82,7 +82,7 @@ namespace
     }
 
     // Disassemble bytes from the same selected-CPU debug bus used by MEMORY.
-    // The legacy debugger_disasm_line() reads CpuMgr.Cpu().DirectRm(), which bypasses
+    // The legacy disasm_line() reads CpuMgr.Cpu().DirectRm(), which bypasses
     // overlays and may target a different CPU than the debugger selection.
     static int debugger_disasm_line(unsigned address, char *line)
     {
