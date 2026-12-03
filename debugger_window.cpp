@@ -24,6 +24,7 @@ namespace
     static Z80 *g_cpu;
     static int g_activeTab = TAB_IMMEDIATE;
     static RECT g_resetRect, g_hardResetRect, g_nmiRect;
+    static RECT g_cpuSelectRect;
     static RECT g_pauseRect, g_overRect, g_stepRect, g_outRect;
     static RECT g_bpxAddRect, g_bpxDeleteRect;
     static int g_selectedBreakpointStart = -1;
@@ -137,9 +138,26 @@ namespace
         g_pauseRect = { right - 432, 7, right - 327, 35 };
     }
 
+    static const char *cpu_display_name(unsigned index, char *buffer, size_t bufferSize)
+    {
+        if (index == 0) return "MAIN Z80";
+        if (index == 1) return "NeoGS Z80";
+        _snprintf(buffer, bufferSize, "Z80 #%u", index);
+        buffer[bufferSize - 1] = 0;
+        return buffer;
+    }
+
     static void draw_cpu(HDC dc, RECT r)
     {
         panel(dc, r, "CPU");
+        if (CpuMgr.GetCount() > 1) {
+            char cpuName[32];
+            g_cpuSelectRect = { r.right - 108, r.top + 3, r.right - 7, r.top + 24 };
+            button(dc, g_cpuSelectRect,
+                cpu_display_name(CpuMgr.GetCurrentCpu(), cpuName, sizeof(cpuName)), true);
+        } else {
+            g_cpuSelectRect = {};
+        }
         if (!g_cpu) return;
         Z80 &c = *g_cpu;
         char s[128];
@@ -858,6 +876,23 @@ namespace
         case WM_LBUTTONDOWN: {
             int x=LOWORD(lParam),y=HIWORD(lParam);
             POINT mouse={x,y};
+            if (CpuMgr.GetCount() > 1 && PtInRect(&g_cpuSelectRect, mouse)) {
+                CpuMgr.SwitchCpu();
+                g_cpu = &CpuMgr.Cpu();
+                g_codeTopAddress = g_cpu->pc & 0xffff;
+                g_selectedCodeAddress = (int)(g_cpu->pc & 0xffff);
+                g_memoryTopAddress = (g_cpu->pc / 16) * 16;
+                g_memoryPhysicalBase = nullptr;
+                g_memoryPhysicalLabel[0] = 0;
+                g_memoryCursorActive = false;
+                g_memoryEditHighNibble = false;
+                g_memoryFollowPc = true;
+                g_lastPc = g_cpu->pc;
+                g_scrollInitialized = true;
+                g_selectedBreakpointStart = g_selectedBreakpointEnd = -1;
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
             if (PtInRect(&g_codeScrollRect,mouse)) {
                 RECT thumb=scrollbar_thumb(g_codeScrollRect,scroll_percent(g_codeTopAddress,code_max_top()));
                 g_scrollDrag=1;
