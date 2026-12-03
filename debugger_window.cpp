@@ -780,6 +780,20 @@ namespace
         dbgbreak=0;
     }
 
+    static bool toggle_selected_code_breakpoint()
+    {
+        if (!g_cpu || g_selectedCodeAddress < 0 || g_selectedCodeAddress > 0xffff)
+            return false;
+        const unsigned address = (unsigned)g_selectedCodeAddress;
+        if (g_cpu->membits[address] & MEMBITS_BPX)
+            g_cpu->membits[address] &= (unsigned char)~MEMBITS_BPX;
+        else
+            g_cpu->membits[address] |= MEMBITS_BPX;
+        g_cpu->dbgchk = isbrk(*g_cpu);
+        if (g_window) InvalidateRect(g_window, nullptr, FALSE);
+        return true;
+    }
+
     static LRESULT CALLBACK DebuggerWndProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
     {
         switch(message) {
@@ -1030,6 +1044,9 @@ namespace
             if (g_scrollDrag) { g_scrollDrag=0; ReleaseCapture(); return 0; }
             break;
         case WM_CHAR: {
+            // Fallback for hosts/input paths that deliver Space as WM_CHAR.
+            if (wParam == ' ' && toggle_selected_code_breakpoint())
+                return 0;
             if (!g_memoryCursorActive || !g_cpu) break;
             unsigned char ch = (unsigned char)wParam;
             unsigned nibble;
@@ -1054,18 +1071,9 @@ namespace
             return 0;
         }
         case WM_KEYDOWN:
-            if (wParam==VK_SPACE && !(lParam & (1L << 30)) && g_cpu && g_selectedCodeAddress >= 0 && g_selectedCodeAddress <= 0xffff) {
-                unsigned address = (unsigned)g_selectedCodeAddress;
-                // Set or clear only the execute-breakpoint flag; preserve read/write watches.
-                if (g_cpu->membits[address] & MEMBITS_BPX)
-                    g_cpu->membits[address] &= (unsigned char)~MEMBITS_BPX;
-                else
-                    g_cpu->membits[address] |= MEMBITS_BPX;
-                g_cpu->dbgchk = isbrk(*g_cpu);
-                InvalidateRect(hwnd, &g_codeRect, FALSE);
-                InvalidateRect(hwnd, nullptr, FALSE);
+            if (wParam==VK_SPACE && !(lParam & (1L << 30)) &&
+                toggle_selected_code_breakpoint())
                 return 0;
-            }
             if (wParam==VK_F5) { resume_emulation(); return 0; }
             if (wParam==VK_F11 && (GetKeyState(VK_SHIFT)&0x8000)) {
                 mon_exitsub(); InvalidateRect(hwnd,nullptr,FALSE); return 0;
