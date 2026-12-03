@@ -222,20 +222,44 @@ namespace
         draw_text(dc,s,{left,y,right,y+17},fdcColor,g_smallFont);
     }
 
+    static bool stack_word_looks_like_return(unsigned address)
+    {
+        if (!g_cpu) return false;
+        address &= 0xffff;
+        // A CALL return address normally follows a 3-byte CALL; an RST
+        // return address follows a one-byte RST. Confirm using the disassembler.
+        for (unsigned distance=1; distance<=4; ++distance) {
+            unsigned candidate=(address-distance)&0xffff;
+            char decoded[256];
+            int length=disasm_line(candidate,decoded);
+            if (length==(int)distance &&
+                (strstr(decoded,"CALL") || strstr(decoded,"RST")))
+                return true;
+        }
+        return false;
+    }
+
     static void draw_stack(HDC dc, RECT r)
     {
         panel(dc,r,"STACK");
         if (!g_cpu) return;
         char s[96];
-        unsigned a = g_cpu->sp;
+        unsigned sp = g_cpu->sp & 0xffff;
         int y = r.top + 37;
+        sprintf(s,"SP = %04X",sp);
+        draw_text(dc,s,{r.left+8,y,r.right-7,y+19},C_BLUEHI,g_boldFont);
+        y += 24;
         for (unsigned i=0;i<18 && y+19<r.bottom-5;++i) {
-            unsigned lo=g_cpu->DirectRm((a+i*2)&0xffff);
-            unsigned hi=g_cpu->DirectRm((a+i*2+1)&0xffff);
-            sprintf(s,"%04X  %02X %02X", (a+i*2)&0xffff,lo,hi);
-            RECT t={r.left+8,y,r.right-7,y+19};
-            if (!i) { fill_rect(dc,{r.left+3,y-1,r.right-3,y+19},RGB(43,75,91)); }
-            draw_text(dc,s,t,i?C_TEXT:C_BLUEHI,g_font);
+            unsigned address=(sp+i*2)&0xffff;
+            unsigned lo=g_cpu->DirectRm(address);
+            unsigned hi=g_cpu->DirectRm((address+1)&0xffff);
+            unsigned value=lo|(hi<<8);
+            bool returnLike=stack_word_looks_like_return(value);
+            sprintf(s,"%04X %02X %02X %04X%s",address,lo,hi,value,returnLike?" R?":"");
+            RECT row={r.left+3,y-1,r.right-3,y+19};
+            RECT t={r.left+7,y,r.right-7,y+18};
+            if (!i) fill_rect(dc,row,RGB(43,75,91));
+            draw_text(dc,s,t,i?C_TEXT:C_BLUEHI,g_smallFont);
             y+=20;
         }
     }
@@ -868,6 +892,24 @@ namespace
             }
             return 0;
         }
+        case WM_LBUTTONDBLCLK: {
+            POINT mouse={LOWORD(lParam),HIWORD(lParam)};
+            RECT cpu,stack,code,memory,bottom;
+            layout_rects(hwnd,cpu,stack,code,memory,bottom);
+            int firstRowY=stack.top+37+24;
+            if (g_cpu && PtInRect(&stack,mouse) && mouse.y>=firstRowY) {
+                unsigned row=(unsigned)(mouse.y-firstRowY)/20;
+                if (row<18 && firstRowY+(int)row*20+19<stack.bottom-5) {
+                    unsigned address=(g_cpu->sp+row*2)&0xffff;
+                    unsigned lo=g_cpu->DirectRm(address);
+                    unsigned hi=g_cpu->DirectRm((address+1)&0xffff);
+                    g_codeTopAddress=(lo|(hi<<8))&0xffff;
+                    InvalidateRect(hwnd,&g_codeRect,FALSE);
+                    return 0;
+                }
+            }
+            break;
+        }
         case WM_MOUSEMOVE:
             if (g_scrollDrag==1) {
                 POINT pt={LOWORD(lParam),HIWORD(lParam)};
@@ -959,6 +1001,7 @@ bool debugger_window_open(Z80 *cpu)
     }
     WNDCLASSEX wc={};
     wc.cbSize=sizeof(wc);
+    wc.style=CS_DBLCLKS;
     wc.lpfnWndProc=DebuggerWndProc;
     wc.hInstance=hIn?hIn:GetModuleHandle(nullptr);
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
