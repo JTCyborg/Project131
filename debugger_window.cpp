@@ -10,6 +10,7 @@
 #include "emulkeys.h"
 #include "funcs.h"
 #include "z80.h"
+#include "z80asm.h"
 #include "divmmc.h"
 #include <commdlg.h>
 #ifdef MOD_GSZ80
@@ -78,6 +79,36 @@ namespace
         if (g_cpu && g_cpu->GetIdx() == 0)
             return DbgXm(address);
         return g_cpu ? (unsigned char)g_cpu->DirectRm(address) : 0xff;
+    }
+
+    // Disassemble bytes from the same selected-CPU debug bus used by MEMORY.
+    // The legacy debugger_disasm_line() reads CpuMgr.Cpu().DirectRm(), which bypasses
+    // overlays and may target a different CPU than the debugger selection.
+    static int debugger_disasm_line(unsigned address, char *line)
+    {
+        unsigned char dbuf[16];
+        for (unsigned i = 0; i < sizeof(dbuf); ++i)
+            dbuf[i] = debugger_cpu_read((address + i) & 0xffff);
+
+        sprintf(line, "%04X ", address & 0xffff);
+        int ptr = 5;
+        const unsigned char *end = disasm(dbuf, address & 0xffff, 0);
+        int length = (int)(end - dbuf);
+        if (length <= 0 || length > (int)sizeof(dbuf))
+            return 0;
+
+        int shown = length > 4 ? 4 : length;
+        if (length > 4) {
+            line[ptr++] = '.';
+            line[ptr++] = '.';
+        }
+        for (int i = length - shown; i < length; ++i) {
+            sprintf(line + ptr, "%02X", dbuf[i]);
+            ptr += 2;
+        }
+        while (ptr < 16) line[ptr++] = ' ';
+        strcpy(line + ptr, asmbuf);
+        return length;
     }
 
     static void debugger_cpu_write(unsigned address, unsigned char value)
@@ -327,7 +358,7 @@ namespace
         for (unsigned distance=1; distance<=4; ++distance) {
             unsigned candidate=(address-distance)&0xffff;
             char decoded[256];
-            int length=disasm_line(candidate,decoded);
+            int length=debugger_disasm_line(candidate,decoded);
             if (length==(int)distance &&
                 (strstr(decoded,"CALL") || strstr(decoded,"RST")))
                 return true;
@@ -443,7 +474,7 @@ namespace
         unsigned address=g_codeTopAddress;
         int y=r.top+36;
         for (unsigned i=0;i<40 && y+19<r.bottom-4 && address<=0xffff;++i) {
-            int n=disasm_line(address,line);
+            int n=debugger_disasm_line(address,line);
             if (n<=0) break;
             line[sizeof(line)-1]=0;
             RECT row={r.left+3,y-1,r.right-3,y+19};
@@ -914,7 +945,7 @@ namespace
         for (unsigned distance=1; distance<=4; ++distance) {
             unsigned candidate=(address-distance)&0xffff;
             char text[256];
-            int length=disasm_line(candidate,text);
+            int length=debugger_disasm_line(candidate,text);
             if (length==(int)distance)
                 return candidate;
         }
@@ -928,7 +959,7 @@ namespace
         if (!g_cpu || !rows) return;
         while (rows>0) {
             char text[256];
-            int length=disasm_line(g_codeTopAddress&0xffff,text);
+            int length=debugger_disasm_line(g_codeTopAddress&0xffff,text);
             if (length<=0 || length>4) length=1;
             g_codeTopAddress=min(code_max_top(),g_codeTopAddress+(unsigned)length);
             --rows;
@@ -1062,7 +1093,7 @@ namespace
             unsigned address = (unsigned)start;
             while (address <= (unsigned)end) {
                 char decoded[256] = {};
-                int length = disasm_line(address, decoded);
+                int length = debugger_disasm_line(address, decoded);
                 if (length <= 0 || length > 4)
                     length = 1;
                 if (address + (unsigned)length - 1 > (unsigned)end)
@@ -1384,7 +1415,7 @@ namespace
                 unsigned address = g_codeTopAddress & 0xffff;
                 for (int i = 0; i < row; ++i) {
                     char decoded[256];
-                    int length = disasm_line(address, decoded);
+                    int length = debugger_disasm_line(address, decoded);
                     if (length <= 0 || length > 4 || (unsigned)length > 0xffff - address) {
                         address = 0x10000;
                         break;
@@ -1393,7 +1424,7 @@ namespace
                 }
                 if (address <= 0xffff) {
                     char decoded[256];
-                    if (disasm_line(address, decoded) > 0) {
+                    if (debugger_disasm_line(address, decoded) > 0) {
                         g_selectedCodeAddress = (int)address;
                         SetForegroundWindow(hwnd);
                         SetActiveWindow(hwnd);
@@ -1611,6 +1642,8 @@ namespace
                 g_memoryEditHighNibble = false;
                 g_memoryCursorAddress = min(g_memoryCursorAddress + 1,
                     (g_memoryPhysicalBase ? PAGE : 0x10000u) - 1);
+                // The edited byte may be an opcode or operand.
+                InvalidateRect(hwnd, &g_codeRect, FALSE);
             }
             InvalidateRect(hwnd,&g_memoryRect,FALSE);
             return 0;
