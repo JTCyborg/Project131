@@ -737,6 +737,8 @@
     <ClCompile Include="..\dbgrwdlg.cpp" />
     <ClCompile Include="..\dbgtrace.cpp" />
     <ClCompile Include="..\debug.cpp" />
+    <ClCompile Include="..\debugger_window.cpp" />
+    <ClCompile Include="..\divmmc_rewrite.cpp" />
     <ClCompile Include="..\draw.cpp" />
     <ClCompile Include="..\drawnomc.cpp" />
     <ClCompile Include="..\draw_384.cpp" />

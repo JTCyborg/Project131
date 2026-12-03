@@ -161,6 +161,10 @@ unsigned process_msgs()
       // bcoz window will be closed on alt-f4
       if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
       {
+         // Generate WM_CHAR for focused debugger controls such as hex editing.
+         // Keep WM_KEYDOWN itself undispatched to preserve emulator key handling.
+         if (msg.message == WM_KEYDOWN)
+             TranslateMessage(&msg);
          if (conf.atm.xt_kbd)
              input.atm51.setkey(unsigned(msg.lParam >> 16), 1);
          switch (( msg.lParam>>16)&0x1FF)
@@ -192,7 +196,8 @@ unsigned process_msgs()
 //         DispatchMessage(&msg); //Dexus
       }
 
-      if(!((WM_KEYFIRST <= msg.message) && (msg.message <= WM_KEYLAST)) ||
+      if (!((WM_KEYFIRST <= msg.message) && (msg.message <= WM_KEYLAST)) ||
+          msg.message == WM_CHAR ||
           ((WM_MOUSEFIRST <= msg.message) && (msg.message <= WM_MOUSELAST)))
          DispatchMessage(&msg);
    }

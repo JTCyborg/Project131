@@ -54,6 +54,9 @@
     <ClCompile Include="..\debug.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\debugger_window.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\draw.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

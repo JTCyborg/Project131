@@ -1,9 +1,28 @@
-.vs
-msvc/snd/x64
-msvc/snd/Win32
-msvc/unreal/x64
-msvc/unreal/Win32
-msvc/z80/x64
-msvc/z80/Win32
+.vs/
+msvc/snd/x64/
+msvc/snd/Win32/
+msvc/unreal/x64/
+msvc/unreal/Win32/
+msvc/z80/x64/
+msvc/z80/Win32/
 *.bak
 *.user
+
+# MSVC compiler and linker outputs
+*.obj
+*.pdb
+*.pch
+*.pchi
+*.res
+*.map
+
+# Generated static libraries
+/sndrender/snd.lib
+/z80/z80.lib
+
+# Generated emulator and build manifest
+/x32/emul.exe
+/x32/build-info.txt
+
+# Generated NMAKE dependency file
+/mk.dep

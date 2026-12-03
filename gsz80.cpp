@@ -336,6 +336,17 @@ void __cdecl BankNames(int i, char *Name)
         sprintf(Name, "ROM%2lX", ULONG((gsbankr[i] - ROM_GS_M) / PAGE));
 }
 
+u8 *GetBankRead(unsigned slot)
+{
+    return slot < 4 ? gsbankr[slot] : nullptr;
+}
+
+u8 *GetBankWrite(unsigned slot)
+{
+    return slot < 4 ? gsbankw[slot] : nullptr;
+}
+
+
 
 Z80INLINE unsigned char m1_cycle(Z80 *cpu)
 {
@@ -375,7 +386,7 @@ static inline void UpdateMemMapping()
 void out(unsigned port, unsigned char val)
 {
    if ((port & 0xFF) == 0xEF)
-       log_port_ef(val);
+       log_port_ef(val, 1);
 //   printf(__FUNCTION__" port=0x%X, val=0x%X\n", (port & 0xFF), val);
    switch (port & 0xFF)
    {
@@ -594,6 +605,7 @@ unsigned char in(unsigned port)
 
 static inline void stepi()
 {
+   instruction_log_before(&gscpu,1,gs_t_states+gscpu.t);
    u8 opcode = m1_cycle(&gscpu);
    (::normal_opcode[opcode])(&gscpu);
 }

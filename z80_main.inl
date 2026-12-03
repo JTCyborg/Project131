@@ -1,5 +1,11 @@
 #include "vga_adapter.h"
+
+#ifndef DIVMMC_LOG
+#define DIVMMC_LOG(...) ((void)0)
+#endif
+
 #include "divmmc.h"
+#include <stdio.h>
 
 // Source of the most recent xm() read; consumed immediately after opcode fetch.
 static int divmmc_last_fetch_source = 0; // 0=base RAM, 1=DivMMC, 2=VGA
@@ -25,6 +31,15 @@ static bool divmmc_device_error_context_dumped = false;
 static bool divmmc_post_unmap_trace = false;
 static unsigned divmmc_post_unmap_trace_count = 0;
 
+// Bounded memory-access tracing for the BETADISK initializer (#2000) and
+// the post-load check called at #2686. These flags are controlled by step().
+static bool divmmc_beta_mem_trace_active = false;
+static bool divmmc_postload_mem_trace_active = false;
+static unsigned divmmc_beta_mem_read_count = 0;
+static unsigned divmmc_beta_mem_write_count = 0;
+static unsigned divmmc_postload_mem_read_count = 0;
+static unsigned divmmc_postload_mem_write_count = 0;
+
 
 // Адрес может превышать 0xFFFF
 // (чтобы в каждой команде работы с регистрами не делать &= 0xFFFF)
@@ -38,9 +53,8 @@ u8 xm(unsigned addr)
        return overlay_value;
    }
 
-   // Read the underlying machine memory first, then let DivMMC override the
-   // returned byte. This mirrors ZEsarUX diviface_peek_byte(): it calls the
-   // previous memory handler before substituting the DivMMC ROM/SRAM byte.
+   // Read the underlying machine memory first, then let the active Spectron-
+   // style ShadowRom overlay substitute the byte from DivMMC memory.
    u8 value;
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
@@ -66,8 +80,7 @@ u8 xm(unsigned addr)
    static unsigned divmmc_vector_read_samples = 0;
    if (divmmc_vector_read_samples < 12 && cpu.pc <= 0x0013 && addr <= 0x0012) {
       ++divmmc_vector_read_samples;
-      printf("[DIVMMC] BASE-ROM-VECTOR-READ PC=%04X ADDR=%04X VALUE=%02X BANKR0=%p SOURCE=BASE\n",
-         cpu.pc & 0xFFFF, addr & 0xFFFF, value, (void*)bankr[0]);
+      ((void)0);
    }
 
    if (divmmc_mem_read(addr, overlay_value)) {
@@ -90,6 +103,16 @@ unsigned char rm(unsigned addr)
 
    unsigned char value = xm(addr);
    unsigned pc = cpu.pc & 0xFFFF;
+   if (divmmc_beta_mem_trace_active && divmmc_beta_mem_read_count < 2048) {
+      DIVMMC_LOG("[DIVMMC] BETA-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
+         ++divmmc_beta_mem_read_count, pc, addr, value,
+         (unsigned)divmmc_last_fetch_source);
+   } else if (divmmc_postload_mem_trace_active &&
+              divmmc_postload_mem_read_count < 1024) {
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM R N=%u PC=%04X ADDR=%04X VALUE=%02X SRC=%u\n",
+         ++divmmc_postload_mem_read_count, pc, addr, value,
+         (unsigned)divmmc_last_fetch_source);
+   }
    // Trace the actual MBR partition-table fields, its signature and the
    // ESXDOS scratch buffer while the ROM performs its partition lookup.
    if (pc >= 0x0900 && pc <= 0x0C50 &&
@@ -100,11 +123,7 @@ unsigned char rm(unsigned addr)
       if (divmmc_partition_check_read_count < 256) {
          unsigned slot = (addr >> 14) & 3;
          unsigned char *mapped = am_r(addr);
-         printf("[DIVMMC] PARTITION-CHECK-READ n=%u PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKR=%p PHYS=%p\n",
-            divmmc_partition_check_read_count++, pc, addr, value,
-            cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-            cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
-            (void*)bankr[slot], (void*)mapped);
+         ((void)0);
       }
       // Start tracing on the first real MBR signature/partition-entry read.
       // This avoids relying on a guessed ESXDOS ROM address or RAM write.
@@ -114,9 +133,7 @@ unsigned char rm(unsigned addr)
          divmmc_post_partition_trace_started = true;
          divmmc_post_partition_trace = true;
          divmmc_post_partition_trace_count = 0;
-         printf("[DIVMMC] POST-PARTITION-TRACE-BEGIN TRIGGER=MBR-READ PC=%04X ADDR=%04X VALUE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
-            pc, addr, value, cpu.a, cpu.f, cpu.bc & 0xFFFF,
-            cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+         ((void)0);
       }
    }
    return value;
@@ -133,11 +150,32 @@ void wm(unsigned addr, unsigned char val)
    dbgbreak |= (*membit & MEMBITS_BPW);
    cpu.dbgbreak |= (*membit & MEMBITS_BPW);
 #endif
-   if (isa_vga_adapter_mem_write(addr, val)) return;
-   // Match ZEsarUX diviface_poke_byte(): when DivMMC accepts the write
-   // into its mapped SRAM/EPROM, it consumes the write and the underlying
-   // Spectrum memory layer must not receive it.
-   if (divmmc_mem_write(addr, val)) return;
+   const bool trace_beta_write = divmmc_beta_mem_trace_active &&
+      divmmc_beta_mem_write_count < 2048;
+   const bool trace_postload_write = divmmc_postload_mem_trace_active &&
+      divmmc_postload_mem_write_count < 1024;
+   if (isa_vga_adapter_mem_write(addr, val)) {
+      if (trace_beta_write)
+         DIVMMC_LOG("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
+            ++divmmc_beta_mem_write_count, cpu.pc & 0xFFFF, addr, val);
+      else if (trace_postload_write)
+         DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=VGA\n",
+            ++divmmc_postload_mem_write_count, cpu.pc & 0xFFFF, addr, val);
+      return;
+   }
+   // Match Spectron DivMmcMemory.Write(): while ShadowRom is active,
+   // DivMMC consumes writes in 0000-3FFF even when the selected bank is
+   // write-protected; the underlying Spectrum memory must not receive them.
+   const bool divmmc_consumed_write = divmmc_mem_write(addr, val);
+   if (trace_beta_write)
+      DIVMMC_LOG("[DIVMMC] BETA-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
+         ++divmmc_beta_mem_write_count, cpu.pc & 0xFFFF, addr, val,
+         divmmc_consumed_write ? "DIVMMC" : "BASE");
+   else if (trace_postload_write)
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM W N=%u PC=%04X ADDR=%04X VALUE=%02X TARGET=%s\n",
+         ++divmmc_postload_mem_write_count, cpu.pc & 0xFFFF, addr, val,
+         divmmc_consumed_write ? "DIVMMC" : "BASE");
+   if (divmmc_consumed_write) return;
 #ifdef MOD_GSZ80
    if (temp.gsdmaon && ((addr & 0xc000)==0) && (bankr[0] >= ROM_BASE_M))
     {
@@ -171,19 +209,13 @@ void wm(unsigned addr, unsigned char val)
        addr >= 0x50D0 && addr <= 0x5110) {
       static unsigned divmmc_partition_lookup_atm_writes = 0;
       if (divmmc_partition_lookup_atm_writes < 128) {
-         printf("[DIVMMC] PARTITION-LOOKUP-WRITE n=%u PC=%04X ADDR=%04X OLD=%02X NEW=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANKW=%p PHYS=%p\n",
-            divmmc_partition_lookup_atm_writes++, cpu.pc & 0xFFFF, addr,
-            *a, val, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-            cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
-            (void*)bankw[(addr >> 14) & 3], (void*)a);
+         ((void)0);
       }
       if (!divmmc_post_partition_trace_started && !divmmc_post_partition_trace && (cpu.pc & 0xFFFF) == 0x0BBD) {
          divmmc_post_partition_trace_started = true;
          divmmc_post_partition_trace = true;
          divmmc_post_partition_trace_count = 0;
-         printf("[DIVMMC] POST-PARTITION-TRACE-BEGIN PC=%04X OPCODE=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-            cpu.pc & 0xFFFF, rm(cpu.pc), cpu.a, cpu.f,
-            cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+         ((void)0);
       }
    }
    if ((unsigned)(a - temp.base_2) < 0x1B00)
@@ -213,11 +245,7 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
        fetch_address == 0x0010) {
       static unsigned divmmc_entry_m1_samples = 0;
       if (divmmc_entry_m1_samples < 512) {
-         printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X OP=%02X SRC=%s MAPPED=%d NEXT-PC=%04X\n",
-            fetch_address, opcode,
-            divmmc_last_fetch_source == 1 ? "DIVMMC" :
-               (divmmc_last_fetch_source == 2 ? "VGA" : "BASE"),
-            divmmc_enabled() ? 1 : 0, cpu->pc & 0xFFFF);
+         ((void)0);
          ++divmmc_entry_m1_samples;
       }
    }
@@ -229,7 +257,8 @@ Z80INLINE unsigned char m1_cycle(Z80 *cpu)
 
 void Z80FAST step()
 {
-   if (comp.flags & CF_SETDOSROM)
+   // DivMMC active: suppress Beta/TR-DOS ROM transitions and WD traps.
+   if (!divmmc_enabled() && (comp.flags & CF_SETDOSROM))
    {
       if (cpu.pch == 0x3D)
       {
@@ -237,7 +266,7 @@ void Z80FAST step()
            set_banks();
       }
    }
-   else if (comp.flags & CF_LEAVEDOSADR)
+   else if (!divmmc_enabled() && (comp.flags & CF_LEAVEDOSADR))
    {
       if (cpu.pch & 0xC0) // PC > 3FFF closes TR-DOS
       {
@@ -247,7 +276,7 @@ void Z80FAST step()
       if (conf.trdos_traps)
           comp.wd.trdos_traps();
    }
-   else if (comp.flags & CF_LEAVEDOSRAM)
+   else if (!divmmc_enabled() && (comp.flags & CF_LEAVEDOSRAM))
    {
       // executing RAM closes TR-DOS
       if (bankr[(cpu.pc >> 14) & 3] < RAM_BASE_M+PAGE*MAX_RAM_PAGES)
@@ -268,6 +297,8 @@ void Z80FAST step()
 //~todo
 //[vv]   unsigned oldt=cpu.t; //0.37
    unsigned instruction_pc = cpu.pc & 0xFFFF;
+   // Snapshot DivMMC mapping before opcode fetch: fetching 1FFA may unmap it.
+   const bool divmmc_mapped_before_fetch = divmmc_enabled();
    static unsigned divmmc_rom_pc_trace_remaining = 0;
    if (conf.mem_model == MM_PENTAGON && divmmc_enabled() &&
        instruction_pc == 0x60FE && divmmc_rom_pc_trace_remaining == 0)
@@ -275,32 +306,291 @@ void Z80FAST step()
    const bool trace_rom_pc = divmmc_rom_pc_trace_remaining != 0;
    unsigned char* const trace_bank0_before = trace_rom_pc ? bankr[0] : 0;
    if (trace_rom_pc) {
-       printf("[DIVMMC] ROM-PC-TRACE STEP-BEGIN PC=%04X BANK0=%p AUTOMAP=%d\n",
-           instruction_pc, (void*)trace_bank0_before, divmmc_enabled() ? 1 : 0);
+       ((void)0);
        if (instruction_pc == 0x0000)
-           printf("[DIVMMC] ROM-PC-TRACE PC-RESET-OBSERVED A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X BANK0=%p\n",
-               cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-               cpu.hl & 0xFFFF, cpu.sp & 0xFFFF, (void*)bankr[0]);
+           ((void)0);
    }
+   instruction_log_before(&cpu,0,(unsigned __int64)comp.t_states+cpu.t);
    unsigned char opcode = m1_cycle(&cpu);
    const unsigned char instruction_source = (unsigned char)divmmc_last_fetch_source;
    if (trace_rom_pc)
-       printf("[DIVMMC] ROM-PC-TRACE M1-DONE FETCH-PC=%04X OP=%02X SRC=%s PC-AFTER-M1=%04X BANK0=%p AUTOMAP=%d\n",
-           instruction_pc, opcode,
-           instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "BASE"),
-           cpu.pc & 0xFFFF, (void*)bankr[0], divmmc_enabled() ? 1 : 0);
+       ((void)0);
    const unsigned trace_a = cpu.a, trace_f = cpu.f;
    const unsigned trace_bc = cpu.bc & 0xFFFF, trace_de = cpu.de & 0xFFFF;
    const unsigned trace_hl = cpu.hl & 0xFFFF, trace_sp = cpu.sp & 0xFFFF;
+   const unsigned trace_ix = cpu.ix & 0xFFFF, trace_iy = cpu.iy & 0xFFFF;
+
+   // Focused post-load trace. It follows the ROM startup sequence, the
+   // BETADISK initializer call, and the post-load routine at #2686.
+   // This is observational only; no CPU state or memory is modified.
+   static bool divmmc_beta_init_trace_active = false;
+   static unsigned divmmc_beta_init_trace_count = 0;
+   static bool divmmc_postload_trace_active = false;
+   static unsigned divmmc_postload_trace_count = 0;
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x03E0 &&
+       opcode == 0xCD) {
+      divmmc_beta_init_trace_active = true;
+      divmmc_beta_init_trace_count = 0;
+      divmmc_beta_mem_trace_active = true;
+      divmmc_beta_mem_read_count = 0;
+      divmmc_beta_mem_write_count = 0;
+      DIVMMC_LOG("[DIVMMC] BETA-INIT-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
+         "BC=%04X DE=%04X HL=%04X SP=%04X\n",
+         instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
+            ((unsigned)rm((instruction_pc + 2) & 0xFFFF) << 8),
+         trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+         trace_sp);
+   }
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x0258 &&
+       opcode == 0xCD) {
+      divmmc_postload_trace_active = true;
+      divmmc_postload_trace_count = 0;
+      divmmc_postload_mem_trace_active = true;
+      divmmc_postload_mem_read_count = 0;
+      divmmc_postload_mem_write_count = 0;
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-BEGIN PC=%04X TARGET=%04X A=%02X F=%02X "
+         "BC=%04X DE=%04X HL=%04X SP=%04X\n",
+         instruction_pc, (unsigned)rm((instruction_pc + 1) & 0xFFFF) |
+            ((unsigned)rm((instruction_pc + 2) & 0xFFFF) << 8),
+         trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+         trace_sp);
+   }
+   const bool divmmc_startup_instruction =
+      divmmc_mapped_before_fetch &&
+      ((instruction_pc >= 0x020B && instruction_pc <= 0x0279) ||
+       (instruction_pc >= 0x03D7 && instruction_pc <= 0x03E6));
+   const bool divmmc_beta_init_instruction =
+      divmmc_beta_init_trace_active;
+   const bool divmmc_postload_instruction =
+      divmmc_postload_trace_active;
+
+   // Trace ESXDOS RST08 file APIs. APICALL exchanges the caller's return
+   // address with HL at #0998, dispatches the API, then returns to #09B8.
+   // Capture input registers/path and the API's actual output registers.
+   struct DivMMCAPITraceFrame {
+      unsigned code, return_pc, a, f, bc, de, hl, ix, iy, sp;
+      char path[80];
+   };
+   static DivMMCAPITraceFrame divmmc_api_trace_stack[16];
+   static unsigned divmmc_api_trace_depth = 0;
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x0010)
+      divmmc_api_trace_depth = 0;
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x0998) {
+      const unsigned return_pc = (unsigned)rm(cpu.sp) |
+         ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8);
+      const unsigned api_code = rm(return_pc);
+      if (divmmc_api_trace_depth < 16) {
+         DivMMCAPITraceFrame& frame =
+            divmmc_api_trace_stack[divmmc_api_trace_depth++];
+         frame.code = api_code;
+         frame.return_pc = return_pc;
+         frame.a = cpu.a & 0xFF;
+         frame.f = cpu.f & 0xFF;
+         frame.bc = cpu.bc & 0xFFFF;
+         frame.de = cpu.de & 0xFFFF;
+         frame.hl = cpu.hl & 0xFFFF;
+         frame.ix = cpu.ix & 0xFFFF;
+         frame.iy = cpu.iy & 0xFFFF;
+         frame.sp = cpu.sp & 0xFFFF;
+         frame.path[0] = 0;
+         if (api_code == 0x9A) {
+            unsigned p = frame.hl;
+            unsigned n = 0;
+            while (n < sizeof(frame.path) - 1) {
+               const unsigned char ch = rm(p++ & 0xFFFF);
+               if (!ch) break;
+               frame.path[n++] = (ch >= 32 && ch < 127) ? (char)ch : '?';
+            }
+            frame.path[n] = 0;
+         }
+         if (api_code == 0x9A || api_code == 0x9B || api_code == 0x9D) {
+            DIVMMC_LOG("[DIVMMC] API-IN CODE=%02X RET=%04X A=%02X F=%02X "
+               "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X PATH=%s\n",
+               frame.code, frame.return_pc, frame.a, frame.f, frame.bc,
+               frame.de, frame.hl, frame.ix, frame.iy, frame.sp, frame.path);
+         }
+      }
+   }
+   if (divmmc_mapped_before_fetch && instruction_pc == 0x09B8 &&
+       divmmc_api_trace_depth) {
+      DivMMCAPITraceFrame& frame =
+         divmmc_api_trace_stack[--divmmc_api_trace_depth];
+      if (frame.code == 0x9A || frame.code == 0x9B || frame.code == 0x9D) {
+         DIVMMC_LOG("[DIVMMC] API-OUT CODE=%02X RET=%04X A=%02X F=%02X "
+            "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+            frame.code, frame.return_pc, cpu.a & 0xFF, cpu.f & 0xFF,
+            cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
+      }
+   }
+
+   // Compact execution trace for DivMMC RST/interrupt-vector handoff.
+   // It records the caller (RST 38), the mapped 0038 stub and its 1FFA return,
+   // without changing paging or CPU execution.
+   const bool divmmc_vector_trace = divmmc_mapped_before_fetch &&
+       (instruction_pc == 0x0038 || instruction_pc == 0x1FFA ||
+        (opcode == 0xFF && instruction_pc < 0x4000));
+   const unsigned divmmc_stack_before = divmmc_vector_trace ?
+       ((unsigned)rm(cpu.sp) | ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
+   const bool divmmc_handoff_trace =
+       divmmc_mapped_before_fetch &&
+       (instruction_pc == 0x0010 || instruction_pc == 0x1FFB ||
+        (instruction_pc >= 0x0110 && instruction_pc <= 0x0130) ||
+        (instruction_pc >= 0x0260 && instruction_pc <= 0x0278) ||
+        (instruction_pc >= 0x3DFD && instruction_pc <= 0x3E10));
+   const unsigned handoff_stack_before = divmmc_handoff_trace ?
+       ((unsigned)rm(cpu.sp) | ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
+   // One-shot DivMMC control-flow trace: start at the ESXDOS entry vector
+   // and record each Z80 control-transfer instruction with its actual NEXT PC.
+   static bool divmmc_flow_trace_started = false;
+   static bool divmmc_flow_trace_active = false;
+   static unsigned divmmc_flow_trace_count = 0;
+   if (!divmmc_flow_trace_started && divmmc_mapped_before_fetch &&
+       instruction_pc == 0x0010) {
+      divmmc_flow_trace_started = true;
+      divmmc_flow_trace_active = true;
+      divmmc_flow_trace_count = 0;
+      DIVMMC_LOG("[DIVMMC] FLOW-BEGIN PC=%04X OP=%02X SRC=%u A=%02X F=%02X "
+         "BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+         instruction_pc, opcode, (unsigned)instruction_source,
+         trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+         (unsigned)(cpu.ix & 0xFFFF), (unsigned)(cpu.iy & 0xFFFF), trace_sp);
+   }
+   const unsigned char flow_opcode2 = (opcode == 0xED || opcode == 0xDD ||
+      opcode == 0xFD) ? rm((instruction_pc + 1) & 0xFFFF) : 0;
+   const bool divmmc_flow_instruction =
+      opcode == 0x10 || opcode == 0x18 ||
+      opcode == 0x20 || opcode == 0x28 ||
+      opcode == 0x30 || opcode == 0x38 ||
+      opcode == 0xC3 || opcode == 0xC9 || opcode == 0xCD ||
+      opcode == 0xE9 ||
+      (opcode & 0xC7) == 0xC0 || // RET cc
+      (opcode & 0xC7) == 0xC2 || // JP cc
+      (opcode & 0xC7) == 0xC4 || // CALL cc
+      (opcode & 0xC7) == 0xC7 || // RST
+      ((opcode == 0xED) &&
+         (flow_opcode2 == 0x45 || flow_opcode2 == 0x4D ||
+          (flow_opcode2 & 0xF4) == 0xB0)) ||
+      ((opcode == 0xDD || opcode == 0xFD) && flow_opcode2 == 0xE9);
+   const unsigned divmmc_flow_stack = divmmc_flow_trace_active &&
+      divmmc_flow_instruction ?
+      ((unsigned)rm(cpu.sp) |
+       ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8)) : 0;
    (normal_opcode[opcode])(&cpu);
+
+   if (divmmc_startup_instruction || divmmc_beta_init_instruction ||
+       divmmc_postload_instruction) {
+      const bool is_beta_init = divmmc_beta_init_instruction;
+      const bool is_postload = divmmc_postload_instruction;
+      const unsigned trace_count = is_beta_init ?
+         ++divmmc_beta_init_trace_count :
+         (is_postload ? ++divmmc_postload_trace_count : 0);
+      if ((!is_beta_init || trace_count <= 2048) &&
+          (!is_postload || trace_count <= 2048)) {
+         DIVMMC_LOG("[DIVMMC] %s PC=%04X OP=%02X SRC=%u "
+            "A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
+            "IX0=%04X IY0=%04X SP0=%04X STACK0=%04X "
+            "NEXT=%04X A1=%02X F1=%02X BC1=%04X DE1=%04X HL1=%04X "
+            "IX1=%04X IY1=%04X SP1=%04X\n",
+            is_beta_init ? "BETA-INIT-INSN" :
+               (is_postload ? "POSTLOAD-INSN" : "STARTUP-INSN"),
+            instruction_pc, opcode, (unsigned)instruction_source,
+            trace_a & 0xFF, trace_f & 0xFF, trace_bc, trace_de, trace_hl,
+            trace_ix, trace_iy, trace_sp,
+            (unsigned)rm(trace_sp) |
+               ((unsigned)rm((trace_sp + 1) & 0xFFFF) << 8),
+            (unsigned)(cpu.pc & 0xFFFF), cpu.a & 0xFF, cpu.f & 0xFF,
+            cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+            cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
+      }
+      if (is_beta_init &&
+          (instruction_pc == 0x03E6 || trace_count >= 2048)) {
+         DIVMMC_LOG("[DIVMMC] BETA-INIT-END REASON=%s COUNT=%u "
+            "PC=%04X NEXT=%04X A=%02X F=%02X\n",
+            instruction_pc == 0x03E6 ? "RETURN" : "LIMIT",
+            trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
+            cpu.a & 0xFF, cpu.f & 0xFF);
+         divmmc_beta_init_trace_active = false;
+      }
+      if (is_postload &&
+          (instruction_pc == 0x0260 || trace_count >= 2048)) {
+         DIVMMC_LOG("[DIVMMC] POSTLOAD-END REASON=%s COUNT=%u "
+            "PC=%04X NEXT=%04X A=%02X F=%02X\n",
+            instruction_pc == 0x0260 ? "BOOT-ERR-BRANCH" : "LIMIT",
+            trace_count, instruction_pc, (unsigned)(cpu.pc & 0xFFFF),
+            cpu.a & 0xFF, cpu.f & 0xFF);
+         divmmc_postload_trace_active = false;
+      }
+   }
+   // Keep memory tracing alive after the instruction-trace cap; stop only
+   // when the wrapper returns or the post-load path reaches its branch.
+   if (divmmc_beta_mem_trace_active && instruction_pc == 0x03E6) {
+      DIVMMC_LOG("[DIVMMC] BETA-MEM-END READS=%u WRITES=%u\n",
+         divmmc_beta_mem_read_count, divmmc_beta_mem_write_count);
+      divmmc_beta_mem_trace_active = false;
+   }
+   if (divmmc_postload_mem_trace_active && instruction_pc == 0x0260) {
+      DIVMMC_LOG("[DIVMMC] POSTLOAD-MEM-END READS=%u WRITES=%u\n",
+         divmmc_postload_mem_read_count, divmmc_postload_mem_write_count);
+      divmmc_postload_mem_trace_active = false;
+   }
+
+   if (divmmc_flow_trace_active && divmmc_flow_instruction) {
+      if (divmmc_flow_trace_count < 32768) {
+         DIVMMC_LOG("[DIVMMC] FLOW n=%u PC=%04X OP=%02X OP2=%02X NEXT=%04X "
+            "SRC=%u A0=%02X F0=%02X BC0=%04X DE0=%04X HL0=%04X "
+            "SP0=%04X STACK0=%04X A1=%02X F1=%02X SP1=%04X DIVMMC=%d\n",
+            ++divmmc_flow_trace_count, instruction_pc, opcode,
+            flow_opcode2, (unsigned)(cpu.pc & 0xFFFF),
+            (unsigned)instruction_source, trace_a & 0xFF, trace_f & 0xFF,
+            trace_bc, trace_de, trace_hl, trace_sp, divmmc_flow_stack,
+            cpu.a, cpu.f, (unsigned)(cpu.sp & 0xFFFF),
+            divmmc_mapped_before_fetch ? 1 : 0);
+      } else {
+         DIVMMC_LOG("[DIVMMC] FLOW-END reason=LIMIT count=%u PC=%04X\n",
+            divmmc_flow_trace_count, instruction_pc);
+         divmmc_flow_trace_active = false;
+      }
+      if (divmmc_flow_trace_active && (cpu.pc & 0xFFFF) == 0x0001) {
+         DIVMMC_LOG("[DIVMMC] FLOW-END reason=ZX-BASIC count=%u FROM=%04X OP=%02X\n",
+            divmmc_flow_trace_count, instruction_pc, opcode);
+         divmmc_flow_trace_active = false;
+      }
+   }
+   if (divmmc_handoff_trace) {
+       static unsigned divmmc_handoff_trace_count = 0;
+       if (divmmc_handoff_trace_count < 1024) {
+           DIVMMC_LOG("[DIVMMC] CPU-HANDOFF n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
+               "A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X "
+               "SP0=%04X SP1=%04X STACK0=%04X\n",
+               divmmc_handoff_trace_count++, instruction_pc, opcode,
+               (unsigned)instruction_source, (unsigned)(cpu.pc & 0xFFFF),
+               trace_a & 0xFF, trace_f & 0xFF,
+               trace_bc, trace_de, trace_hl,
+               (unsigned)(cpu.ix & 0xFFFF), (unsigned)(cpu.iy & 0xFFFF),
+               trace_sp, (unsigned)(cpu.sp & 0xFFFF), handoff_stack_before);
+       }
+   }
+   if (divmmc_vector_trace) {
+       static unsigned divmmc_vector_trace_count = 0;
+       if (divmmc_vector_trace_count < 256) {
+           const unsigned stack_after = (unsigned)rm(cpu.sp) |
+               ((unsigned)rm((cpu.sp + 1) & 0xFFFF) << 8);
+           DIVMMC_LOG("[DIVMMC] CPU-TRACE n=%u PC=%04X OP=%02X SRC=%u NEXT=%04X "
+               "SP0=%04X SP1=%04X STACK0=%04X STACK1=%04X "
+               "A0=%02X F0=%02X A1=%02X F1=%02X\n",
+               divmmc_vector_trace_count++, instruction_pc, opcode,
+               (unsigned)instruction_source, (unsigned)(cpu.pc & 0xFFFF),
+               trace_sp, (unsigned)(cpu.sp & 0xFFFF), divmmc_stack_before,
+               stack_after, trace_a & 0xFF, trace_f & 0xFF,
+               cpu.a, cpu.f);
+       }
+   }
    if (trace_rom_pc) {
-       printf("[DIVMMC] ROM-PC-TRACE INSN-DONE FETCH-PC=%04X OP=%02X PC-AFTER-INSN=%04X BANK0=%p AUTOMAP=%d\n",
-           instruction_pc, opcode, cpu.pc & 0xFFFF, (void*)bankr[0],
-           divmmc_enabled() ? 1 : 0);
+       ((void)0);
        --divmmc_rom_pc_trace_remaining;
        if ((cpu.pc & 0xFFFF) == 0x0000)
-           printf("[DIVMMC] ROM-PC-TRACE PC-BECAME-ZERO AFTER=%04X OP=%02X BANK0=%p\n",
-               instruction_pc, opcode, (void*)bankr[0]);
+           ((void)0);
    }
 
    // Save every executed instruction in a 32-entry ring. When the M1
@@ -327,15 +617,10 @@ void Z80FAST step()
        unsigned char *post_unmap_map = am_r(instruction_pc);
        unsigned char *post_unmap_bank = bankr[post_unmap_slot];
        const unsigned post_unmap_base_value = post_unmap_map ? *post_unmap_map : 0x100;
-       printf("[DIVMMC] POST-UNMAP-INSN n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X STACK=%02X%02X BANKR=%p MAP=%p BASE=%02X\n",
-           divmmc_post_unmap_trace_count++, instruction_pc, opcode,
-           instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "RAM"),
-           cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-           cpu.hl & 0xFFFF, cpu.sp & 0xFFFF, rm(cpu.sp + 1), rm(cpu.sp),
-           (void*)post_unmap_bank, (void*)post_unmap_map, post_unmap_base_value);
+       ((void)0);
        if (divmmc_post_unmap_trace_count == 64) {
            divmmc_post_unmap_trace = false;
-           printf("[DIVMMC] POST-UNMAP-END\n");
+           ((void)0);
        }
    }
 
@@ -346,41 +631,33 @@ void Z80FAST step()
        if (divmmc_string_call_count < 16) {
            static const char* source_name[] = { "BASE", "DIVMMC", "VGA" };
            unsigned call_no = divmmc_string_call_count++;
-           printf("[DIVMMC] STRING-CALL-BEGIN n=%u PC=%04X NEXT=%04X HL=%04X SP=%04X\\n",
-               call_no, instruction_pc, cpu.pc & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+           ((void)0);
            unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
            for (unsigned i = 0; i < divmmc_history_count; ++i) {
                const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
                const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
-               printf("[DIVMMC] STRCTX n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\\n",
-                   i, r.pc, r.opcode, src, r.next_pc,
-                   r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
-                   r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
+               ((void)0);
            }
-           printf("[DIVMMC] STRING-DATA");
+           ((void)0);
            for (unsigned i = 0; i < 48; ++i) {
                unsigned char ch = rm((cpu.hl + i) & 0xFFFF);
-               printf(" %02X", ch);
+               ((void)0);
                if (ch == 0) break;
            }
-           printf("\\n[DIVMMC] STRING-CALL-END n=%u\\n", call_no);
+           ((void)0);
        }
    }
 
    if (divmmc_take_history_dump_request() && divmmc_history_dump_count < 16) {
        static const char* source_name[] = { "RAM", "DIVMMC", "VGA" };
-       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-BEGIN dump=%u count=%u\n",
-           divmmc_history_dump_count, divmmc_history_count);
+       ((void)0);
        unsigned first = (divmmc_history_pos + 32 - divmmc_history_count) & 31;
        for (unsigned i = 0; i < divmmc_history_count; ++i) {
            const divmmc_instruction_record& r = divmmc_history[(first + i) & 31];
            const char* src = r.source < 3 ? source_name[r.source] : "UNKNOWN";
-           printf("[DIVMMC] HIST n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-               i, r.pc, r.opcode, src, r.next_pc,
-               r.a0, r.f0, r.bc0, r.de0, r.hl0, r.sp0,
-               r.a1, r.f1, r.bc1, r.de1, r.hl1, r.sp1);
+           ((void)0);
        }
-       printf("[DIVMMC] AUTOMAP-EXIT-HISTORY-END dump=%u\n", divmmc_history_dump_count);
+       ((void)0);
        if (divmmc_history_dump_count == 0) {
            divmmc_post_unmap_trace = true;
            divmmc_post_unmap_trace_count = 0;
@@ -396,9 +673,7 @@ void Z80FAST step()
        divmmc_post_partition_trace_started = true;
        divmmc_post_partition_trace = true;
        divmmc_post_partition_trace_count = 0;
-       printf("[DIVMMC] POST-PARTITION-TRACE-BEGIN TRIGGER=DIVMMC-MBR-FIELD PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-           cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
-           cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+       ((void)0);
    }
    if (divmmc_post_partition_trace) {
        const unsigned next_pc = cpu.pc & 0xFFFF;
@@ -408,28 +683,17 @@ void Z80FAST step()
        if (entered_high_ram) {
            const unsigned op1 = rm((instruction_pc + 1) & 0xFFFF);
            const unsigned op2 = rm((instruction_pc + 2) & 0xFFFF);
-           printf("[DIVMMC] FIRST-HIGH-RAM-ENTRY FROM=%04X OP=%02X OPERANDS=%02X,%02X SRC=%s TO=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X STACK=%02X%02X\n",
-               instruction_pc, opcode, op1, op2,
-               instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "BASE"),
-               next_pc, trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
-               cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF,
-               rm((cpu.sp + 1) & 0xFFFF), rm(cpu.sp & 0xFFFF));
+           ((void)0);
            divmmc_post_partition_trace = false;
        } else if (divmmc_post_partition_trace_count < 4096) {
-           printf("[DIVMMC] POST-PARTITION-INSN n=%u PC=%04X OP=%02X SRC=%s NEXT=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X -> A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-               divmmc_post_partition_trace_count++, instruction_pc, opcode,
-               instruction_source == 1 ? "DIVMMC" : (instruction_source == 2 ? "VGA" : "BASE"),
-               next_pc, trace_a, trace_f, trace_bc, trace_de, trace_hl, trace_sp,
-               cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
+           ((void)0);
        } else {
            divmmc_post_partition_trace = false;
-           printf("[DIVMMC] POST-PARTITION-TRACE-LIMIT\n");
+           ((void)0);
        }
    }
    if (conf.mem_model == MM_ATM710 && instruction_pc == 0x0110 && opcode == 0xCD) {
-       printf("[DIVMMC] BOOT-CALL-STATE TARGET=%04X SP=%04X RETURN=0113 STACK_LO=%02X STACK_HI=%02X\n",
-           cpu.pc & 0xFFFF, cpu.sp & 0xFFFF,
-           rm(cpu.sp), rm((cpu.sp + 1) & 0xFFFF));
+       ((void)0);
    }
 
 /* [vv]
@@ -478,10 +742,7 @@ void z80loop()
       {
          unsigned char int_vector = cpu.IntVec();
          if (divmmc_post_partition_trace_started && divmmc_post_partition_trace_interrupt_count < 128) {
-            printf("[DIVMMC] POST-PARTITION-INT n=%u PC=%04X SP=%04X IFF1=%u EIPOS=%08X T=%08X VECTOR=%02X ATM_FF77=%02X\n",
-               divmmc_post_partition_trace_interrupt_count++, cpu.pc & 0xFFFF,
-               cpu.sp & 0xFFFF, cpu.iff1 ? 1 : 0, cpu.eipos, cpu.t,
-               int_vector, comp.pFF77);
+            ((void)0);
          }
          handle_int(&cpu, int_vector); // Начало обработки int (запись в стек адреса возврата и т.п.)
       }
@@ -534,7 +795,7 @@ void z80loop()
              nmi_pending--;
              if(cpu.pc >= 0x4000)
              {
-    //             printf("pc=%x\n", cpu.pc);
+    //             ((void)0);
                  ::m_nmi(RM_DOS);
                  nmi_pending = 0;
              }

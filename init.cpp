@@ -1,6 +1,7 @@
 #include "std.h"
 
 #include "emul.h"
+#include "funcs.h"
 #include "vars.h"
 #include "config.h"
 #include "dx.h"
@@ -163,6 +164,7 @@ void init_all(int argc, char **argv)
    trd_toload = 0;
    *(DWORD*)trd_loaded = 0; // clear loaded flags, don't see autoload'ed images
 
+   bool portEfPathSetFromInput = false;
    for (; argc; argc--, argv++)
    {
       if (**argv == '-' || **argv == '/')
@@ -184,7 +186,21 @@ void init_all(int argc, char **argv)
           errmsg("error loading <%s>", *argv);
           load_errors = 1;
       }
+      else if (!portEfPathSetFromInput)
+      {
+          port_ef_log_set_default_from_file(fname);
+          portEfPathSetFromInput = true;
+      }
    }
+
+   if (!portEfPathSetFromInput)
+       port_ef_log_initialize();
+
+   // Restore port #EF logging defaults from the INI file.
+   port_ef_log_set_enabled(0,
+       GetPrivateProfileInt("DEBUG", "PortEFMainEnabled", 0, ininame) != 0);
+   port_ef_log_set_enabled(1,
+       GetPrivateProfileInt("DEBUG", "PortEFNeoGSEnabled", 0, ininame) != 0);
 
    if (load_errors) {
       int code = MessageBox(wnd, "Some files, specified in\r\ncommand line, failed to load\r\n\r\nContinue emulation?", "File loading error", MB_YESNO | MB_ICONWARNING);

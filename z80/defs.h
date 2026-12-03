@@ -21,7 +21,7 @@ typedef unsigned char (Z80FAST *LOGICFUNC)(Z80*, unsigned char byte);
 
 struct TZ80State
 {
-    unsigned t; // Текущий такт процессора внутри spectrum кадра [0..conf.frame)
+    unsigned t; // Г’ГҐГЄГіГ№ГЁГ© ГІГ ГЄГІ ГЇГ°Г®Г¶ГҐГ±Г±Г®Г°Г  ГўГ­ГіГІГ°ГЁ spectrum ГЄГ Г¤Г°Г  [0..conf.frame)
     /*------------------------------*/
     union
     {
@@ -198,16 +198,16 @@ struct Z80 : public TZ80State
    unsigned dbg_stopsp;
    unsigned dbg_loop_r1;
    unsigned dbg_loop_r2;
-   unsigned char dbgchk; // Признак наличия активных брекпоинтов
-   bool int_pend; // На входе int есть активное прерывание
-   bool int_gate; // Разрешение внешних прерываний (1-разрешены/0 - запрещены)
+   unsigned char dbgchk; // ГЏГ°ГЁГ§Г­Г ГЄ Г­Г Г«ГЁГ·ГЁГї Г ГЄГІГЁГўГ­Г»Гµ ГЎГ°ГҐГЄГЇГ®ГЁГ­ГІГ®Гў
+   bool int_pend; // ГЌГ  ГўГµГ®Г¤ГҐ int ГҐГ±ГІГј Г ГЄГІГЁГўГ­Г®ГҐ ГЇГ°ГҐГ°Г»ГўГ Г­ГЁГҐ
+   bool int_gate; // ГђГ Г§Г°ГҐГёГҐГ­ГЁГҐ ГўГ­ГҐГёГ­ГЁГµ ГЇГ°ГҐГ°Г»ГўГ Г­ГЁГ© (1-Г°Г Г§Г°ГҐГёГҐГ­Г»/0 - Г§Г ГЇГ°ГҐГ№ГҐГ­Г»)
 
    #define MAX_CBP 16
-   uintptr_t cbp[MAX_CBP][128]; // Условия для условных брекпоинтов
+   uintptr_t cbp[MAX_CBP][128]; // Г“Г±Г«Г®ГўГЁГї Г¤Г«Гї ГіГ±Г«Г®ГўГ­Г»Гµ ГЎГ°ГҐГЄГЇГ®ГЁГ­ГІГ®Гў
    unsigned cbpn;
 
    i64 debug_last_t; // used to find time delta
-   u32 tpi; // Число тактов между прерываниями
+   u32 tpi; // Г—ГЁГ±Г«Г® ГІГ ГЄГІГ®Гў Г¬ГҐГ¦Г¤Гі ГЇГ°ГҐГ°Г»ГўГ Г­ГЁГїГ¬ГЁ
    u32 trpc[40];
 //   typedef u8 (__fastcall * TRmDbg)(u32 addr);
 //   typedef u8 *(__fastcall * TMemDbg)(u32 addr);
@@ -219,18 +219,31 @@ struct Z80 : public TZ80State
 //   TRmDbg DirectRm; // direct read memory in debuger
 //   TWmDbg DirectWm; // direct write memory in debuger
 //   TMemDbg DirectMem; // get direct memory pointer in debuger
-   u32 Idx; // Индекс в массиве процессоров
+   u32 Idx; // Г€Г­Г¤ГҐГЄГ± Гў Г¬Г Г±Г±ГЁГўГҐ ГЇГ°Г®Г¶ГҐГ±Г±Г®Г°Г®Гў
    TBankNames BankNames;
    TStep Step;
    TDelta Delta;
    TSetLastT SetLastT;
    u8 *membits;
    u8 dbgbreak;
-   const TMemIf *FastMemIf; // Быстрый интерфес памяти
-   const TMemIf *DbgMemIf; // Интерфейс памяти для поддержки отладчика (брекпоинты на доступ к памяти)
-   const TMemIf *MemIf; // Текущий активный интерфейс памяти
+   const TMemIf *FastMemIf; // ГЃГ»Г±ГІГ°Г»Г© ГЁГ­ГІГҐГ°ГґГҐГ± ГЇГ Г¬ГїГІГЁ
+   const TMemIf *DbgMemIf; // Г€Г­ГІГҐГ°ГґГҐГ©Г± ГЇГ Г¬ГїГІГЁ Г¤Г«Гї ГЇГ®Г¤Г¤ГҐГ°Г¦ГЄГЁ Г®ГІГ«Г Г¤Г·ГЁГЄГ  (ГЎГ°ГҐГЄГЇГ®ГЁГ­ГІГ» Г­Г  Г¤Г®Г±ГІГіГЇ ГЄ ГЇГ Г¬ГїГІГЁ)
+   const TMemIf *MemIf; // Г’ГҐГЄГіГ№ГЁГ© Г ГЄГІГЁГўГ­Г»Г© ГЁГ­ГІГҐГ°ГґГҐГ©Г± ГЇГ Г¬ГїГІГЁ
 
    void reset() { int_flags = ir_ = pc = 0; im = 0; last_branch = 0; int_pend = false; int_gate = true; }
+   void reset_registers()
+   {
+      // Clear the complete visible Z80 register file for an explicit hard reset.
+      t = pc = sp = ir_ = int_flags = 0;
+      bc = de = hl = af = ix = iy = 0;
+      alt.bc = alt.de = alt.hl = alt.af = 0;
+      memptr = eipos = haltpos = 0;
+      im = 0;
+      nmi_in_progress = false;
+      last_branch = 0;
+      int_pend = false;
+      int_gate = true;
+   }
    Z80(u32 Idx, TBankNames BankNames, TStep Step, TDelta Delta,
        TSetLastT SetLastT, u8 *membits, const TMemIf *FastMemIf, const TMemIf *DbgMemIf) :
        Idx(Idx), 
@@ -270,10 +283,10 @@ struct Z80 : public TZ80State
 
    virtual unsigned char in(unsigned port) = 0;
    virtual void out(unsigned port, unsigned char val) = 0;
-   virtual unsigned char m1_cycle() = 0; // [vv] Не зависит от процессора (вынести в библиотеку)
-   virtual u8 IntVec() = 0; // Функция возвращающая значение вектора прерывания для im2
-   virtual void CheckNextFrame() = 0; // Проверка и обновления счетчика кадров и тактов внутри прерывания
-   virtual void retn() = 0; // Вызывается в конце инструкции retn (должна сбрасывать флаг nmi_in_progress и обновлять раскладку памяти)
+   virtual unsigned char m1_cycle() = 0; // [vv] ГЌГҐ Г§Г ГўГЁГ±ГЁГІ Г®ГІ ГЇГ°Г®Г¶ГҐГ±Г±Г®Г°Г  (ГўГ»Г­ГҐГ±ГІГЁ Гў ГЎГЁГЎГ«ГЁГ®ГІГҐГЄГі)
+   virtual u8 IntVec() = 0; // Г”ГіГ­ГЄГ¶ГЁГї ГўГ®Г§ГўГ°Г Г№Г ГѕГ№Г Гї Г§Г­Г Г·ГҐГ­ГЁГҐ ГўГҐГЄГІГ®Г°Г  ГЇГ°ГҐГ°Г»ГўГ Г­ГЁГї Г¤Г«Гї im2
+   virtual void CheckNextFrame() = 0; // ГЏГ°Г®ГўГҐГ°ГЄГ  ГЁ Г®ГЎГ­Г®ГўГ«ГҐГ­ГЁГї Г±Г·ГҐГІГ·ГЁГЄГ  ГЄГ Г¤Г°Г®Гў ГЁ ГІГ ГЄГІГ®Гў ГўГ­ГіГІГ°ГЁ ГЇГ°ГҐГ°Г»ГўГ Г­ГЁГї
+   virtual void retn() = 0; // Г‚Г»Г§Г»ГўГ ГҐГІГ±Гї Гў ГЄГ®Г­Г¶ГҐ ГЁГ­Г±ГІГ°ГіГЄГ¶ГЁГЁ retn (Г¤Г®Г«Г¦Г­Г  Г±ГЎГ°Г Г±Г»ГўГ ГІГј ГґГ«Г ГЈ nmi_in_progress ГЁ Г®ГЎГ­Г®ГўГ«ГїГІГј Г°Г Г±ГЄГ«Г Г¤ГЄГі ГЇГ Г¬ГїГІГЁ)
 };
 
 #define CF 0x01

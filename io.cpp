@@ -17,63 +17,159 @@
 #include "vga_adapter.h"
 #include "divmmc.h"
 #include "i486/spectrum_zxbus.h"
+#include "z80asm.h"
 
 
-void log_port_ef(unsigned char val)
+static volatile LONG g_portEfLock = 0;
+static volatile LONG g_portEfInitialized = 0;
+static volatile LONG g_portEfEnabled[2] = { 0, 0 };
+static char g_portEfPaths[2][MAX_PATH] = { "", "" };
+static volatile LONG g_instructionLogEnabled[2] = { 0, 0 };
+static volatile LONG g_instructionLogTicks = 1;
+static char g_instructionLogPaths[2][MAX_PATH] = { "", "" };
+static FILE *g_instructionLogFiles[2] = { nullptr, nullptr };
+static char g_instructionLogOpenPaths[2][MAX_PATH] = { "", "" };
+
+static void port_ef_lock()
 {
-    static char fallback_dir[MAX_PATH] = "";
-    static bool fallback_dir_loaded = false;
+    while (InterlockedCompareExchange(&g_portEfLock, 1, 0) != 0)
+        Sleep(0);
+}
 
-    if (!fallback_dir_loaded)
+static void port_ef_unlock()
+{
+    InterlockedExchange(&g_portEfLock, 0);
+}
+
+static void port_ef_build_path(char *target, unsigned target_size,
+    const char *source_file, const char *log_name)
+{
+    char directory[MAX_PATH] = "";
+    if (source_file && source_file[0])
     {
-        GetPrivateProfileString("DEBUG", "PortEFLogFallbackDir", "C:\\Temp",
-            fallback_dir, sizeof(fallback_dir), ininame);
-        fallback_dir[MAX_PATH - 1] = 0;
-        fallback_dir_loaded = true;
-    }
-
-    static const char log_name[] = "spectrum_out.txt";
-    char log_path[MAX_PATH];
-    FILE* f = nullptr;
-
-    // Prefer the directory containing disk A, but only when it is a real path.
-    const char* disk_path = comp.fdd[0].name;
-    if (disk_path[0])
-    {
-        const char* slash = strrchr(disk_path, '\\');
-        const char* forward_slash = strrchr(disk_path, '/');
+        const char *slash = strrchr(source_file, '\\');
+        const char *forward_slash = strrchr(source_file, '/');
         if (!slash || (forward_slash && forward_slash > slash))
             slash = forward_slash;
-
         if (slash)
         {
-            size_t dir_len = size_t(slash - disk_path) + 1;
-            if (dir_len + sizeof(log_name) <= sizeof(log_path))
+            size_t length = size_t(slash - source_file) + 1;
+            if (length < sizeof(directory))
             {
-                memcpy(log_path, disk_path, dir_len);
-                memcpy(log_path + dir_len, log_name, sizeof(log_name));
-                f = fopen(log_path, "a");
+                memcpy(directory, source_file, length);
+                directory[length] = 0;
             }
         }
     }
 
-    // If disk A is not mounted, has no directory, or its log cannot be opened,
-    // use the configurable fallback directory (default: C:\\Temp).
-    if (!f && fallback_dir[0])
+    if (!directory[0])
     {
-        size_t dir_len = strlen(fallback_dir);
-        while (dir_len && (fallback_dir[dir_len - 1] == '\\' || fallback_dir[dir_len - 1] == '/'))
-            fallback_dir[--dir_len] = 0;
-
-        if (dir_len && dir_len + 1 + sizeof(log_name) <= sizeof(log_path))
-        {
-            memcpy(log_path, fallback_dir, dir_len);
-            log_path[dir_len] = '\\';
-            memcpy(log_path + dir_len + 1, log_name, sizeof(log_name));
-            f = fopen(log_path, "a");
-        }
+        DWORD length = GetCurrentDirectoryA(sizeof(directory), directory);
+        if (!length || length >= sizeof(directory))
+            strcpy(directory, ".");
+        size_t length2 = strlen(directory);
+        if (length2 && directory[length2 - 1] != '\\' &&
+            directory[length2 - 1] != '/')
+            strcat(directory, "\\");
     }
 
+    _snprintf(target, target_size, "%s%s", directory, log_name);
+    target[target_size - 1] = 0;
+}
+
+void instruction_log_initialize() { port_ef_log_initialize(); port_ef_lock(); if (!g_instructionLogPaths[0][0]) { port_ef_build_path(g_instructionLogPaths[0],sizeof(g_instructionLogPaths[0]),comp.fdd[0].name,"spectrum_trace.log"); port_ef_build_path(g_instructionLogPaths[1],sizeof(g_instructionLogPaths[1]),comp.fdd[0].name,"neogs_trace.log"); } port_ef_unlock(); }
+void instruction_log_set_enabled(unsigned n,bool e) { if(n<2) InterlockedExchange(&g_instructionLogEnabled[n],e?1:0); }
+bool instruction_log_is_enabled(unsigned n) { return n<2 && InterlockedCompareExchange(&g_instructionLogEnabled[n],1,1)!=0; }
+void instruction_log_set_ticks(bool e) { InterlockedExchange(&g_instructionLogTicks,e?1:0); }
+bool instruction_log_get_ticks() { return InterlockedCompareExchange(&g_instructionLogTicks,1,1)!=0; }
+void instruction_log_get_path(unsigned n,char *b,unsigned z) { if(!b||!z)return; b[0]=0; if(n>=2)return; instruction_log_initialize(); port_ef_lock(); strncpy(b,g_instructionLogPaths[n],z-1); b[z-1]=0; port_ef_unlock(); }
+void instruction_log_set_path(unsigned n,const char *p) { if(n>=2||!p||!p[0])return; instruction_log_initialize(); port_ef_lock(); if(g_instructionLogFiles[n]){fclose(g_instructionLogFiles[n]);g_instructionLogFiles[n]=nullptr;} g_instructionLogOpenPaths[n][0]=0; strncpy(g_instructionLogPaths[n],p,sizeof(g_instructionLogPaths[n])-1); g_instructionLogPaths[n][sizeof(g_instructionLogPaths[n])-1]=0; port_ef_unlock(); }
+void instruction_log_clear(unsigned n) { if(n>=2)return; char p[MAX_PATH]; instruction_log_get_path(n,p,sizeof(p)); FILE *f=fopen(p,"wb"); if(f)fclose(f); }
+void instruction_log_before(Z80 *c,unsigned n,unsigned __int64 t) { if(!c||n>=2||!instruction_log_is_enabled(n))return; unsigned a=c->pc&0xffff; unsigned char b[16]; for(unsigned i=0;i<16;i++)b[i]=c->DirectRm((a+i)&0xffff); const unsigned char *e=disasm(b,a,0); unsigned l=(unsigned)(e-b); if(!l||l>16)return; char ins[64]; strncpy(ins,asmbuf,sizeof(ins)-1); ins[sizeof(ins)-1]=0; char p[MAX_PATH]; instruction_log_get_path(n,p,sizeof(p)); if(!p[0])return; port_ef_lock(); if(!g_instructionLogFiles[n] || strcmp(g_instructionLogOpenPaths[n],p)!=0){ if(g_instructionLogFiles[n])fclose(g_instructionLogFiles[n]); g_instructionLogFiles[n]=fopen(p,"ab"); strncpy(g_instructionLogOpenPaths[n],p,sizeof(g_instructionLogOpenPaths[n])-1); g_instructionLogOpenPaths[n][sizeof(g_instructionLogOpenPaths[n])-1]=0; } FILE *f=g_instructionLogFiles[n]; if(f){ if(instruction_log_get_ticks())fprintf(f,"%I64u %04X %s\r\n",t,a,ins); else fprintf(f,"%04X %s\r\n",a,ins); } port_ef_unlock(); }
+
+void port_ef_log_set_default_from_file(const char *source_file)
+{
+    char main_path[MAX_PATH], gs_path[MAX_PATH];
+    port_ef_build_path(main_path, sizeof(main_path), source_file, "spectrum_out.txt");
+    port_ef_build_path(gs_path, sizeof(gs_path), source_file, "neogs_out.txt");
+
+    port_ef_lock();
+    strcpy(g_portEfPaths[0], main_path);
+    strcpy(g_portEfPaths[1], gs_path);
+    port_ef_build_path(g_instructionLogPaths[0],sizeof(g_instructionLogPaths[0]),source_file,"spectrum_trace.log");
+    port_ef_build_path(g_instructionLogPaths[1],sizeof(g_instructionLogPaths[1]),source_file,"neogs_trace.log");
+    InterlockedExchange(&g_portEfInitialized, 1);
+    port_ef_unlock();
+}
+
+void port_ef_log_initialize()
+{
+    if (InterlockedCompareExchange(&g_portEfInitialized, 1, 1))
+        return;
+
+    port_ef_lock();
+    if (!InterlockedCompareExchange(&g_portEfInitialized, 1, 1))
+    {
+        const char *source_file = comp.fdd[0].name;
+        port_ef_build_path(g_portEfPaths[0], sizeof(g_portEfPaths[0]),
+            source_file, "spectrum_out.txt");
+        port_ef_build_path(g_portEfPaths[1], sizeof(g_portEfPaths[1]),
+            source_file, "neogs_out.txt");
+        port_ef_build_path(g_instructionLogPaths[0],sizeof(g_instructionLogPaths[0]),source_file,"spectrum_trace.log");
+        port_ef_build_path(g_instructionLogPaths[1],sizeof(g_instructionLogPaths[1]),source_file,"neogs_trace.log");
+        InterlockedExchange(&g_portEfInitialized, 1);
+    }
+    port_ef_unlock();
+}
+
+void port_ef_log_set_enabled(unsigned cpu, bool enabled)
+{
+    if (cpu < 2)
+        InterlockedExchange(&g_portEfEnabled[cpu], enabled ? 1 : 0);
+}
+
+bool port_ef_log_is_enabled(unsigned cpu)
+{
+    return cpu < 2 && InterlockedCompareExchange(&g_portEfEnabled[cpu], 1, 1) != 0;
+}
+
+void port_ef_log_get_path(unsigned cpu, char *buffer, unsigned buffer_size)
+{
+    if (!buffer || !buffer_size)
+        return;
+    buffer[0] = 0;
+    if (cpu >= 2)
+        return;
+
+    port_ef_log_initialize();
+    port_ef_lock();
+    strncpy(buffer, g_portEfPaths[cpu], buffer_size - 1);
+    buffer[buffer_size - 1] = 0;
+    port_ef_unlock();
+}
+
+void port_ef_log_set_path(unsigned cpu, const char *path)
+{
+    if (cpu >= 2 || !path || !path[0])
+        return;
+    port_ef_log_initialize();
+    port_ef_lock();
+    strncpy(g_portEfPaths[cpu], path, sizeof(g_portEfPaths[cpu]) - 1);
+    g_portEfPaths[cpu][sizeof(g_portEfPaths[cpu]) - 1] = 0;
+    port_ef_unlock();
+}
+
+void log_port_ef(unsigned char val, unsigned cpu)
+{
+    if (cpu >= 2 || !port_ef_log_is_enabled(cpu))
+        return;
+
+    char path[MAX_PATH];
+    port_ef_log_get_path(cpu, path, sizeof(path));
+    if (!path[0])
+        return;
+
+    FILE *f = fopen(path, "ab");
     if (f)
     {
         fputc(val, f);
@@ -85,17 +181,11 @@ void out(unsigned port, unsigned char val)
 {
    port &= 0xFFFF;
    if ((port & 0xFF) == 0xEF)
-       log_port_ef(val);
+       log_port_ef(val, 0);
 
    if (conf.mem_model == MM_ATM710 && spectrum_zxbus_port_write(port, val)) return;
    if (isa_vga_adapter_port_write(port, val)) return;
    if ((port & 0xFF) == 0xE3 && divmmc_enabled()) {
-       static unsigned divmmc_e3_log_count = 0;
-       if (divmmc_e3_log_count < 512) {
-           printf("[DIVMMC] OUT E3 port=%04X value=%02X PC=%04X\n",
-               port, val, cpu.pc & 0xFFFF);
-           ++divmmc_e3_log_count;
-       }
        divmmc_write_control(val); return;
    }
    if ((port & 0xFF) == 0xE7 && divmmc_enabled()) {

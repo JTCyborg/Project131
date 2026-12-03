@@ -14,6 +14,8 @@ u8 in_gs(unsigned port);
 void out_gs(unsigned port, u8 val);
 void reset();
 void __cdecl BankNames(int i, char *Name);
+u8 *GetBankRead(unsigned slot);
+u8 *GetBankWrite(unsigned slot);
 __int64 __cdecl delta();
 void __cdecl SetLastT();
 

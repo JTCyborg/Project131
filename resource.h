@@ -23,6 +23,7 @@
 #define IDC_C7                          125
 #define IDC_C8                          126
 #define IDD_COND                        127
+#define IDD_BPX_SINGLE                  139
 #define IDD_GS                          128
 #define IDD_OSW                         129
 #define IDD_VIDEO                       130

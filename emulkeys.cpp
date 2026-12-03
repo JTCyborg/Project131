@@ -22,6 +22,11 @@
 #include "funcs.h"
 #include "util.h"
 
+// Native debugger window helpers.
+bool debugger_window_is_open();
+void debugger_window_toggle_selected_breakpoint();
+void debugger_window_refresh();
+
 void main_pause()
 {
    text_i(rbuf+temp.scx/2-8,"pause",0x0F); flip();
@@ -32,12 +37,36 @@ void main_pause()
    active = 0;
    adjust_mouse_cursor();
 
-   while (!process_msgs()) Sleep(10);
-   eat();
+   // Pump window messages while paused. The pause toolbar can release this
+   // loop through main_pause_toggle(); keyboard shortcuts do the same.
+   while (pause)
+   {
+      unsigned key = process_msgs();
+      if (key == VK_SPACE && debugger_window_is_open())
+      {
+         // Space belongs to the disassembly selection while the native
+         // debugger is open; it must not resume emulation.
+         debugger_window_toggle_selected_breakpoint();
+         debugger_window_refresh();
+      }
+      else if (key == VK_PAUSE || key == VK_ESCAPE || key == VK_F5 ||
+               key == VK_SPACE || key == VK_RETURN)
+         pause = 0;
+      if (pause)
+         Sleep(1);
+   }
 
    active = 1; adjust_mouse_cursor();
    sound_play();
    pause = 0;
+}
+
+void main_pause_toggle()
+{
+   if (pause)
+      pause = 0;
+   else
+      main_pause();
 }
 
 void main_debug()
@@ -298,6 +327,7 @@ static void m_reset(ROM_MODE page)
 }
 void main_reset128() { m_reset(RM_128); }
 void main_resetsys() { m_reset(RM_SYS); }
+void main_hard_reset() { m_reset(RM_SYS); cpu.reset_registers(); }
 void main_reset48() { m_reset(RM_SOS); comp.p7FFD = 0x30; comp.pEFF7 |= EFF7_LOCKMEM; /*Alone Coder*/}
 void main_resetbas() { m_reset(RM_SOS); }
 void main_resetdos() { if (conf.trdos_present) m_reset(RM_DOS); }

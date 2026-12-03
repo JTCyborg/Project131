@@ -650,8 +650,109 @@ del_mem:
    return 0;
 }
 
-void mon_bpdialog()
+struct BPX_EDIT_CONTEXT
 {
+   unsigned start;
+   unsigned end;
+   bool editing;
+   bool accepted;
+};
+
+static HBRUSH g_bpxDialogBrush;
+static HFONT g_bpxDialogFont;
+
+static INT_PTR CALLBACK bpxeditdlg(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+   BPX_EDIT_CONTEXT *context = (BPX_EDIT_CONTEXT *)GetWindowLongPtr(dlg, DWLP_USER);
+   if (msg == WM_INITDIALOG)
+   {
+      context = (BPX_EDIT_CONTEXT *)lp;
+      SetWindowLongPtr(dlg, DWLP_USER, (LONG_PTR)context);
+      g_bpxDialogBrush = CreateSolidBrush(RGB(25, 29, 35));
+      g_bpxDialogFont = CreateFontA(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,ANSI_CHARSET,
+         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FIXED_PITCH|FF_MODERN,"Consolas");
+      for (HWND child = GetWindow(dlg, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+         SendMessage(child, WM_SETFONT, (WPARAM)g_bpxDialogFont, TRUE);
+      if (context->editing)
+      {
+         char address[32];
+         if (context->start == context->end)
+            sprintf(address, "%04X", context->start);
+         else
+            sprintf(address, "%04X-%04X", context->start, context->end);
+         SetDlgItemText(dlg, IDE_BPX, address);
+      }
+      SetFocus(GetDlgItem(dlg, IDE_BPX));
+      SendDlgItemMessage(dlg, IDE_BPX, EM_SETSEL, 0, -1);
+      return FALSE;
+   }
+   if (msg == WM_CTLCOLORDLG || msg == WM_CTLCOLORSTATIC || msg == WM_CTLCOLOREDIT ||
+       msg == WM_CTLCOLORLISTBOX || msg == WM_CTLCOLORBTN)
+   {
+      HDC dc = (HDC)wp;
+      SetTextColor(dc, RGB(218, 225, 233));
+      SetBkColor(dc, RGB(25, 29, 35));
+      return (INT_PTR)g_bpxDialogBrush;
+   }
+   if (msg == WM_COMMAND)
+   {
+      if (LOWORD(wp) == IDCANCEL)
+      {
+         EndDialog(dlg, 0);
+         return TRUE;
+      }
+      if (LOWORD(wp) == IDOK)
+      {
+         char input[64] = {};
+         GetDlgItemText(dlg, IDE_BPX, input, sizeof(input));
+         MEM_RANGE range;
+         if (!GetMemRamge(input, range))
+         {
+            MessageBox(dlg, "Invalid breakpoint address / range", nullptr, MB_ICONERROR);
+            SetFocus(GetDlgItem(dlg, IDE_BPX));
+            return TRUE;
+         }
+
+         Z80 &cpu = CpuMgr.Cpu();
+         if (context->editing)
+            for (unsigned address = context->start; address <= context->end; ++address)
+               cpu.membits[address] &= (unsigned char)~MEMBITS_BPX;
+         for (unsigned address = range.start; address <= range.end; ++address)
+            cpu.membits[address] |= MEMBITS_BPX;
+         cpu.dbgchk = isbrk(cpu);
+         context->accepted = true;
+         EndDialog(dlg, 1);
+         return TRUE;
+      }
+   }
+   if (msg == WM_SYSCOMMAND && (wp & 0xFFF0) == SC_CLOSE)
+   {
+      EndDialog(dlg, 0);
+      return TRUE;
+   }
+   if (msg == WM_NCDESTROY)
+   {
+      if (g_bpxDialogBrush) { DeleteObject(g_bpxDialogBrush); g_bpxDialogBrush = nullptr; }
+      if (g_bpxDialogFont) { DeleteObject(g_bpxDialogFont); g_bpxDialogFont = nullptr; }
+   }
+   return FALSE;
+}
+
+bool mon_bpx_edit(void *owner, unsigned start, unsigned end)
+{
+   BPX_EDIT_CONTEXT context = {};
+   context.editing = start < 0x10000;
+   context.start = start;
+   context.end = context.editing ? end : start;
+   if (context.editing && (context.end < context.start || context.end >= 0x10000))
+      return false;
+   DialogBoxParam(hIn, MAKEINTRESOURCE(IDD_BPX_SINGLE), (HWND)owner, bpxeditdlg, (LPARAM)&context);
+   return context.accepted;
+}
+
+void mon_bpdialog(unsigned address)
+{
+   (void)address;
    DialogBox(hIn, MAKEINTRESOURCE(IDD_COND), wnd, conddlg);
 }
 
