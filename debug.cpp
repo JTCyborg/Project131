@@ -15,6 +15,12 @@
 
 #include "util.h"
 
+bool debugger_window_open(Z80 *cpu);
+void debugger_window_refresh();
+bool debugger_window_is_open();
+void debugger_window_close();
+void debugger_window_toggle_selected_breakpoint();
+
 #ifdef MOD_MONITOR
 
 unsigned char trace_labels;
@@ -162,8 +168,68 @@ void TCpuMgr::CopyToPrev()
 }
 
 /* ------------------------------------------------------------- */
+static bool debug_native_window(Z80 *cpu)
+{
+   OnEnterGui();
+
+   CpuMgr.SetCurrentCpu(cpu->GetIdx());
+   TZ80State *prevcpu = &CpuMgr.PrevCpu(cpu->GetIdx());
+
+   cpu->trace_curs = cpu->pc;
+   cpu->dbg_stopsp = cpu->dbg_stophere = -1U;
+   cpu->dbg_loop_r1 = 0;
+   cpu->dbg_loop_r2 = 0xFFFF;
+   dbgbreak = 1;
+
+   if (!debugger_window_open(cpu))
+   {
+      OnExitGui();
+      return false;
+   }
+
+   while (dbgbreak && debugger_window_is_open())
+   {
+      unsigned key = process_msgs();
+      switch (key)
+      {
+      case VK_SPACE:
+         debugger_window_toggle_selected_breakpoint();
+         debugger_window_refresh();
+         break;
+      case VK_ESCAPE:
+      case VK_F5:
+         cpu->dbgbreak = 0;
+         dbgbreak = 0;
+         break;
+      case VK_F10:
+         mon_stepover();
+         debugger_window_refresh();
+         break;
+      case VK_F11:
+         mon_step();
+         debugger_window_refresh();
+         break;
+      }
+      Sleep(1);
+   }
+
+   *prevcpu = *cpu;
+   cpu->SetLastT();
+   OnExitGui();
+   return true;
+}
+
+/* ------------------------------------------------------------- */
 static void debug(Z80 *cpu)
 {
+   // Standalone debugger window is the default. Set NativeWindow=0 to use
+   // the original in-emulator monitor.
+   if (GetPrivateProfileInt("DEBUGGER", "NativeWindow", 1, ininame))
+   {
+      if (debug_native_window(cpu))
+          return;
+   }
+
    OnEnterGui();
    temp.mon_scale = temp.scale;
    temp.scale = 1;
@@ -212,27 +278,27 @@ sleep:
          }
          Sleep(20);
       }
-      if (activedbg == WNDREGS && dispatch_more(ac_regs)) // Обработка горячих клавиш
+      if (activedbg == WNDREGS && dispatch_more(ac_regs)) // ГЋГЎГ°Г ГЎГ®ГІГЄГ  ГЈГ®Г°ГїГ·ГЁГµ ГЄГ«Г ГўГЁГё
       {
           continue;
       }
-      if (activedbg == WNDTRACE && dispatch_more(ac_trace)) // Обработка горячих клавиш
+      if (activedbg == WNDTRACE && dispatch_more(ac_trace)) // ГЋГЎГ°Г ГЎГ®ГІГЄГ  ГЈГ®Г°ГїГ·ГЁГµ ГЄГ«Г ГўГЁГё
       {
           continue;
       }
-      if (activedbg == WNDMEM && dispatch_more(ac_mem)) // Обработка горячих клавиш
+      if (activedbg == WNDMEM && dispatch_more(ac_mem)) // ГЋГЎГ°Г ГЎГ®ГІГЄГ  ГЈГ®Г°ГїГ·ГЁГµ ГЄГ«Г ГўГЁГё
       {
           continue;
       }
-      if (activedbg == WNDREGS && dispatch_regs()) // Обработка ввода текста
+      if (activedbg == WNDREGS && dispatch_regs()) // ГЋГЎГ°Г ГЎГ®ГІГЄГ  ГўГўГ®Г¤Г  ГІГҐГЄГ±ГІГ 
       {
           continue;
       }
-      if (activedbg == WNDTRACE && dispatch_trace()) // Обработка ввода текста
+      if (activedbg == WNDTRACE && dispatch_trace()) // ГЋГЎГ°Г ГЎГ®ГІГЄГ  ГўГўГ®Г¤Г  ГІГҐГЄГ±ГІГ 
       {
           continue;
       }
-      if (activedbg == WNDMEM && dispatch_mem()) // Обработка ввода текста
+      if (activedbg == WNDMEM && dispatch_mem()) // ГЋГЎГ°Г ГЎГ®ГІГЄГ  ГўГўГ®Г¤Г  ГІГҐГЄГ±ГІГ 
       {
           continue;
       }
