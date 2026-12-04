@@ -23,6 +23,11 @@ struct ATA_PASSER
    HANDLE hDevice;
    PHYS_DEVICE *dev;
    HANDLE Vols[100];
+   DEVTYPE device_type;
+   u64 data_offset;
+   u64 sector_count;
+   unsigned sector_bytes;
+   bool half_sector;
 
    static unsigned identify(PHYS_DEVICE *outlist, unsigned max);
    static unsigned get_hdd_count();
@@ -35,7 +40,8 @@ struct ATA_PASSER
    bool read_sector(unsigned char *dst);
    bool write_sector(unsigned char *src);
 
-   ATA_PASSER() { hDevice = INVALID_HANDLE_VALUE; }
+   ATA_PASSER() : hDevice(INVALID_HANDLE_VALUE), dev(nullptr), device_type(ATA_NONE),
+       data_offset(0), sector_count(0), sector_bytes(512), half_sector(false) {}
    ~ATA_PASSER() { close(); }
 };
 
