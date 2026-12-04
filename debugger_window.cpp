@@ -31,7 +31,7 @@ namespace
     static HFONT g_smallFont;
     static Z80 *g_cpu;
     static int g_activeTab = TAB_IMMEDIATE;
-    static RECT g_resetRect, g_hardResetRect, g_nmiRect, g_videoRect, g_saveRect;
+    static RECT g_resetRect, g_nmiRect, g_videoRect, g_saveRect;
     static HWND g_saveWindow;
     static HWND g_saveSourceCombo, g_saveStartEdit, g_saveEndEdit, g_savePathEdit;
     static HBRUSH g_saveBackgroundBrush;
@@ -41,9 +41,6 @@ namespace
     static RECT g_cpuSelectRect;
     static RECT g_pauseRect, g_overRect, g_stepRect, g_outRect;
     static RECT g_bpxAddRect, g_bpxDeleteRect;
-    static RECT g_logMainToggleRect, g_logGsToggleRect;
-    static RECT g_logMainBrowseRect, g_logGsBrowseRect;
-    static RECT g_instructionToggleRect,g_instructionBrowseRect,g_instructionTicksRect,g_instructionClearRect;
     static int g_selectedBreakpointStart = -1;
     static int g_selectedBreakpointEnd = -1;
     static RECT g_tabRects[4];
@@ -222,10 +219,9 @@ namespace
         g_memoryScrollRect = { memory.right - 15, memory.top + 29, memory.right - 3, memory.bottom - 4 };
         bottom = { m, mainBottom + gap, w - m, h - m };
         g_resetRect = { m, 7, m + 78, 35 };
-        g_hardResetRect = { m + 85, 7, m + 190, 35 };
-        g_nmiRect = { m + 197, 7, m + 267, 35 };
-        g_videoRect = { m + 274, 7, m + 354, 35 };
-        g_saveRect = { m + 361, 7, m + 427, 35 };
+        g_nmiRect = { m + 85, 7, m + 155, 35 };
+        g_videoRect = { m + 162, 7, m + 242, 35 };
+        g_saveRect = { m + 249, 7, m + 315, 35 };
         const int right = w - m;
         g_outRect = { right - 105, 7, right, 35 };
         g_stepRect = { right - 214, 7, right - 109, 35 };
@@ -754,83 +750,32 @@ namespace
         draw_scrollbar(dc,g_bankMapScrollRect,
             scroll_percent(g_bankMapScroll,maxScroll));
     }
-    static void browse_log_path(HWND hwnd, unsigned cpu)
-    {
-        char path[MAX_PATH];
-        port_ef_log_get_path(cpu, path, sizeof(path));
-
-        OPENFILENAMEA dialog = {};
-        dialog.lStructSize = sizeof(dialog);
-        dialog.hwndOwner = hwnd;
-        dialog.lpstrFilter = "Text log (*.txt)\0*.txt\0All files (*.*)\0*.*\0\0";
-        dialog.lpstrFile = path;
-        dialog.nMaxFile = sizeof(path);
-        dialog.lpstrTitle = cpu == 0 ? "Select MAIN Z80 log file" : "Select NeoGS Z80 log file";
-        dialog.lpstrDefExt = "txt";
-        dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-        if (GetSaveFileNameA(&dialog))
-            port_ef_log_set_path(cpu, path);
-    }
-
     static void draw_logging(HDC dc, RECT body)
     {
-        port_ef_log_initialize();
-        const int rowHeight = 32;
-        const int labelWidth = 145;
-        const int toggleWidth = 76;
-        const int browseWidth = 82;
-        int y = body.top + 8;
-        int left = body.left + 8;
-        int right = body.right - 8;
+        const int left = body.left + 10;
+        const int right = body.right - 10;
+        int y = body.top + 10;
 
-        draw_text(dc, "MAIN Z80 / PORT EF",
-            {left,y,right,y+24}, C_BLUEHI, g_boldFont);
-        g_logMainToggleRect = {left+labelWidth,y,left+labelWidth+toggleWidth,y+24};
-        button(dc,g_logMainToggleRect,
-            port_ef_log_is_enabled(0) ? "ON" : "OFF",
-            port_ef_log_is_enabled(0));
-        RECT mainPath = {left+labelWidth+toggleWidth+8,y,
-            right-browseWidth-7,y+24};
-        fill_rect(dc,mainPath,C_BG);
-        frame_rect(dc,mainPath,C_BORDER);
-        char path[MAX_PATH];
-        port_ef_log_get_path(0,path,sizeof(path));
-        draw_text(dc,path,{mainPath.left+6,y,mainPath.right-5,y+24},
-            C_TEXT,g_smallFont,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
-        g_logMainBrowseRect = {right-browseWidth,y,right,y+24};
-        button(dc,g_logMainBrowseRect,"Browse...",false);
+        draw_text(dc, "PORT EF OUTPUT", {left,y,right,y+22}, C_BLUEHI, g_boldFont);
+        y += 30;
+        draw_text(dc, "Main Z80 output is appended to spectrum_out.txt.",
+            {left,y,right,y+22}, C_TEXT, g_smallFont);
+        y += 25;
+        draw_text(dc, "Destination: Disk A image directory, or [DEBUG] PortEFLogFallbackDir",
+            {left,y,right,y+22}, C_MUTED, g_smallFont);
+        y += 22;
+        draw_text(dc, "Fallback directory defaults to C:\\Temp.",
+            {left,y,right,y+22}, C_MUTED, g_smallFont);
+        y += 34;
 
-        y += rowHeight;
-        draw_text(dc, "NeoGS Z80 / PORT EF",
-            {left,y,right,y+24}, C_BLUEHI, g_boldFont);
-        g_logGsToggleRect = {left+labelWidth,y,left+labelWidth+toggleWidth,y+24};
-        button(dc,g_logGsToggleRect,
-            port_ef_log_is_enabled(1) ? "ON" : "OFF",
-            port_ef_log_is_enabled(1));
-        RECT gsPath = {left+labelWidth+toggleWidth+8,y,
-            right-browseWidth-7,y+24};
-        fill_rect(dc,gsPath,C_BG);
-        frame_rect(dc,gsPath,C_BORDER);
-        port_ef_log_get_path(1,path,sizeof(path));
-        draw_text(dc,path,{gsPath.left+6,y,gsPath.right-5,y+24},
-            C_TEXT,g_smallFont,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
-        g_logGsBrowseRect = {right-browseWidth,y,right,y+24};
-        button(dc,g_logGsBrowseRect,"Browse...",false);
-
-        draw_text(dc,"Each CPU writes to its own file. Both paths default to the directory of the loaded image/file.",
-            {left,y+29,right,y+47},C_MUTED,g_smallFont);
-        y += 54;
-        draw_text(dc,"INSTRUCTION LOGGING",{left,y,right,y+20},C_BLUEHI,g_boldFont);
-        unsigned selectedCpu=g_cpu?g_cpu->GetIdx():CpuMgr.GetCurrentCpu(); if(selectedCpu>1)selectedCpu=0;
-        char tracePath[MAX_PATH]; instruction_log_get_path(selectedCpu,tracePath,sizeof(tracePath)); y+=22;
-        draw_text(dc,selectedCpu==0?"MAIN Z80":"NeoGS Z80",{left,y,left+labelWidth,y+22},C_TEXT,g_smallFont);
-        g_instructionToggleRect={left+labelWidth,y,left+labelWidth+toggleWidth,y+22}; button(dc,g_instructionToggleRect,instruction_log_is_enabled(selectedCpu)?"STOP":"START",instruction_log_is_enabled(selectedCpu));
-        RECT traceFile={left+labelWidth+toggleWidth+8,y,right-browseWidth-7,y+22}; fill_rect(dc,traceFile,C_BG); frame_rect(dc,traceFile,C_BORDER);
-        draw_text(dc,tracePath,{traceFile.left+5,y,traceFile.right-4,y+22},C_TEXT,g_smallFont,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
-        g_instructionBrowseRect={right-browseWidth,y,right,y+22}; button(dc,g_instructionBrowseRect,"Browse...",false); y+=27;
-        g_instructionTicksRect={left,y,left+125,y+22}; button(dc,g_instructionTicksRect,instruction_log_get_ticks()?"T-states ON":"T-states OFF",instruction_log_get_ticks());
-        g_instructionClearRect={left+134,y,left+220,y+22}; button(dc,g_instructionClearRect,"Clear log",false);
-        draw_text(dc,"Trace records T-states, PC and the disassembled instruction.",{left+230,y,right,y+22},C_MUTED,g_smallFont);
+        draw_text(dc, "NOT IMPLEMENTED IN THIS BRANCH",
+            {left,y,right,y+22}, C_BLUEHI, g_boldFont);
+        y += 28;
+        draw_text(dc, "NeoGS PORT EF has no separate logger in the current DivIDE/DivMMC branch.",
+            {left,y,right,y+22}, C_TEXT, g_smallFont);
+        y += 24;
+        draw_text(dc, "Instruction-level trace controls belong to the other branch and are not enabled here.",
+            {left,y,right,y+22}, C_TEXT, g_smallFont);
     }
 
     static void draw_bottom(HDC dc, RECT r)
@@ -916,7 +861,6 @@ namespace
         RECT cpu,stack,code,memory,bottom;
         layout_rects(hwnd,cpu,stack,code,memory,bottom);
         button(dc,g_resetRect,"Reset",false);
-        button(dc,g_hardResetRect,"Hard Reset",false);
         button(dc,g_nmiRect,"NMI",false);
         button(dc,g_videoRect,g_videoAlwaysOnTop ? "Video: ON" : "Video",g_videoAlwaysOnTop);
         button(dc,g_saveRect,"Save",false);
@@ -1008,28 +952,19 @@ namespace
     {
         if (!path || !capacity) return;
         path[0] = 0;
-        char logPath[MAX_PATH] = {};
-        unsigned cpuIndex = g_cpu ? g_cpu->GetIdx() : 0;
-        port_ef_log_get_path(cpuIndex, logPath, sizeof(logPath));
-        if (logPath[0]) {
-            char *slash1 = strrchr(logPath, '\\');
-            char *slash2 = strrchr(logPath, '/');
-            char *slash = slash1;
-            if (!slash || (slash2 && slash2 > slash)) slash = slash2;
-            if (slash) {
-                size_t directoryLength = (size_t)(slash - logPath + 1);
-                if (directoryLength + 16 < capacity) {
-                    memcpy(path, logPath, directoryLength);
-                    path[directoryLength] = 0;
-                }
-            }
+        DWORD length = GetCurrentDirectoryA((DWORD)capacity, path);
+        if (!length || length >= capacity) {
+            path[0] = 0;
+        } else {
+            size_t used = strlen(path);
+            if (used && path[used - 1] != '\\' && path[used - 1] != '/')
+                strcat(path, "\\");
         }
         const char *name = disassembly ? "code.asm" : "memory.bin";
         if (strlen(path) + strlen(name) < capacity)
             strcat(path, name);
     }
 
-    // Forward declaration: the path-update handler uses this helper before its definition.
     static void save_dialog_set_extension(char *path, size_t capacity, const char *extension);
 
     static void save_dialog_update_path_extension()
@@ -1486,33 +1421,6 @@ namespace
                 g_bankMapScroll=scroll_address(scrollbar_position_from_y(g_bankMapScrollRect,y,g_scrollDragOffset),maximum);
                 SetCapture(hwnd); InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
-            if (g_activeTab==TAB_LOGGING) {
-                unsigned selectedCpu=g_cpu?g_cpu->GetIdx():CpuMgr.GetCurrentCpu(); if(selectedCpu>1)selectedCpu=0;
-                if(PtInRect(&g_instructionToggleRect,mouse)){instruction_log_set_enabled(selectedCpu,!instruction_log_is_enabled(selectedCpu));InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-                if(PtInRect(&g_instructionTicksRect,mouse)){instruction_log_set_ticks(!instruction_log_get_ticks());InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-                if(PtInRect(&g_instructionClearRect,mouse)){instruction_log_clear(selectedCpu);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-                if(PtInRect(&g_instructionBrowseRect,mouse)){char path[MAX_PATH];instruction_log_get_path(selectedCpu,path,sizeof(path));OPENFILENAMEA dlg={};dlg.lStructSize=sizeof(dlg);dlg.hwndOwner=hwnd;dlg.lpstrFilter="Log files (*.log)\0*.log\0All files (*.*)\0*.*\0\0";dlg.lpstrFile=path;dlg.nMaxFile=sizeof(path);dlg.lpstrTitle="Select instruction log";dlg.lpstrDefExt="log";dlg.Flags=OFN_EXPLORER|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;if(GetSaveFileNameA(&dlg))instruction_log_set_path(selectedCpu,path);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-                if (PtInRect(&g_logMainToggleRect,mouse)) {
-                    port_ef_log_set_enabled(0,!port_ef_log_is_enabled(0));
-                    InvalidateRect(hwnd,nullptr,FALSE);
-                    return 0;
-                }
-                if (PtInRect(&g_logGsToggleRect,mouse)) {
-                    port_ef_log_set_enabled(1,!port_ef_log_is_enabled(1));
-                    InvalidateRect(hwnd,nullptr,FALSE);
-                    return 0;
-                }
-                if (PtInRect(&g_logMainBrowseRect,mouse)) {
-                    browse_log_path(hwnd,0);
-                    InvalidateRect(hwnd,nullptr,FALSE);
-                    return 0;
-                }
-                if (PtInRect(&g_logGsBrowseRect,mouse)) {
-                    browse_log_path(hwnd,1);
-                    InvalidateRect(hwnd,nullptr,FALSE);
-                    return 0;
-                }
-            }
             if (g_activeTab==TAB_BREAKPOINTS && g_cpu) {
                 if (PtInRect(&g_bpxAddRect,mouse)) {
                     mon_bpx_edit(g_window);
@@ -1552,7 +1460,6 @@ namespace
                 }
             }
             if (PtInRect(&g_resetRect,POINT{x,y})) { main_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
-            if (PtInRect(&g_hardResetRect,POINT{x,y})) { main_hard_reset(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_nmiRect,POINT{x,y})) { main_nmi(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
             if (PtInRect(&g_saveRect,POINT{x,y})) {
                 open_save_dialog();
@@ -1567,7 +1474,7 @@ namespace
                 return 0;
             }
             if (PtInRect(&g_pauseRect,POINT{x,y})) {
-                if (dbgbreak) resume_emulation(); else main_pause_toggle();
+                resume_emulation();
                 InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
             if (PtInRect(&g_overRect,POINT{x,y})) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
