@@ -69,7 +69,7 @@ No claim of successful build or hardware validation is made until the local emul
 - Multi-block CMD18/CMD25 and several optional SD commands are not implemented.
 - CRC is ignored; write busy timing is simplified.
 - No local MSVC build or runtime validation has been performed yet.
-- DivIDE remains the existing ATA implementation selected through `[HDD] SCHEME=DIVIDE`; it has not yet been changed in this pass.
+- Classic DivIDE ESXDOS memory/ROM mapping is now selected by `[HDD] SCHEME=DIVIDE`; its ATA path continues to use the existing shared engine.
 
 Suggested initial configuration for an isolated test (paths are relative to the emulator working directory unless absolute paths are supplied):
 
