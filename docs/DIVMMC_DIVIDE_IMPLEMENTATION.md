@@ -113,10 +113,10 @@ Image1=
 HD0RO=0
 
 [DIVIDE]
-ROM=esxdos-0.9.0-divide.bin
+ROM=c:\\Temp\\trdos\\131\\0\\esxdos089\\Esxide.bin
 EPROM=0
 ```
 
-The ROM image must be exactly 8192 bytes. Build and runtime verification are
+For the current Project131 test setup, the configured files are `c:\\Temp\\trdos\\2\\NewDisk.hdf` and `c:\\Temp\\trdos\\131\\0\\esxdos089\\Esxide.bin`. The ROM image must be exactly 8192 bytes. Build and runtime verification are
 still required on the user's Windows build; this change does not claim that an
 esxDOS boot or ATA read/write test has already passed.
