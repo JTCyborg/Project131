@@ -81,3 +81,42 @@ Image=esxdos.mmc
 ```
 
 Keep the existing ATM profile unchanged. Do not enable this on the primary working branch until the new branch builds and the ZXBus regression tests pass.
+
+
+## Classic DivIDE + esxDOS integration
+
+When `[HDD] SCHEME=DIVIDE` is selected, Project131 now activates the classic
+DivIDE memory interface independently of the DivMMC SD path:
+
+- `[DIVIDE] ROM` selects the exact 8 KiB esxDOS DivIDE firmware image. The
+  repository's `x32/esxdos-0.9.0-divide.bin` is the default.
+- The DivIDE memory window is the standard 8 KiB ROM at `0000-1FFF` and
+  8 KiB RAM at `2000-3FFF`; the original DivIDE exposes four 8 KiB RAM banks.
+- Writes to `#E3` control CONMEM, sticky MAPRAM and the two-bit RAM bank.
+  The existing M1 automapper handles the standard entry, 3Dxx and off-area
+  triggers.
+- IDE register/data accesses continue through the existing DivIDE port decode
+  and shared ATA engine. Disk images are configured only by `[HDD]` keys
+  (`Image0`, `Image1`, CHS/LBA and read-only flags). No SD/MMC image is used
+  for DivIDE.
+- Selecting `SCHEME=DIVIDE` takes ownership of the shared 8 KiB firmware/RAM
+  overlay; the DivMMC SD interface is not simultaneously activated. Other HDD
+  schemes are unchanged.
+
+Example:
+
+```ini
+[HDD]
+Scheme=DIVIDE
+Image0=C:\\Disks\\esxdos-ide.hdf
+Image1=
+HD0RO=0
+
+[DIVIDE]
+ROM=x32\\esxdos-0.9.0-divide.bin
+EPROM=0
+```
+
+The ROM image must be exactly 8192 bytes. Build and runtime verification are
+still required on the user's Windows build; this change does not claim that an
+esxDOS boot or ATA read/write test has already passed.
