@@ -758,7 +758,7 @@ namespace
 
         draw_text(dc, "PORT EF OUTPUT", {left,y,right,y+22}, C_BLUEHI, g_boldFont);
         y += 30;
-        draw_text(dc, "Main Z80 output is appended to spectrum_out.txt.",
+        draw_text(dc, "Main Z80 and NeoGS PORT EF bytes share spectrum_out.txt.",
             {left,y,right,y+22}, C_TEXT, g_smallFont);
         y += 25;
         draw_text(dc, "Destination: Disk A image directory, or [DEBUG] PortEFLogFallbackDir",
@@ -771,7 +771,7 @@ namespace
         draw_text(dc, "NOT IMPLEMENTED IN THIS BRANCH",
             {left,y,right,y+22}, C_BLUEHI, g_boldFont);
         y += 28;
-        draw_text(dc, "NeoGS PORT EF has no separate logger in the current DivIDE/DivMMC branch.",
+        draw_text(dc, "Per-CPU log controls and instruction-level tracing are not implemented in this branch.",
             {left,y,right,y+22}, C_TEXT, g_smallFont);
         y += 24;
         draw_text(dc, "Instruction-level trace controls belong to the other branch and are not enabled here.",
@@ -963,8 +963,12 @@ namespace
             path[0] = 0;
         } else {
             size_t used = strlen(path);
-            if (used && path[used - 1] != '\\' && path[used - 1] != '/')
-                strcat(path, "\\");
+            if (used && path[used - 1] != '\\' && path[used - 1] != '/') {
+                if (used + 1 < capacity)
+                    strcat(path, "\\");
+                else
+                    path[0] = 0;
+            }
         }
         const char *name = disassembly ? "code.asm" : "memory.bin";
         if (strlen(path) + strlen(name) < capacity)
