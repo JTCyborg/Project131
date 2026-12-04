@@ -349,7 +349,6 @@ namespace
         const unsigned long arg = ((unsigned long)command[1] << 24) |
             ((unsigned long)command[2] << 16) |
             ((unsigned long)command[3] << 8) | command[4];
-        ;
         response_size = response_pos = 0;
         response_read_count = response_empty_read_count = 0;
         memset(response_prefix, 0, sizeof(response_prefix));
@@ -512,9 +511,6 @@ namespace
             // after a separate seek/fread.
             {
                 const unsigned long sector = card_high_capacity ? arg : (arg / 512);
-                if (sector == 8320)
-                {
-                }
                 if (card_idle || (!card_high_capacity && (arg & 511)) || !seek_sector(sector) ||
                     fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
                 {
@@ -528,7 +524,6 @@ namespace
             queue_byte(0xFF);
             queue_byte(0x00);
             queue_data_packet(sector_buffer, sizeof(sector_buffer));
-                ;
             }
             break;
         case 18: // CMD18: READ_MULTIPLE_BLOCK
@@ -592,8 +587,8 @@ void divmmc_reset()
 {
     // DivMMC is an external ZX bus device; allow it on standard Spectrum
     // models (including Pentagon) as well as ATM. The memory/M1 overlay
-    // handlers below are model-independent; ATM-specific diagnostics remain
-    // guarded at their call sites.
+    // handlers below are model-independent and work on standard Spectrum
+    // models (including Pentagon) as well as ATM.
     // HDD Scheme selects the ATA backend; it must not force the DivIDE
     // memory/ROM interface on. Keep legacy behavior when the key is absent,
     // but allow [DIVIDE] Enabled=0 to select DivMMC independently.
