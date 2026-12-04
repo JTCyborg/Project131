@@ -1540,10 +1540,10 @@ namespace
                         unsigned start=address,end=address;
                         while (end<0xffff && (g_cpu->membits[end+1]&MEMBITS_BPX)) ++end;
                         if (index++==row) {
+                            // A single click only selects the breakpoint row.
+                            // Editing is reserved for WM_LBUTTONDBLCLK below.
                             g_selectedBreakpointStart=(int)start;
                             g_selectedBreakpointEnd=(int)end;
-                            if (mon_bpx_edit(g_window,start,end))
-                                g_selectedBreakpointStart=g_selectedBreakpointEnd=-1;
                             InvalidateRect(hwnd,nullptr,FALSE);
                             return 0;
                         }
@@ -1583,6 +1583,29 @@ namespace
             RECT cpu,stack,code,memory,bottom;
             layout_rects(hwnd,cpu,stack,code,memory,bottom);
             int firstRowY=stack.top+37+24;
+            if (g_activeTab==TAB_BREAKPOINTS && g_cpu) {
+                RECT cRect,sRect,codeRect,memoryRect,bottomRect;
+                layout_rects(hwnd,cRect,sRect,codeRect,memoryRect,bottomRect);
+                int listY=bottomRect.top+37+36;
+                if (mouse.y>=listY && mouse.y<bottomRect.bottom-8) {
+                    unsigned row=(unsigned)(mouse.y-listY)/20;
+                    unsigned index=0;
+                    for (unsigned address=0; address<0x10000; ) {
+                        if (!(g_cpu->membits[address]&MEMBITS_BPX)) { ++address; continue; }
+                        unsigned start=address,end=address;
+                        while (end<0xffff && (g_cpu->membits[end+1]&MEMBITS_BPX)) ++end;
+                        if (index++==row) {
+                            g_selectedBreakpointStart=(int)start;
+                            g_selectedBreakpointEnd=(int)end;
+                            if (mon_bpx_edit(g_window,start,end))
+                                g_selectedBreakpointStart=g_selectedBreakpointEnd=-1;
+                            InvalidateRect(hwnd,nullptr,FALSE);
+                            return 0;
+                        }
+                        address=end+1;
+                    }
+                }
+            }
             if (g_cpu && PtInRect(&stack,mouse) && mouse.y>=firstRowY) {
                 unsigned row=(unsigned)(mouse.y-firstRowY)/20;
                 if (row<18 && firstRowY+(int)row*20+19<stack.bottom-5) {
