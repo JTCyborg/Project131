@@ -5,6 +5,7 @@ void divmmc_reset();
 void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl);
 bool divmmc_take_mbr_field_trace_trigger();
 bool divmmc_enabled();
+bool divide_enabled();
 void divmmc_write_control(unsigned char value);
 bool divmmc_mem_read(unsigned address, unsigned char& value);
 bool divmmc_mem_write(unsigned address, unsigned char value);
