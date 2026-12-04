@@ -317,7 +317,6 @@ unsigned ATA_DEVICE::read_data()
 //   printf(__FUNCTION__" data=0x%04X\n", result & 0xFFFF);
 
    if (transptr < transcount)
-       return result;   if (transptr < transcount)
        return result;
    // look to state, prepare next block
    if (state == S_READ_ID || state == S_READ_ATAPI)
