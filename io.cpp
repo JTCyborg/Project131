@@ -81,6 +81,19 @@ void log_port_ef(unsigned char val)
     }
 }
 
+
+static void log_divide_ata_access(const char* direction, unsigned port, unsigned char value)
+{
+    static unsigned log_count = 0;
+    if (log_count >= 128)
+        return;
+
+    printf("[DIVIDE-ATA] %s PORT=%04X REG=%u VALUE=%02X PC=%04X DOSPORTS=%u\\n",
+        direction, port & 0xFFFF, (port >> 2) & 7, value,
+        cpu.pc & 0xFFFF, (comp.flags & CF_DOSPORTS) ? 1 : 0);
+    ++log_count;
+}
+
 void out(unsigned port, unsigned char val)
 {
    port &= 0xFFFF;
@@ -106,6 +119,8 @@ void out(unsigned port, unsigned char val)
        divmmc_sd_write(val, cpu.pc); return;
    }
    u8 p1 = (port & 0xFF);
+   if (conf.ide_scheme == IDE_DIVIDE && (port & 0xA3) == 0xA3)
+       log_divide_ata_access("OUT", port, val);
    brk_port_out = port; brk_port_val = val;
 
    // Â íà÷àëå äåøèôðàöèÿ ïîðòîâ ïî ïîëíûì 8áèò
@@ -803,6 +818,8 @@ __inline unsigned char in1(unsigned port)
        return divmmc_sd_read(cpu.pc);
 
    u8 p1 = (port & 0xFF);
+   if (conf.ide_scheme == IDE_DIVIDE && (port & 0xA3) == 0xA3)
+       log_divide_ata_access("IN ", port, 0xFF);
 
 /*
    if((port & 0xFF) == 0xF0)
