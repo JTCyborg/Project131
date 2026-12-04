@@ -89,7 +89,7 @@ When `[HDD] SCHEME=DIVIDE` is selected, Project131 now activates the classic
 DivIDE memory interface independently of the DivMMC SD path:
 
 - `[DIVIDE] ROM` selects the exact 8 KiB esxDOS DivIDE firmware image. The
-  repository's `x32/esxdos-0.9.0-divide.bin` is the default.
+  repository's `x32/esxdos-0.9.0-divide.bin` is loaded by default when the emulator runs from `x32`.
 - The DivIDE memory window is the standard 8 KiB ROM at `0000-1FFF` and
   8 KiB RAM at `2000-3FFF`; the original DivIDE exposes four 8 KiB RAM banks.
 - Writes to `#E3` control CONMEM, sticky MAPRAM and the two-bit RAM bank.
@@ -108,12 +108,12 @@ Example:
 ```ini
 [HDD]
 Scheme=DIVIDE
-Image0=C:\\Disks\\esxdos-ide.hdf
+Image0=C:\Disks\esxdos-ide.hdf
 Image1=
 HD0RO=0
 
 [DIVIDE]
-ROM=x32\\esxdos-0.9.0-divide.bin
+ROM=esxdos-0.9.0-divide.bin
 EPROM=0
 ```
 
