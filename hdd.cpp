@@ -88,8 +88,8 @@ void ATA_DEVICE::configure(IDE_CONFIG *cfg)
 
    c = cfg->c; h = cfg->h; s = cfg->s; lba = cfg->lba; readonly = cfg->readonly;
 
-   memset(&reg, 0, sizeof(reg)); // Î÷èùàåì ðåãèñòðû
-   command_ok(); // Ñáðàñûâàåì ñîñòîÿíèå è ïîçèöèþ ïåðåäà÷è äàííûõ
+   memset(&reg, 0, sizeof(reg)); // ÃŽÃ·Ã¨Ã¹Ã Ã¥Ã¬ Ã°Ã¥Ã£Ã¨Ã±Ã²Ã°Ã»
+   command_ok(); // Ã‘Ã¡Ã°Ã Ã±Ã»Ã¢Ã Ã¥Ã¬ Ã±Ã®Ã±Ã²Ã®Ã¿Ã­Ã¨Ã¥ Ã¨ Ã¯Ã®Ã§Ã¨Ã¶Ã¨Ã¾ Ã¯Ã¥Ã°Ã¥Ã¤Ã Ã·Ã¨ Ã¤Ã Ã­Ã­Ã»Ãµ
 
    phys_dev = -1U;
    if (!*cfg->image)
@@ -193,6 +193,15 @@ void ATA_PORT::write(unsigned n_reg, unsigned char data)
 #ifdef DUMP_HDD_IO
    printf("R%X=%02X ", n_reg, data);
 #endif
+   if (n_reg == 7 && (data == 0x20 || data == 0x21))
+   {
+       printf("[ATA-TRACE] COMMAND=%02X D0_LOADED=%u D0_SELECTED=%u D0_STATUS=%02X D0_HEAD=%02X D0_COUNT=%02X D0_LBA=%I64u D1_LOADED=%u D1_SELECTED=%u D1_STATUS=%02X D1_HEAD=%02X D1_COUNT=%02X D1_LBA=%I64u\n",
+           data,
+           dev[0].loaded() ? 1 : 0, dev[0].selected() ? 1 : 0,
+           dev[0].reg.status, dev[0].reg.devhead, dev[0].reg.count, dev[0].lba_cur,
+           dev[1].loaded() ? 1 : 0, dev[1].selected() ? 1 : 0,
+           dev[1].reg.status, dev[1].reg.devhead, dev[1].reg.count, dev[1].lba_cur);
+   }
    dev[0].write(n_reg, data);
    dev[1].write(n_reg, data);
 }
@@ -300,10 +309,15 @@ unsigned ATA_DEVICE::read_data()
 
    // DRQ=1, BSY=0, data present
    unsigned result = *(unsigned*)(transbf + transptr*2);
+   if (state == S_READ_SECTORS && (transptr == 0 || transptr + 1 == transcount))
+       printf("[ATA-TRACE] DATA-%s DEV=%u WORD=%u VALUE=%04X COUNT=%u LBA=%I64u\n",
+           transptr == 0 ? "FIRST" : "LAST", device_id ? 1 : 0,
+           transptr, result & 0xFFFF, transcount, lba_cur);
    transptr++;
 //   printf(__FUNCTION__" data=0x%04X\n", result & 0xFFFF);
 
    if (transptr < transcount)
+       return result;   if (transptr < transcount)
        return result;
    // look to state, prepare next block
    if (state == S_READ_ID || state == S_READ_ATAPI)
@@ -406,7 +420,7 @@ char ATA_DEVICE::exec_ata_cmd(unsigned char cmd)
       return 1;
    }
 
-   if(cmd == 0x50) // format track (äàííàÿ ðåàëèçàöèÿ - íè÷åãî íå äåëàåò)
+   if(cmd == 0x50) // format track (Ã¤Ã Ã­Ã­Ã Ã¿ Ã°Ã¥Ã Ã«Ã¨Ã§Ã Ã¶Ã¨Ã¿ - Ã­Ã¨Ã·Ã¥Ã£Ã® Ã­Ã¥ Ã¤Ã¥Ã«Ã Ã¥Ã²)
    {
       reg.sec = 1;
       if (seek())
@@ -521,7 +535,7 @@ void ATA_DEVICE::write(unsigned n_reg, unsigned char data)
        return;
    }
 
-   if (n_reg != 7) // Íå ðåãèñòð êîìàíä
+   if (n_reg != 7) // ÃÃ¥ Ã°Ã¥Ã£Ã¨Ã±Ã²Ã° ÃªÃ®Ã¬Ã Ã­Ã¤
    {
       *regs_w[regs_sel][n_reg] = data;
       regs_sel ^= (lba > 0xFFFFFFFULL) ? 1 : 0;
@@ -667,16 +681,35 @@ void ATA_DEVICE::write_sectors()
 
 void ATA_DEVICE::read_sectors()
 {
-//   __debugbreak();
+   static unsigned trace_count = 0;
+   const bool trace = trace_count < 64;
+   if (trace)
+   {
+       ++trace_count;
+       printf("[ATA-TRACE] READ-BEGIN DEV=%u LOADED=%u HEAD=%02X COUNT=%02X LBA=%I64u TOTAL=%I64u STATUS=%02X\n",
+           device_id ? 1 : 0, loaded() ? 1 : 0, reg.devhead, reg.count,
+           lba_cur, lba, reg.status);
+   }
+
    intrq = 1;
    if (!seek())
-      return;
+   {
+       if (trace)
+           printf("[ATA-TRACE] READ-SEEK-FAIL DEV=%u LBA=%I64u TOTAL=%I64u STATUS=%02X ERROR=%02X\n",
+               device_id ? 1 : 0, lba_cur, lba, reg.status, reg.err);
+       return;
+   }
+   if (trace)
+       printf("[ATA-TRACE] READ-SEEK-OK DEV=%u LBA=%I64u\n", device_id ? 1 : 0, lba_cur);
 
    if (!ata_p.read_sector(transbf))
    {
       reg.status = STATUS_DRDY | STATUS_DSC | STATUS_ERR;
       reg.err = ERR_UNC | ERR_IDNF;
       state = S_IDLE;
+      if (trace)
+          printf("[ATA-TRACE] READ-FILE-FAIL DEV=%u LBA=%I64u STATUS=%02X ERROR=%02X\n",
+              device_id ? 1 : 0, lba_cur, reg.status, reg.err);
       return;
    }
    transptr = 0;
@@ -684,13 +717,9 @@ void ATA_DEVICE::read_sectors()
    state = S_READ_SECTORS;
    reg.err = 0;
    reg.status = STATUS_DRDY | STATUS_DRQ | STATUS_DSC;
-
-/*
-   if(reg.devhead & 0x40)
-       printf("dev=%d lba=%d\n", device_id, *(unsigned*)(regs+3) & 0x0FFFFFFF);
-   else
-       printf("dev=%d c/h/s=%d/%d/%d\n", device_id, reg.cyl, (reg.devhead & 0xF), reg.sec);
-*/
+   if (trace)
+       printf("[ATA-TRACE] READ-READY DEV=%u LBA=%I64u STATUS=%02X ERROR=%02X TRANSCOUNT=%u\n",
+           device_id ? 1 : 0, lba_cur, reg.status, reg.err, transcount);
 }
 
 void ATA_DEVICE::verify_sectors()
@@ -770,7 +799,7 @@ void ATA_DEVICE::recalibrate()
 
 #define TOC_DATA_TRACK          0x04
 
-// [vv] Ðàáîòà ñ ôàéëîì - îáðàçîì äèñêà íàïðÿìóþ
+// [vv] ÃÃ Ã¡Ã®Ã²Ã  Ã± Ã´Ã Ã©Ã«Ã®Ã¬ - Ã®Ã¡Ã°Ã Ã§Ã®Ã¬ Ã¤Ã¨Ã±ÃªÃ  Ã­Ã Ã¯Ã°Ã¿Ã¬Ã³Ã¾
 void ATA_DEVICE::handle_atapi_packet_emulate()
 {
 //    printf("%s\n", __FUNCTION__);
