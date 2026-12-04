@@ -84,7 +84,9 @@ void log_port_ef(unsigned char val)
 
 static void log_divide_ata_access(const char* direction, unsigned port, unsigned char value)
 {
-    static unsigned log_count = 0;
+    static unsigned in_log_count = 0;
+    static unsigned out_log_count = 0;
+    unsigned& log_count = (direction[0] == 'I') ? in_log_count : out_log_count;
     if (log_count >= 128)
         return;
 
@@ -818,8 +820,8 @@ __inline unsigned char in1(unsigned port)
        return divmmc_sd_read(cpu.pc);
 
    u8 p1 = (port & 0xFF);
-   if (conf.ide_scheme == IDE_DIVIDE && (port & 0xA3) == 0xA3)
-       log_divide_ata_access("IN ", port, 0xFF);
+   unsigned divide_ata_port = 0;
+   bool divide_ata_access = false;
 
 /*
    if((port & 0xFF) == 0xF0)
@@ -958,10 +960,18 @@ __inline unsigned char in1(unsigned port)
       read_hdd:
          port &= 7;
          if (port)
-             return hdd.read(port);
+         {
+             unsigned char value = hdd.read(port);
+             if (divide_ata_access)
+                 log_divide_ata_access("IN ", divide_ata_port, value);
+             return value;
+         }
          unsigned v = hdd.read_data();
          comp.ide_read = (unsigned char)(v >> 8);
-         return (unsigned char)v;
+         unsigned char value = (unsigned char)v;
+         if (divide_ata_access)
+             log_divide_ata_access("IN ", divide_ata_port, value);
+         return value;
       }
 
       if ((port & 0x18A3) == (0xFFFE & 0x18A3))
@@ -1051,11 +1061,14 @@ __inline unsigned char in1(unsigned port)
    {
        if(((port & 0xA3) == 0xA3) && (conf.ide_scheme == IDE_DIVIDE))
        {
+           divide_ata_access = true;
+           divide_ata_port = port;
            if((port & 0xFF) == 0xA3)
            {
                comp.ide_hi_byte_r ^= 1;
                if(!comp.ide_hi_byte_r)
                {
+                   log_divide_ata_access("IN ", divide_ata_port, comp.ide_read);
                    return comp.ide_read;
                }
            }
