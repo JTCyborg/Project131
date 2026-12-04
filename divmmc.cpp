@@ -64,26 +64,7 @@ namespace
     static unsigned divmmc_post_esx_m1_trace_count = 0;
     static unsigned divmmc_mbr_post_inir_reads = 0;
     static bool divmmc_mbr_field_trace_trigger = false;
-    // Aggregate hot-path bus traffic instead of printing every byte.
-    static unsigned long long rom_read_count = 0;
-    static unsigned long long sram_write_count = 0;
-    static unsigned long long rom_write_ignored_count = 0;
-    static unsigned long long sram_write_blocked_count = 0;
-
-    static void report_bus_trace(const char* reason)
-    {
-        (void)reason;
-        if (rom_read_count || sram_write_count ||
-            rom_write_ignored_count || sram_write_blocked_count)
-        {
-            DIVMMC_TRACE("[DIVMMC] BUS-SUMMARY reason=%s ROM-READ=%llu SRAM-WRITE=%llu ROM-WRITE-IGNORED=%llu SRAM-WRITE-BLOCKED=%llu\n",
-                reason, rom_read_count, sram_write_count,
-                rom_write_ignored_count, sram_write_blocked_count);
-            rom_read_count = sram_write_count = 0;
-            rom_write_ignored_count = sram_write_blocked_count = 0;
-        }
-    }
-
+    // Per-access bus counters were removed with verbose controller tracing.
     // Keep DivMMC firmware and SRAM in one physical backing region.
     // ZX-Uno's ZEsarUX DiviFace reserves the first 64 KiB for firmware and
     // starts its RAM immediately afterwards. Project131 models the
@@ -676,9 +657,6 @@ void divmmc_reset()
     divide_boot_marker_reads = 0;
     bank = 0;
     divmmc_mbr_post_inir_trace = false;
-    report_bus_trace("RESET");
-    rom_read_count = sram_write_count = 0;
-    rom_write_ignored_count = sram_write_blocked_count = 0;
     divmmc_mbr_post_inir_reads = 0;
     if (!divmmc_memory_initialized)
     {
@@ -867,7 +845,6 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         // Keep the ROM's original BOOT_ERR -> KBD_SPACE -> JUMP2ZX path.
 
         // Count hot-path reads; summarize at automap exit/reset.
-        ++rom_read_count;
         static unsigned divmmc_trap_read_samples = 0;
         if (address >= 0x1FF8 && address <= 0x1FFF &&
             divmmc_trap_read_samples < 96)
@@ -1003,7 +980,6 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         if (!rom_write_enabled(address))
         {
             if (romcs_asserted())
-                ++rom_write_ignored_count;
             return false;
         }
 
@@ -1018,7 +994,6 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (!ram_write_enabled(address))
     {
         if (romcs_asserted())
-            ++sram_write_blocked_count;
         return false;
     }
 
@@ -1079,7 +1054,6 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     }
 
     // SRAM writes remain functional; only per-byte logging is suppressed.
-    ++sram_write_count;
 
     return true;
 }
@@ -1212,7 +1186,6 @@ void divmmc_m1_post_fetch()
                 unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
             ++automap_transition_log_count;
         }
-        report_bus_trace("AUTOMAP-EXIT");
         if (divmmc_post_esx_m1_trace_active)
             divmmc_post_esx_saw_automap_exit = true;
         history_dump_requested = true;
@@ -1274,16 +1247,6 @@ static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
     last_sd_io_pc = pc;
     if (!card_image)
     {
-        // Preserve the SPI transmit stream for an asserted CS line without
-        // a mounted image. This is essential for distinguishing a real
-        // second-card probe (CMD0/CMD8/...) from a stuck polling loop.
-        static unsigned no_image_tx_count[2] = {};
-        if (no_image_tx_count[active_card] < 128)
-        {
-            DIVMMC_TRACE("[DIVMMC] SD NO-IMAGE TX CS%u value=%02X PC=%04X count=%u\n",
-                active_card, value, pc & 0xFFFF,
-                ++no_image_tx_count[active_card]);
-        }
         return;
     }
 
