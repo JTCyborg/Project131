@@ -9,22 +9,6 @@
 // input: ports 7FFD,1FFD,DFFD,FFF7,FF77,EFF7, flags CF_TRDOS,CF_CACHEON
 void set_banks()
 {
-   unsigned char* const divmmc_old_bank0 = bankr[0];
-   static unsigned divmmc_map_trace = 0;
-   const bool trace_divmmc_map = conf.mem_model == MM_ATM710 &&
-       divmmc_enabled() && divmmc_map_trace < 48;
-   if (trace_divmmc_map)
-   {
-       ++divmmc_map_trace;
-       printf("[DIVMMC] ATM-MAP ENTER n=%u P7FFD=%02X P1FFD=%02X aFF77=%03X pFF77=%02X FLAGS=%08X FFF7=%03X,%03X,%03X,%03X,%03X,%03X,%03X,%03X\n",
-           divmmc_map_trace, comp.p7FFD, comp.p1FFD, comp.aFF77, comp.pFF77,
-           comp.flags, comp.pFFF7[0], comp.pFFF7[1], comp.pFFF7[2], comp.pFFF7[3],
-           comp.pFFF7[4], comp.pFFF7[5], comp.pFFF7[6], comp.pFFF7[7]);
-       printf("[DIVMMC] ATM-MAP ENTRY BANK0 R/W=%p/%p BANK1 R/W=%p/%p BANK2 R/W=%p/%p BANK3 R/W=%p/%p\n",
-           (void*)bankr[0], (void*)bankw[0], (void*)bankr[1], (void*)bankw[1],
-           (void*)bankr[2], (void*)bankw[2], (void*)bankr[3], (void*)bankw[3]);
-   }
-
    bankw[1] = bankr[1] = RAM_BASE_M + 5*PAGE;
    bankw[2] = bankr[2] = RAM_BASE_M + 2*PAGE;
 
@@ -283,29 +267,7 @@ void set_banks()
       default: bank3 = RAM_BASE_M + 0*PAGE;
    }
 
-   if (conf.mem_model == MM_PENTAGON && divmmc_enabled() &&
-       bank0 != divmmc_old_bank0)
-   {
-       static unsigned divmmc_rom_bank_trace = 0;
-       if (divmmc_rom_bank_trace < 96)
-       {
-           const char* rom_name =
-               bank0 == base_sys_rom ? "SYS" :
-               bank0 == base_dos_rom ? "DOS" :
-               bank0 == base_128_rom ? "128" :
-               bank0 == base_sos_rom ? "SOS" :
-               bank0 >= RAM_BASE_M && bank0 < ROM_BASE_M ? "RAM" : "OTHER";
-           printf("[DIVMMC] PENTAGON-ROM-SWITCH n=%u PC=%04X OLD=%p NEW=%p ROM=%s P7FFD=%02X FLAGS=%08X TRDOS=%d\n",
-               ++divmmc_rom_bank_trace, cpu.pc & 0xFFFF,
-               (void*)divmmc_old_bank0, (void*)bank0, rom_name,
-               comp.p7FFD, comp.flags,
-               (comp.flags & CF_TRDOS) ? 1 : 0);
-           if ((cpu.pc & 0xFFFF) == 0x60FE)
-               printf("[DIVMMC] ROM-PC-TRACE MAP-SWITCH PC=%04X OLD_BANK0=%p NEW_BANK0=%p ROM=%s AUTOMAP=%d\n",
-                   cpu.pc & 0xFFFF, (void*)divmmc_old_bank0, (void*)bank0,
-                   rom_name, divmmc_enabled() ? 1 : 0);
-       }
-   }
+
 
    bankw[0] = bankr[0] = bank0;
    bankw[3] = bankr[3] = bank3;
@@ -315,15 +277,7 @@ void set_banks()
    if (bankr[2] >= ROM_BASE_M) bankw[2] = TRASH_M;
    if (bankr[3] >= ROM_BASE_M) bankw[3] = TRASH_M;
 
-   if (trace_divmmc_map)
-   {
-       printf("[DIVMMC] ATM-MAP EXIT  n=%u P7FFD=%02X MAP=%u aFF77=%03X pFF77=%02X FLAGS=%08X\n",
-           divmmc_map_trace, comp.p7FFD, (comp.p7FFD & 0x10) ? 4 : 0,
-           comp.aFF77, comp.pFF77, comp.flags);
-       printf("[DIVMMC] ATM-MAP RESULT BANK0 R/W=%p/%p BANK1 R/W=%p/%p BANK2 R/W=%p/%p BANK3 R/W=%p/%p\n",
-           (void*)bankr[0], (void*)bankw[0], (void*)bankr[1], (void*)bankw[1],
-           (void*)bankr[2], (void*)bankw[2], (void*)bankr[3], (void*)bankw[3]);
-   }
+
 
    unsigned char dosflags = CF_LEAVEDOSRAM;
    if (conf.mem_model == MM_PENTAGON || conf.mem_model == MM_PROFI)
@@ -349,13 +303,7 @@ void set_banks()
    }
 
    // Trace actual low 16 KiB mapping changes while DivMMC is enabled.
-   if (divmmc_enabled() && divmmc_old_bank0 != bankr[0]) {
-      printf("[DIVMMC] BANK0-REMAP PC=%04X MODEL=%u OLD=%p NEW=%p P7FFD=%02X P1FFD=%02X aFF77=%03X pFF77=%02X FLAGS=%08X FFF7=%03X,%03X,%03X,%03X\n",
-         cpu.pc & 0xFFFF, (unsigned)conf.mem_model,
-         (void*)divmmc_old_bank0, (void*)bankr[0],
-         comp.p7FFD, comp.p1FFD, comp.aFF77, comp.pFF77, comp.flags,
-         comp.pFFF7[0], comp.pFFF7[1], comp.pFFF7[2], comp.pFFF7[3]);
-   }
+
 
    if ((comp.flags & CF_DOSPORTS)? conf.floatdos : conf.floatbus)
        comp.flags |= CF_Z80FBUS;
