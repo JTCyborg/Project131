@@ -336,6 +336,16 @@ void __cdecl BankNames(int i, char *Name)
         sprintf(Name, "ROM%2lX", ULONG((gsbankr[i] - ROM_GS_M) / PAGE));
 }
 
+u8 *GetBankRead(unsigned slot)
+{
+    return slot < 4 ? gsbankr[slot] : nullptr;
+}
+
+u8 *GetBankWrite(unsigned slot)
+{
+    return slot < 4 ? gsbankw[slot] : nullptr;
+}
+
 
 Z80INLINE unsigned char m1_cycle(Z80 *cpu)
 {
