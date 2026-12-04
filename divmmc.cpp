@@ -645,7 +645,9 @@ void divmmc_reset()
     divide_active = (conf.ide_scheme == IDE_DIVIDE);
     enabled = !divide_active && GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     conmem = false;
-    mapram = false;
+    // MAPRAM is a physical latch: the DivIDE specification says RESET does
+    // not clear it. Keep the latch across Z80 resets; static initialization
+    // still starts it cleared on emulator power-on.
     eprom_enabled = GetPrivateProfileInt(divide_active ? "DIVIDE" : "DIVMMC", "EPROM", 0, ininame) != 0;
     automapped = false;
     mapcond = false;
@@ -1059,7 +1061,12 @@ void divmmc_m1_pre_fetch(unsigned address)
     // points and 1FF8-1FFF exits change mapping only after that opcode
     // has been fetched. Applying all transitions before xm() changes which
     // memory supplies the trigger instruction and breaks ESXDOS startup.
-    if (!automapped)
+    // Classic DivIDE only automaps when an EPROM/EEPROM is fitted
+    // (EPROM config input is active-low in this model) or MAPRAM is latched.
+    // Without either condition, entry-point fetches must leave Spectrum ROM
+    // visible and must not expose the interface RAM.
+    const bool automap_permitted = !eprom_enabled || mapram;
+    if (!automapped && automap_permitted)
     {
         if (map_3dxx)
         {
