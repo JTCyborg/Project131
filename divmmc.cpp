@@ -86,6 +86,8 @@ namespace
     static const unsigned DIVMMC_FIRMWARE_ALLOCATED_SIZE = 64 * 1024;
     static const unsigned DIVMMC_SRAM_SIZE =
         DIVMMC_BANK_COUNT * DIVMMC_BANK_SIZE;
+    // SRAM contents survive CPU RESET; initialize once per emulator process.
+    static bool divmmc_memory_initialized = false;
     static unsigned char divmmc_memory[
         DIVMMC_FIRMWARE_ALLOCATED_SIZE + DIVMMC_SRAM_SIZE];
 
@@ -669,7 +671,11 @@ void divmmc_reset()
     rom_read_count = sram_write_count = 0;
     rom_write_ignored_count = sram_write_blocked_count = 0;
     divmmc_mbr_post_inir_reads = 0;
-    memset(divmmc_memory, 0, sizeof(divmmc_memory));
+    if (!divmmc_memory_initialized)
+    {
+        memset(divmmc_memory, 0, sizeof(divmmc_memory));
+        divmmc_memory_initialized = true;
+    }
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = divide_active
         ? load_rom("DIVIDE", "esxdos-0.9.0-divide.bin", rom_path, sizeof(rom_path))
