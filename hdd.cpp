@@ -1,8 +1,5 @@
 #include "std.h"
 
-// Disable diagnostic ATA tracing on the DivIDE hot path.
-// Change this no-op to printf to re-enable ATA-TRACE output.
-#define ATA_TRACE(...) ((void)0)
 
 #include "emul.h"
 #include "vars.h"
@@ -211,17 +208,6 @@ void ATA_PORT::write(unsigned n_reg, unsigned char data)
 #ifdef DUMP_HDD_IO
    printf("R%X=%02X ", n_reg, data);
 #endif
-   static unsigned ata_command_trace_count = 0;
-   if (n_reg == 7 && (data == 0x20 || data == 0x21) && ata_command_trace_count < 128)
-   {
-       ++ata_command_trace_count;
-       ATA_TRACE("[ATA-TRACE] COMMAND=%02X D0_LOADED=%u D0_SELECTED=%u D0_STATUS=%02X D0_HEAD=%02X D0_COUNT=%02X D0_LBA=%I64u D1_LOADED=%u D1_SELECTED=%u D1_STATUS=%02X D1_HEAD=%02X D1_COUNT=%02X D1_LBA=%I64u\n",
-           data,
-           dev[0].loaded() ? 1 : 0, dev[0].selected() ? 1 : 0,
-           dev[0].reg.status, dev[0].reg.devhead, dev[0].reg.count, dev[0].lba_cur,
-           dev[1].loaded() ? 1 : 0, dev[1].selected() ? 1 : 0,
-           dev[1].reg.status, dev[1].reg.devhead, dev[1].reg.count, dev[1].lba_cur);
-   }
    dev[0].write(n_reg, data);
    dev[1].write(n_reg, data);
 }
@@ -329,25 +315,6 @@ unsigned ATA_DEVICE::read_data()
 
    // DRQ=1, BSY=0, data present
    unsigned result = *(unsigned*)(transbf + transptr*2);
-   static unsigned data_trace_count[2] = { 0, 0 };
-   static bool data_trace_active[2] = { false, false };
-   const unsigned trace_device = device_id ? 1 : 0;
-   if (state == S_READ_SECTORS && transptr == 0)
-   {
-       data_trace_active[trace_device] = data_trace_count[trace_device] < 64;
-       if (data_trace_active[trace_device])
-       {
-           ++data_trace_count[trace_device];
-           ATA_TRACE("[ATA-TRACE] DATA-FIRST DEV=%u WORD=%u VALUE=%04X COUNT=%u LBA=%I64u\n",
-               trace_device, transptr, result & 0xFFFF, transcount, lba_cur);
-       }
-   }
-   if (state == S_READ_SECTORS && transptr + 1 == transcount && data_trace_active[trace_device])
-   {
-       ATA_TRACE("[ATA-TRACE] DATA-LAST DEV=%u WORD=%u VALUE=%04X COUNT=%u LBA=%I64u\n",
-           trace_device, transptr, result & 0xFFFF, transcount, lba_cur);
-       data_trace_active[trace_device] = false;
-   }
    transptr++;
 //   printf(__FUNCTION__" data=0x%04X\n", result & 0xFFFF);
 
@@ -715,47 +682,24 @@ void ATA_DEVICE::write_sectors()
 
 void ATA_DEVICE::read_sectors()
 {
-   static unsigned trace_count = 0;
-   const bool trace = trace_count < 64;
-   if (trace)
-   {
-       ++trace_count;
-       ATA_TRACE("[ATA-TRACE] READ-BEGIN DEV=%u LOADED=%u HEAD=%02X COUNT=%02X LBA=%I64u TOTAL=%I64u STATUS=%02X\n",
-           device_id ? 1 : 0, loaded() ? 1 : 0, reg.devhead, reg.count,
-           lba_cur, lba, reg.status);
-   }
-
    intrq = 1;
    if (!seek())
-   {
-       if (trace)
-           ATA_TRACE("[ATA-TRACE] READ-SEEK-FAIL DEV=%u LBA=%I64u TOTAL=%I64u STATUS=%02X ERROR=%02X\n",
-               device_id ? 1 : 0, lba_cur, lba, reg.status, reg.err);
        return;
-   }
-   if (trace)
-       ATA_TRACE("[ATA-TRACE] READ-SEEK-OK DEV=%u LBA=%I64u\n", device_id ? 1 : 0, lba_cur);
 
    if (!ata_p.read_sector(transbf))
    {
       reg.status = STATUS_DRDY | STATUS_DSC | STATUS_ERR;
       reg.err = ERR_UNC | ERR_IDNF;
       state = S_IDLE;
-      if (trace)
-          ATA_TRACE("[ATA-TRACE] READ-FILE-FAIL DEV=%u LBA=%I64u STATUS=%02X ERROR=%02X\n",
-              device_id ? 1 : 0, lba_cur, reg.status, reg.err);
       return;
    }
+
    transptr = 0;
    transcount = 0x100;
    state = S_READ_SECTORS;
    reg.err = 0;
    reg.status = STATUS_DRDY | STATUS_DRQ | STATUS_DSC;
-   if (trace)
-       ATA_TRACE("[ATA-TRACE] READ-READY DEV=%u LBA=%I64u STATUS=%02X ERROR=%02X TRANSCOUNT=%u\n",
-           device_id ? 1 : 0, lba_cur, reg.status, reg.err, transcount);
 }
-
 void ATA_DEVICE::verify_sectors()
 {
    intrq = 1;
