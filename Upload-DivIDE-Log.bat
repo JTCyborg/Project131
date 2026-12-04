@@ -53,21 +53,19 @@ echo Fetching the latest remote branch state...
 git fetch origin
 if errorlevel 1 goto :error
 
-for /f "tokens=1,2" %%A in ('git rev-list --left-right --count HEAD...origin/%BRANCH%') do (
-    set "AHEAD=%%A"
-    set "BEHIND=%%B"
-)
-if not defined AHEAD goto :error
-if not "%BEHIND%"=="0" (
-    echo ERROR: Local branch is behind origin/%BRANCH% by %BEHIND% commit(s).
-    echo No pull was performed. Synchronize the branch separately, then retry.
+git merge-base --is-ancestor HEAD origin/%BRANCH%
+if errorlevel 1 (
+    echo ERROR: Local branch is not an ancestor of origin/%BRANCH%.
+    echo Local and remote histories differ. No pull was performed.
     popd
     pause
     exit /b 1
 )
-if not "%AHEAD%"=="0" (
-    echo ERROR: Local branch is ahead of origin/%BRANCH% by %AHEAD% commit(s).
-    echo Push or reconcile those commits separately, then retry.
+
+git merge-base --is-ancestor origin/%BRANCH% HEAD
+if errorlevel 1 (
+    echo ERROR: Local branch is behind origin/%BRANCH%.
+    echo No pull was performed. Synchronize the branch separately, then retry.
     popd
     pause
     exit /b 1
