@@ -1055,7 +1055,7 @@ void applyconfig(bool Init)
    hdd.dev[1].configure(conf.ide+1);
    if (conf.ide_scheme == IDE_DIVIDE)
    {
-       printf("[DIVIDE-HDD] IMAGE0=%s LOADED0=%u IMAGE1=%s LOADED1=%u\\n",
+       printf("[DIVIDE-HDD] IMAGE0=%s LOADED0=%u IMAGE1=%s LOADED1=%u\n",
            conf.ide[0].image, hdd.dev[0].loaded() ? 1 : 0,
            conf.ide[1].image, hdd.dev[1].loaded() ? 1 : 0);
    }
