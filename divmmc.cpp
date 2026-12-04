@@ -36,6 +36,9 @@ namespace
     static unsigned map_trigger_address = 0;
     static unsigned unmap_trigger_address = 0;
     static unsigned automap_transition_log_count = 0;
+    // DivIDE cold-boot trace: capture the ROM's decision path before it returns to the host ROM.
+    static unsigned divide_boot_trace_count = 0;
+    static unsigned divide_boot_marker_reads = 0;
     static bool history_dump_requested = false;
     static unsigned char bank = 0;
     static bool divmmc_mbr_post_inir_trace = false;
@@ -658,6 +661,8 @@ void divmmc_reset()
     m1_is_automapped = false;
     map_trigger_address = unmap_trigger_address = 0;
     automap_transition_log_count = 0;
+    divide_boot_trace_count = 0;
+    divide_boot_marker_reads = 0;
     bank = 0;
     divmmc_mbr_post_inir_trace = false;
     report_bus_trace("RESET");
@@ -812,6 +817,18 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             address >= 0x0107 && address <= 0x010E;
         const bool fs_init_delay_sample =
             address == 0x0107 && ((cpu.bc & 0x00FF) == 0);
+        const bool divide_boot_opcode =
+            divide_active && fs_init_opcode_fetch &&
+            address >= 0x0100 && address <= 0x0280 &&
+            (!fs_init_delay_loop || fs_init_delay_sample);
+        if (divide_boot_opcode && divide_boot_trace_count < 512)
+        {
+            printf("[DIVIDE-BOOT] FETCH PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+                address & 0xFFFF, value, cpu.a, cpu.f,
+                cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
+                cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
+            ++divide_boot_trace_count;
+        }
         if (divmmc_fs_init_trace_active && fs_init_opcode_fetch &&
             (!fs_init_delay_loop || fs_init_delay_sample) &&
             divmmc_fs_rom_trace_reads < 32768)
@@ -843,6 +860,13 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = divmmc_ram()[page * DIVMMC_BANK_SIZE + offset];
+        if (divide_active && address == 0x2D42 && divide_boot_marker_reads < 16)
+        {
+            printf("[DIVIDE-BOOT] MARKER-READ ADDR=2D42 VALUE=%02X PAGE=%u BANK=%u PC=%04X A=%02X F=%02X SP=%04X\n",
+                value, page, (unsigned)bank, cpu.pc & 0xFFFF,
+                cpu.a, cpu.f, cpu.sp & 0xFFFF);
+            ++divide_boot_marker_reads;
+        }
 
         // Capture the first actual opcode/data fetch at the recurring 3D82
         // automap target. cpu.pc has already advanced during xm(cpu.pc++).
