@@ -66,16 +66,9 @@ namespace
         unsigned char command[6] = {};
         unsigned command_size = 0;
         unsigned command_start_pc = 0;
-        unsigned last_sd_io_pc = 0;
-        unsigned response_first_read_pc = 0;
-        unsigned response_last_read_pc = 0;
         unsigned char response[520] = {};
         unsigned response_size = 0;
         unsigned response_pos = 0;
-        unsigned response_read_count = 0;
-        unsigned response_empty_read_count = 0;
-        unsigned char response_prefix[8] = {};
-        unsigned char response_tail[4] = {};
         unsigned char sector_buffer[512] = {};
         unsigned char register_buffer[16] = {};
         unsigned sector_write_pos = 0;
@@ -124,12 +117,7 @@ namespace
         card.idle = true;
         card.app_command = false;
         card.acmd41_attempts = 0;
-        card.command_size = card.command_start_pc = card.last_sd_io_pc = 0;
-        card.response_first_read_pc = card.response_last_read_pc = 0;
         card.response_size = card.response_pos = 0;
-        card.response_read_count = card.response_empty_read_count = 0;
-        memset(card.response_prefix, 0, sizeof(card.response_prefix));
-        memset(card.response_tail, 0, sizeof(card.response_tail));
         card.sector_write_pos = card.write_crc_bytes = 0;
         card.write_sector = card.multi_read_sector = 0;
         card.awaiting_write_token = card.receiving_write_data = false;
@@ -138,22 +126,18 @@ namespace
 
     // Reset only the in-flight SPI command/data transaction when a card
     // is selected. Preserve the mounted image and card initialization state.
-    static void reset_sd_transaction_state(SdCardState& card, unsigned pc)
+    static void reset_sd_transaction_state(SdCardState& card)
     {
         // APP_CMD is a card-level latch: CMD55 may be followed by
         // ACMD41 after CS is toggled, so it must survive deselect/reselect.
         card.command_size = 0;
         card.command_start_pc = 0;
         card.response_size = card.response_pos = 0;
-        card.response_read_count = card.response_empty_read_count = 0;
-        memset(card.response_prefix, 0, sizeof(card.response_prefix));
-        memset(card.response_tail, 0, sizeof(card.response_tail));
         card.awaiting_write_token = false;
         card.receiving_write_data = false;
         card.sector_write_pos = card.write_crc_bytes = 0;
         card.multi_read_active = false;
         card.multi_write_active = false;
-        card.last_sd_io_pc = pc;
     }
 
     // Keep the existing SD protocol engine byte-for-byte, but give each
@@ -167,16 +151,9 @@ namespace
     #define command (sd_cards[active_card].command)
     #define command_size (sd_cards[active_card].command_size)
     #define command_start_pc (sd_cards[active_card].command_start_pc)
-    #define last_sd_io_pc (sd_cards[active_card].last_sd_io_pc)
-    #define response_first_read_pc (sd_cards[active_card].response_first_read_pc)
-    #define response_last_read_pc (sd_cards[active_card].response_last_read_pc)
     #define response (sd_cards[active_card].response)
     #define response_size (sd_cards[active_card].response_size)
     #define response_pos (sd_cards[active_card].response_pos)
-    #define response_read_count (sd_cards[active_card].response_read_count)
-    #define response_empty_read_count (sd_cards[active_card].response_empty_read_count)
-    #define response_prefix (sd_cards[active_card].response_prefix)
-    #define response_tail (sd_cards[active_card].response_tail)
     #define sector_buffer (sd_cards[active_card].sector_buffer)
     #define register_buffer (sd_cards[active_card].register_buffer)
     #define sector_write_pos (sd_cards[active_card].sector_write_pos)
@@ -350,9 +327,6 @@ namespace
             ((unsigned long)command[2] << 16) |
             ((unsigned long)command[3] << 8) | command[4];
         response_size = response_pos = 0;
-        response_read_count = response_empty_read_count = 0;
-        memset(response_prefix, 0, sizeof(response_prefix));
-        memset(response_tail, 0, sizeof(response_tail));
 
         switch (cmd)
         {
@@ -896,7 +870,6 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
     if (valid_selection)
     {
         active_card = selected0 ? 0U : 1U;
-        reset_sd_transaction_state(sd_cards[active_card], pc);
     }
 }
 
@@ -905,7 +878,6 @@ static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
     if (!enabled || !card_selected || invalid_cs_selected)
         return;
 
-    last_sd_io_pc = pc;
     if (!card_image)
     {
         return;
@@ -981,9 +953,6 @@ static unsigned char divmmc_sd_read_byte(unsigned pc)
         return 0x00;
     if (!card_selected)
         return 0xFF;
-    last_sd_io_pc = pc;
-    if (response_pos == 0 && response_size) response_first_read_pc = pc;
-    if (response_size) response_last_read_pc = pc;
     if (response_pos >= response_size)
     {
         response_size = response_pos = 0;
@@ -997,17 +966,9 @@ static unsigned char divmmc_sd_read_byte(unsigned pc)
     }
     if (response_pos >= response_size)
     {
-        ++response_empty_read_count;
         return 0xFF;
     }
     const unsigned char value = response[response_pos++];
-    if (response_read_count < sizeof(response_prefix))
-        response_prefix[response_read_count] = value;
-    response_tail[0] = response_tail[1];
-    response_tail[1] = response_tail[2];
-    response_tail[2] = response_tail[3];
-    response_tail[3] = value;
-    ++response_read_count;
     return value;
 }
 
