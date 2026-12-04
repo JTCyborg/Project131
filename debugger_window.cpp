@@ -928,6 +928,12 @@ namespace
         dbgbreak=0;
     }
 
+    static void pause_emulation()
+    {
+        if (g_cpu) g_cpu->dbgbreak=1;
+        dbgbreak=1;
+    }
+
     static bool toggle_selected_code_breakpoint()
     {
         if (!g_cpu || g_selectedCodeAddress < 0 || g_selectedCodeAddress > 0xffff)
@@ -1474,7 +1480,7 @@ namespace
                 return 0;
             }
             if (PtInRect(&g_pauseRect,POINT{x,y})) {
-                resume_emulation();
+                if (dbgbreak) resume_emulation(); else pause_emulation();
                 InvalidateRect(hwnd,nullptr,FALSE); return 0;
             }
             if (PtInRect(&g_overRect,POINT{x,y})) { mon_stepover(); InvalidateRect(hwnd,nullptr,FALSE); return 0; }
