@@ -17,7 +17,9 @@ namespace
     static const unsigned DIVMMC_BANK_COUNT = 64;
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
-    static bool enabled = false;
+    static bool enabled = false; // DivMMC SD interface
+    static bool divide_enabled = false; // classic DivIDE ATA interface
+    static bool memory_enabled() { return enabled || divide_enabled; }
     static bool conmem = false;
     static bool mapram = false;
     static bool eprom_enabled = false; // MicroDRV EPROM jumper input
@@ -247,21 +249,21 @@ namespace
     // MicroDRV ROMCS is independent of the individual memory output enables.
     static bool romcs_asserted()
     {
-        return enabled && (conmem ||
+        return memory_enabled() && (conmem ||
             (automap_active() && (!eprom_enabled || mapram)));
     }
 
     // Active-low MicroDRV ROMOE equation, reduced for addresses 0000-1FFF.
     static bool rom_output_enabled(unsigned address)
     {
-        return enabled && address < DIVMMC_ROM_SIZE &&
+        return memory_enabled() && address < DIVMMC_ROM_SIZE &&
             (conmem || (automap_active() && !mapram && !eprom_enabled));
     }
 
     // Active-low MicroDRV RAMOE equation for both 8 KiB halves.
     static bool ram_output_enabled(unsigned address)
     {
-        if (!enabled || address >= 0x4000)
+        if (!memory_enabled() || address >= 0x4000)
             return false;
 
         if (address < DIVMMC_ROM_SIZE)
@@ -274,14 +276,14 @@ namespace
     // Active-low MicroDRV ROMWR equation.
     static bool rom_write_enabled(unsigned address)
     {
-        return enabled && address < DIVMMC_ROM_SIZE &&
+        return memory_enabled() && address < DIVMMC_ROM_SIZE &&
             eprom_enabled && conmem;
     }
 
     // Active-low MicroDRV RAMWR equation, including MAPRAM page-3 protection.
     static bool ram_write_enabled(unsigned address)
     {
-        if (!enabled || address < DIVMMC_ROM_SIZE || address >= 0x4000)
+        if (!memory_enabled() || address < DIVMMC_ROM_SIZE || address >= 0x4000)
             return false;
 
         const unsigned page = ram_bank(address);
@@ -293,10 +295,13 @@ namespace
             !(!conmem && eprom_enabled && !mapram);
     }
 
-    static bool load_rom(char* loaded_path, size_t loaded_path_size)
+    static bool load_rom(const char* section, const char* default_path,
+        char* loaded_path, size_t loaded_path_size)
     {
-        char path[MAX_PATH] = "esxdos.rom";
-        GetPrivateProfileString("DIVMMC", "ROM", "esxdos.rom",
+        char path[MAX_PATH];
+        strncpy(path, default_path, sizeof(path) - 1);
+        path[sizeof(path) - 1] = 0;
+        GetPrivateProfileString(section, "ROM", default_path,
             path, sizeof(path), ininame);
         path[sizeof(path) - 1] = 0;
         if (loaded_path && loaded_path_size)
@@ -637,7 +642,8 @@ void divmmc_reset()
     // models (including Pentagon) as well as ATM. The memory/M1 overlay
     // handlers below are model-independent; ATM-specific diagnostics remain
     // guarded at their call sites.
-    enabled = GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
+    divide_enabled = (conf.ide_scheme == IDE_DIVIDE);
+    enabled = !divide_enabled && GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     conmem = false;
     mapram = false;
     eprom_enabled = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
@@ -658,7 +664,9 @@ void divmmc_reset()
     divmmc_mbr_post_inir_reads = 0;
     memset(divmmc_memory, 0, sizeof(divmmc_memory));
     char rom_path[MAX_PATH] = "";
-    const bool rom_loaded = load_rom(rom_path, sizeof(rom_path));
+    const bool rom_loaded = divide_enabled
+        ? load_rom("DIVIDE", "x32\\esxdos-0.9.0-divide.bin", rom_path, sizeof(rom_path))
+        : load_rom("DIVMMC", "esxdos.rom", rom_path, sizeof(rom_path));
 
     char image_path0[MAX_PATH] = "";
     char image_path1[MAX_PATH] = "";
@@ -711,8 +719,8 @@ void divmmc_reset()
     spi_state = SPI_IDLE;
     spi_last_time = 0;
     spi_time_initialized = false;
-    printf("[DIVMMC] RESET model=%d enabled=%d EPROM=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
-        (int)conf.mem_model, enabled ? 1 : 0, eprom_enabled ? 1 : 0,
+    printf("[STORAGE-IF] RESET model=%d DIVMMC=%d DIVIDE=%d EPROM=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
+        (int)conf.mem_model, enabled ? 1 : 0, divide_enabled ? 1 : 0, eprom_enabled ? 1 : 0,
         rom_path, rom_loaded ? 1 : 0,
         image_path0, sd_cards[0].image ? 1 : 0, sd_cards[0].sectors,
         sd_cards[0].high_capacity ? "SDHC" : "SDSC",
@@ -747,9 +755,14 @@ bool divmmc_enabled()
     return enabled;
 }
 
+bool divide_enabled()
+{
+    return divide_enabled;
+}
+
 void divmmc_write_control(unsigned char value)
 {
-    if (!enabled)
+    if (!memory_enabled())
         return;
 
     const bool old_conmem = conmem;
@@ -758,7 +771,9 @@ void divmmc_write_control(unsigned char value)
     conmem = (value & 0x80) != 0;
     // MAPRAM is a hardware latch: software may set it, but only reset clears it.
     mapram = mapram || ((value & 0x40) != 0);
-    bank = value & 0x3F;
+    // Original DivIDE has four 8 KiB RAM banks (BANK1:0).
+    // DivMMC uses the extended six-bit bank field.
+    bank = value & (divide_enabled ? 0x03 : 0x3F);
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, romcs_asserted() ? 1 : 0);
@@ -766,7 +781,7 @@ void divmmc_write_control(unsigned char value)
 
 bool divmmc_mem_read(unsigned address, unsigned char& value)
 {
-    if (!enabled || address >= 0x4000)
+    if (!memory_enabled() || address >= 0x4000)
         return false;
 
     // ROMOE and RAMOE are separate active-low outputs in MicroDRV.
@@ -927,7 +942,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
 
 bool divmmc_mem_write(unsigned address, unsigned char value)
 {
-    if (!enabled || address >= 0x4000)
+    if (!memory_enabled() || address >= 0x4000)
         return false;
 
     // ROMWR only programs the DivMMC ROM with EPROM and CONMEM asserted.
@@ -1021,7 +1036,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
 
 void divmmc_m1_pre_fetch(unsigned address)
 {
-    if (!enabled)
+    if (!memory_enabled())
         return;
 
     address &= 0xFFFF;
@@ -1084,7 +1099,7 @@ void divmmc_m1_pre_fetch(unsigned address)
 
 void divmmc_m1_post_fetch()
 {
-    if (!enabled || !m1_state_pending)
+    if (!memory_enabled() || !m1_state_pending)
         return;
 
     if (m1_map_after_fetch)
