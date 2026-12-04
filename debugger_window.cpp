@@ -1620,9 +1620,8 @@ namespace
             if (g_scrollDrag) { g_scrollDrag=0; ReleaseCapture(); return 0; }
             break;
         case WM_CHAR: {
-            // Fallback for hosts/input paths that deliver Space as WM_CHAR.
-            if (wParam == ' ' && toggle_selected_code_breakpoint())
-                return 0;
+            // Space is handled once by main_pause() after process_msgs().
+            // Do not toggle here: TranslateMessage() also emits WM_CHAR for it.
             if (!g_memoryCursorActive || !g_cpu) break;
             unsigned char ch = (unsigned char)wParam;
             unsigned nibble;
@@ -1649,9 +1648,8 @@ namespace
             return 0;
         }
         case WM_KEYDOWN:
-            if (wParam==VK_SPACE && !(lParam & (1L << 30)) &&
-                toggle_selected_code_breakpoint())
-                return 0;
+            // VK_SPACE is consumed by process_msgs()/main_pause(); handling it
+            // here as well would toggle the same breakpoint twice.
             if (wParam==VK_F5) { resume_emulation(); return 0; }
             if (wParam==VK_F11 && (GetKeyState(VK_SHIFT)&0x8000)) {
                 mon_exitsub(); InvalidateRect(hwnd,nullptr,FALSE); return 0;
