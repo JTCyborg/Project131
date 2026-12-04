@@ -945,7 +945,7 @@ static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
     }
 }
 
-static unsigned char divmmc_sd_read_byte(unsigned pc)
+static unsigned char divmmc_sd_read_byte()
 {
     if (!enabled)
         return 0xFF;
@@ -1005,7 +1005,7 @@ static void divmmc_spi_clock_edge(bool io_active, bool io_write,
         {
             // The card's next response byte is present before the first
             // rising SPI edge. It is shifted MSB-first over this byte time.
-            spi_miso_shift = divmmc_sd_read_byte(spi_transfer_pc);
+            spi_miso_shift = divmmc_sd_read_byte();
             spi_mosi_accum = 0;
         }
 
