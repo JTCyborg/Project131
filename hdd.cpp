@@ -193,8 +193,10 @@ void ATA_PORT::write(unsigned n_reg, unsigned char data)
 #ifdef DUMP_HDD_IO
    printf("R%X=%02X ", n_reg, data);
 #endif
-   if (n_reg == 7 && (data == 0x20 || data == 0x21))
+   static unsigned ata_command_trace_count = 0;
+   if (n_reg == 7 && (data == 0x20 || data == 0x21) && ata_command_trace_count < 128)
    {
+       ++ata_command_trace_count;
        printf("[ATA-TRACE] COMMAND=%02X D0_LOADED=%u D0_SELECTED=%u D0_STATUS=%02X D0_HEAD=%02X D0_COUNT=%02X D0_LBA=%I64u D1_LOADED=%u D1_SELECTED=%u D1_STATUS=%02X D1_HEAD=%02X D1_COUNT=%02X D1_LBA=%I64u\n",
            data,
            dev[0].loaded() ? 1 : 0, dev[0].selected() ? 1 : 0,
@@ -309,10 +311,25 @@ unsigned ATA_DEVICE::read_data()
 
    // DRQ=1, BSY=0, data present
    unsigned result = *(unsigned*)(transbf + transptr*2);
-   if (state == S_READ_SECTORS && (transptr == 0 || transptr + 1 == transcount))
-       printf("[ATA-TRACE] DATA-%s DEV=%u WORD=%u VALUE=%04X COUNT=%u LBA=%I64u\n",
-           transptr == 0 ? "FIRST" : "LAST", device_id ? 1 : 0,
-           transptr, result & 0xFFFF, transcount, lba_cur);
+   static unsigned data_trace_count[2] = { 0, 0 };
+   static bool data_trace_active[2] = { false, false };
+   const unsigned trace_device = device_id ? 1 : 0;
+   if (state == S_READ_SECTORS && transptr == 0)
+   {
+       data_trace_active[trace_device] = data_trace_count[trace_device] < 64;
+       if (data_trace_active[trace_device])
+       {
+           ++data_trace_count[trace_device];
+           printf("[ATA-TRACE] DATA-FIRST DEV=%u WORD=%u VALUE=%04X COUNT=%u LBA=%I64u\n",
+               trace_device, transptr, result & 0xFFFF, transcount, lba_cur);
+       }
+   }
+   if (state == S_READ_SECTORS && transptr + 1 == transcount && data_trace_active[trace_device])
+   {
+       printf("[ATA-TRACE] DATA-LAST DEV=%u WORD=%u VALUE=%04X COUNT=%u LBA=%I64u\n",
+           trace_device, transptr, result & 0xFFFF, transcount, lba_cur);
+       data_trace_active[trace_device] = false;
+   }
    transptr++;
 //   printf(__FUNCTION__" data=0x%04X\n", result & 0xFFFF);
 
