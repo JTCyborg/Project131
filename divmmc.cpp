@@ -5,6 +5,10 @@
 
 #include <stdio.h>
 #include <string.h>
+
+// High-frequency controller diagnostics are intentionally disabled.
+// Replace this no-op with printf to re-enable DivIDE/DivMMC tracing.
+#define DIVMMC_TRACE(...) ((void)0)
 #ifndef _MSC_VER
 #include <sys/types.h>
 #endif
@@ -68,10 +72,11 @@ namespace
 
     static void report_bus_trace(const char* reason)
     {
+        (void)reason;
         if (rom_read_count || sram_write_count ||
             rom_write_ignored_count || sram_write_blocked_count)
         {
-            printf("[DIVMMC] BUS-SUMMARY reason=%s ROM-READ=%llu SRAM-WRITE=%llu ROM-WRITE-IGNORED=%llu SRAM-WRITE-BLOCKED=%llu\n",
+            DIVMMC_TRACE("[DIVMMC] BUS-SUMMARY reason=%s ROM-READ=%llu SRAM-WRITE=%llu ROM-WRITE-IGNORED=%llu SRAM-WRITE-BLOCKED=%llu\n",
                 reason, rom_read_count, sram_write_count,
                 rom_write_ignored_count, sram_write_blocked_count);
             rom_read_count = sram_write_count = 0;
@@ -395,7 +400,7 @@ namespace
         const unsigned long arg = ((unsigned long)command[1] << 24) |
             ((unsigned long)command[2] << 16) |
             ((unsigned long)command[3] << 8) | command[4];
-        printf("[DIVMMC] SD CMD%u ARG=%08lX PC=%04X idle=%d selected=%d\n", (unsigned)cmd, arg, command_start_pc & 0xFFFF, card_idle ? 1 : 0, card_selected ? 1 : 0);
+        DIVMMC_TRACE("[DIVMMC] SD CMD%u ARG=%08lX PC=%04X idle=%d selected=%d\n", (unsigned)cmd, arg, command_start_pc & 0xFFFF, card_idle ? 1 : 0, card_selected ? 1 : 0);
         response_size = response_pos = 0;
         response_read_count = response_empty_read_count = 0;
         memset(response_prefix, 0, sizeof(response_prefix));
@@ -580,7 +585,7 @@ namespace
             queue_byte(0xFF);
             queue_byte(0x00);
             queue_data_packet(sector_buffer, sizeof(sector_buffer));
-                printf("[DIVMMC] SD CMD17-DATA ARG=%08lX SECTOR=%lu MODE=%s PC=%04X bytes=512\n",
+                DIVMMC_TRACE("[DIVMMC] SD CMD17-DATA ARG=%08lX SECTOR=%lu MODE=%s PC=%04X bytes=512\n",
                     arg, sector, card_high_capacity ? "SDHC" : "SDSC", command_start_pc & 0xFFFF);
             }
             break;
@@ -753,9 +758,11 @@ void divmmc_reset()
 
 void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
 {
+    (void)pc;
+    (void)hl;
     divmmc_mbr_post_inir_reads = 0;
     divmmc_mbr_post_inir_trace = true;
-    printf("[DIVMMC] MBR-POST-INIR-BEGIN PC=%04X HL=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+    DIVMMC_TRACE("[DIVMMC] MBR-POST-INIR-BEGIN PC=%04X HL=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
         pc & 0xFFFF, hl & 0xFFFF, (unsigned)bank,
         conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
 }
@@ -792,7 +799,7 @@ void divmmc_write_control(unsigned char value)
     // DivMMC uses the extended six-bit bank field.
     bank = value & (divide_active ? 0x03 : 0x3F);
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
-        printf("[%s] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
+        DIVMMC_TRACE("[%s] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
             divide_active ? "DIVIDE" : "DIVMMC",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, romcs_asserted() ? 1 : 0);
 }
@@ -839,7 +846,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             !fs_init_sram_clear_loop;
         if (divide_boot_opcode && divide_boot_trace_count < 512)
         {
-            printf("[DIVIDE-BOOT] FETCH PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+            DIVMMC_TRACE("[DIVIDE-BOOT] FETCH PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
                 address & 0xFFFF, value, cpu.a, cpu.f,
                 cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
                 cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
@@ -849,7 +856,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             (!fs_init_delay_loop || fs_init_delay_sample) &&
             divmmc_fs_rom_trace_reads < 32768)
         {
-            printf("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\n",
+            DIVMMC_TRACE("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\n",
                 address & 0xFFFF, value, cpu.pc & 0xFFFF,
                 cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
                 cpu.hl & 0xFFFF, cpu.ix & 0xFFFF, cpu.iy & 0xFFFF,
@@ -865,7 +872,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x1FF8 && address <= 0x1FFF &&
             divmmc_trap_read_samples < 96)
         {
-            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=ROM CONMEM=%d MAPRAM=%d AUTOMAP=%d BANK=%u PC=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=ROM CONMEM=%d MAPRAM=%d AUTOMAP=%d BANK=%u PC=%04X\n",
                 address & 0xFFFF, value, conmem ? 1 : 0, mapram ? 1 : 0,
                 automapped ? 1 : 0, (unsigned)bank, cpu.pc & 0xFFFF);
             ++divmmc_trap_read_samples;
@@ -878,7 +885,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         value = divmmc_ram()[page * DIVMMC_BANK_SIZE + offset];
         if (divide_active && address == 0x2D42 && divide_boot_marker_reads < 16)
         {
-            printf("[DIVIDE-BOOT] MARKER-READ ADDR=2D42 VALUE=%02X PAGE=%u BANK=%u PC=%04X A=%02X F=%02X SP=%04X\n",
+            DIVMMC_TRACE("[DIVIDE-BOOT] MARKER-READ ADDR=2D42 VALUE=%02X PAGE=%u BANK=%u PC=%04X A=%02X F=%02X SP=%04X\n",
                 value, page, (unsigned)bank, cpu.pc & 0xFFFF,
                 cpu.a, cpu.f, cpu.sp & 0xFFFF);
             ++divide_boot_marker_reads;
@@ -891,7 +898,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             static unsigned divmmc_3d82_fetch_count = 0;
             if (divmmc_3d82_fetch_count < 32)
             {
-                printf("[DIVMMC] TARGET-3D82-FETCH n=%u VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC_AFTER=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+                DIVMMC_TRACE("[DIVMMC] TARGET-3D82-FETCH n=%u VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC_AFTER=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
                     ++divmmc_3d82_fetch_count, value, page, offset,
                     (unsigned)bank, cpu.pc & 0xFFFF, cpu.a, cpu.f,
                     cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
@@ -907,7 +914,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x3D80 && address <= 0x3D90 &&
             cpu.pc == address && divmmc_entry_fetch_samples < 256)
         {
-            printf("[DIVMMC] ENTRY-M1-FETCH PC=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+            DIVMMC_TRACE("[DIVMMC] ENTRY-M1-FETCH PC=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
             ++divmmc_entry_fetch_samples;
@@ -917,7 +924,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x3D00 && address <= 0x3DFF &&
             divmmc_trap_read_samples < 96)
         {
-            printf("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=SRAM PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=SRAM PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
                 cpu.pc & 0xFFFF);
@@ -927,7 +934,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (address >= 0x3D80 && address <= 0x3D90 &&
             divmmc_trap_target_read_samples < 128)
         {
-            printf("[DIVMMC] TRAP-TARGET-READ ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X  A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] TRAP-TARGET-READ ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X  A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
                 cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
@@ -936,7 +943,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         if (divmmc_bpb_trace_active && address >= 0x2D0B && address <= 0x2D59 &&
             divmmc_bpb_trace_reads < 96)
         {
-            printf("[DIVMMC] BPB-FIELD-READ ADDR=%04X OFFSET=%02X PAGE=%u VALUE=%02X BANK=%u PC=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] BPB-FIELD-READ ADDR=%04X OFFSET=%02X PAGE=%u VALUE=%02X BANK=%u PC=%04X\n",
                 address & 0xFFFF, (address - 0x2D00) & 0xFF, page, value,
                 (unsigned)bank, cpu.pc & 0xFFFF);
             ++divmmc_bpb_trace_reads;
@@ -948,7 +955,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             address >= 0x2600 && address <= 0x27FF &&
             divmmc_rootdir_trace_reads < 512)
         {
-            printf("[DIVMMC] ROOTDIR-DATA-READ ADDR=%04X OFFSET=%03X PAGE=%u VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] ROOTDIR-DATA-READ ADDR=%04X OFFSET=%03X PAGE=%u VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
                 address & 0xFFFF, address - 0x2600, page, value,
                 (unsigned)bank, cpu.pc & 0xFFFF, cpu.a, cpu.f,
                 cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
@@ -961,7 +968,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             cpu.pc >= 0x0E87 && cpu.pc <= 0x16FF &&
             divmmc_fs_init_trace_reads < 1024)
         {
-            printf("[DIVMMC] FS-INIT-MEM-READ ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] FS-INIT-MEM-READ ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
                 address & 0xFFFF, page, offset, value, (unsigned)bank,
                 cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
                 cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
@@ -973,7 +980,7 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
              address == 0x3FFE || address == 0x3FFF) &&
             divmmc_mbr_post_inir_reads < 32)
         {
-            printf("[DIVMMC] MBR-FIELD-READ ADDR=%04X PAGE=%u VALUE=%02X BANK=%u MAPRAM=%d AUTOMAP=%d\n",
+            DIVMMC_TRACE("[DIVMMC] MBR-FIELD-READ ADDR=%04X PAGE=%u VALUE=%02X BANK=%u MAPRAM=%d AUTOMAP=%d\n",
                 address & 0xFFFF, page, value, (unsigned)bank,
                 mapram ? 1 : 0, automapped ? 1 : 0);
             ++divmmc_mbr_post_inir_reads;
@@ -1026,7 +1033,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         static unsigned entry_write_trace_samples = 0;
         if (entry_write_trace_samples < 512)
         {
-            printf("[DIVMMC] ENTRY-SRAM-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X SP=%04X BC=%04X DE=%04X HL=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
+            DIVMMC_TRACE("[DIVMMC] ENTRY-SRAM-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X SP=%04X BC=%04X DE=%04X HL=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 cpu.pc & 0xFFFF, cpu.sp & 0xFFFF, cpu.bc & 0xFFFF,
                 cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
@@ -1042,7 +1049,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         static unsigned entry_nonzero_write_samples = 0;
         if (entry_nonzero_write_samples < 256)
         {
-            printf("[DIVMMC] ENTRY-SRAM-NONZERO-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X BC=%04X DE=%04X HL=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] ENTRY-SRAM-NONZERO-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X BC=%04X DE=%04X HL=%04X\n",
                 address & 0xFFFF, value, page, offset, (unsigned)bank,
                 cpu.pc & 0xFFFF, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
                 cpu.hl & 0xFFFF);
@@ -1054,7 +1061,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (address >= 0x3D00 && address <= 0x3DFF &&
         divmmc_trap_write_samples < 96)
     {
-        printf("[DIVMMC] TRAP-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
+        DIVMMC_TRACE("[DIVMMC] TRAP-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
             address & 0xFFFF, value, page, offset, (unsigned)bank,
             conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
             cpu.pc & 0xFFFF);
@@ -1064,7 +1071,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (address >= 0x3D80 && address <= 0x3D90 &&
         divmmc_trap_target_write_samples < 128)
     {
-        printf("[DIVMMC] TRAP-TARGET-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
+        DIVMMC_TRACE("[DIVMMC] TRAP-TARGET-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
             address & 0xFFFF, value, page, offset, (unsigned)bank,
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
@@ -1155,7 +1162,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     if (divmmc_post_esx_m1_trace_active &&
         divmmc_post_esx_m1_trace_count < 4096)
     {
-        printf("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\n",
+        DIVMMC_TRACE("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\n",
             ++divmmc_post_esx_m1_trace_count, address & 0xFFFF,
             cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
             cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
@@ -1191,7 +1198,7 @@ void divmmc_m1_post_fetch()
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-SET ZESARUX M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
+            DIVMMC_TRACE("[DIVMMC] AUTOMAP-SET ZESARUX M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
                 map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
                 mapram ? 1 : 0, eprom_enabled ? 1 : 0);
             ++automap_transition_log_count;
@@ -1201,7 +1208,7 @@ void divmmc_m1_post_fetch()
     {
         if (automap_transition_log_count < 256)
         {
-            printf("[DIVMMC] AUTOMAP-CLEAR ZESARUX M1 EXIT=%04X PC=%04X\n",
+            DIVMMC_TRACE("[DIVMMC] AUTOMAP-CLEAR ZESARUX M1 EXIT=%04X PC=%04X\n",
                 unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
             ++automap_transition_log_count;
         }
@@ -1253,7 +1260,7 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
         reset_sd_transaction_state(sd_cards[active_card], pc);
     }
 
-    printf("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d VALID=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
+    DIVMMC_TRACE("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d VALID=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
         value, pc & 0xFFFF, cs0_selected ? 1 : 0, cs1_selected ? 1 : 0,
         valid_selection ? 1 : 0, active_card,
         card_image ? 1 : 0, card_sectors);
@@ -1273,7 +1280,7 @@ static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
         static unsigned no_image_tx_count[2] = {};
         if (no_image_tx_count[active_card] < 128)
         {
-            printf("[DIVMMC] SD NO-IMAGE TX CS%u value=%02X PC=%04X count=%u\n",
+            DIVMMC_TRACE("[DIVMMC] SD NO-IMAGE TX CS%u value=%02X PC=%04X count=%u\n",
                 active_card, value, pc & 0xFFFF,
                 ++no_image_tx_count[active_card]);
         }
@@ -1540,7 +1547,7 @@ unsigned char divmmc_sd_read(unsigned pc)
     const bool trace_crc_read = pc >= 0x1F0A && pc <= 0x1F10;
     if (trace_crc_read)
     {
-        printf("[DIVMMC] SPI-IN-CALL PC=%04X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
+        DIVMMC_TRACE("[DIVMMC] SPI-IN-CALL PC=%04X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
             pc & 0xFFFF,
             (unsigned long long)comp.t_states + cpu.t,
             (unsigned)spi_state, (unsigned)spi_tstate,
@@ -1552,7 +1559,7 @@ unsigned char divmmc_sd_read(unsigned pc)
 
     if (trace_crc_read)
     {
-        printf("[DIVMMC] SPI-IN-RETURN PC=%04X VALUE=%02X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
+        DIVMMC_TRACE("[DIVMMC] SPI-IN-RETURN PC=%04X VALUE=%02X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
             pc & 0xFFFF, value,
             (unsigned long long)comp.t_states + cpu.t,
             (unsigned)spi_state, (unsigned)spi_tstate,
