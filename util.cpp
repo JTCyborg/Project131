@@ -177,7 +177,10 @@ unsigned process_msgs()
             case 0x138: kbdpcEX[5]=(kbdpcEX[5]^0x01)|0x80; break;
          } //Dexus
 //         printf("%s, WM_KEYDOWN, WM_SYSKEYDOWN\n", __FUNCTION__);
-         key = unsigned(msg.wParam);
+         // Space toggles debugger breakpoints. Ignore keyboard auto-repeat:
+         // otherwise one physical press can toggle the same breakpoint twice.
+         if (msg.wParam != VK_SPACE || !(msg.lParam & (1L << 30)))
+             key = unsigned(msg.wParam);
       }
       else if (msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP)
       {
