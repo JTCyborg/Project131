@@ -34,6 +34,7 @@
 #define IDD_FIR                         136
 #define IDD_FILTER_DIALOG               137
 #define IDD_CHEAT                       138
+#define IDD_BPX_SINGLE                  139
 #define IDE_FRAME                       1013
 #define IDE_LINE                        1014
 #define IDE_PAPER                       1015
