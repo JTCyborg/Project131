@@ -2,9 +2,7 @@
 setlocal
 
 rem Project131: commit the DivIDE console log and readable sub-1MB parts.
-rem The original log is kept; UTF-8 parts are limited to 700 KiB.
-rem No automatic pull/rebase: local emulator settings and other files stay untouched.
-
+rem GitHub's file viewer/API may omit the content of files larger than 1 MB.
 set "BRANCH=feature/divmmc-divide-esxdos"
 set "LOG=%~dp0divide_console.txt"
 set "DIVIDE_LOG=%LOG%"
@@ -40,36 +38,10 @@ if errorlevel 1 (
     exit /b 1
 )
 
-for /f "delims=" %%B in ('git branch --show-current') do set "CURRENT_BRANCH=%%B"
-if not "%CURRENT_BRANCH%"=="%BRANCH%" (
-    echo ERROR: Current branch is "%CURRENT_BRANCH%".
-    echo Switch to "%BRANCH%" before uploading the DivIDE log.
-    popd
-    pause
-    exit /b 1
-)
-
-echo Fetching the latest remote branch state...
-git fetch origin
+echo Updating local branch from origin/%BRANCH%...
+echo Git will temporarily preserve local tracked changes using autostash.
+git pull --rebase --autostash origin "%BRANCH%"
 if errorlevel 1 goto :error
-
-git merge-base --is-ancestor HEAD origin/%BRANCH%
-if errorlevel 1 (
-    echo ERROR: Local branch is not an ancestor of origin/%BRANCH%.
-    echo Local and remote histories differ. No pull was performed.
-    popd
-    pause
-    exit /b 1
-)
-
-git merge-base --is-ancestor origin/%BRANCH% HEAD
-if errorlevel 1 (
-    echo ERROR: Local branch is behind origin/%BRANCH%.
-    echo No pull was performed. Synchronize the branch separately, then retry.
-    popd
-    pause
-    exit /b 1
-)
 
 echo.
 echo Splitting divide_console.txt into UTF-8 text parts (700 KiB maximum)...
@@ -77,11 +49,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreferen
 if errorlevel 1 goto :error
 
 echo.
-echo Staging only the DivIDE log and its parts...
-git add -A -- "divide_console.txt" "divide_console.part*.txt"
+echo Staging the original log and its readable parts...
+git add -- "divide_console.txt" "divide_console.part*.txt"
 if errorlevel 1 goto :error
 
-git diff --cached --quiet -- "divide_console.txt" "divide_console.part*.txt"
+git diff --cached --quiet
 if not errorlevel 1 (
     echo.
     echo No changes in the DivIDE log or its parts. Nothing to commit.
@@ -94,11 +66,11 @@ echo.
 set /p "MESSAGE=Commit message [Update DivIDE console log]: "
 if not defined MESSAGE set "MESSAGE=Update DivIDE console log"
 
-git commit -m "%MESSAGE%" -- "divide_console.txt" "divide_console.part*.txt"
+git commit -m "%MESSAGE%"
 if errorlevel 1 goto :error
 
 echo.
-echo Pushing DivIDE log and parts to origin/%BRANCH%...
+echo Pushing log and parts to origin/%BRANCH%...
 git push origin "HEAD:%BRANCH%"
 if errorlevel 1 goto :error
 
@@ -112,7 +84,8 @@ exit /b 0
 :error
 echo.
 echo ERROR: Git or log-splitting operation failed. Review the message above.
-echo Only DivIDE log paths were explicitly staged and committed.
+echo Only divide_console.txt and divide_console.part*.txt were explicitly staged.
+echo If autostash reported a conflict, resolve it before retrying.
 popd
 pause
 exit /b 1
