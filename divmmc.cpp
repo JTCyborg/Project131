@@ -665,7 +665,7 @@ void divmmc_reset()
     memset(divmmc_memory, 0, sizeof(divmmc_memory));
     char rom_path[MAX_PATH] = "";
     const bool rom_loaded = divide_active
-        ? load_rom("DIVIDE", "x32\\esxdos-0.9.0-divide.bin", rom_path, sizeof(rom_path))
+        ? load_rom("DIVIDE", "esxdos-0.9.0-divide.bin", rom_path, sizeof(rom_path))
         : load_rom("DIVMMC", "esxdos.rom", rom_path, sizeof(rom_path));
 
     char image_path0[MAX_PATH] = "";
