@@ -1077,6 +1077,31 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     return true;
 }
 
+bool divmmc_debug_mem_write(unsigned address, unsigned char value)
+{
+    if (!memory_enabled() || address >= 0x4000)
+        return false;
+
+    const bool rom_read = rom_output_enabled(address);
+    const bool ram_read = ram_output_enabled(address);
+    if (!rom_read && !ram_read)
+        return false;
+
+    // Match divmmc_mem_read(): ROM has priority when both outputs are enabled.
+    // MAPRAM exposes physical SRAM page 3 in the lower 8 KiB window.
+    if (rom_read)
+    {
+        divmmc_rom()[address] = value;
+    }
+    else
+    {
+        const unsigned page = ram_bank(address);
+        const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
+        divmmc_ram()[page * DIVMMC_BANK_SIZE + offset] = value;
+    }
+    return true;
+}
+
 void divmmc_m1_pre_fetch(unsigned address)
 {
     if (!memory_enabled())
