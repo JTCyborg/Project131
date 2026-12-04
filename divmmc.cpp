@@ -6,9 +6,6 @@
 #include <stdio.h>
 #include <string.h>
 
-// High-frequency controller diagnostics are intentionally disabled.
-// Replace this no-op with printf to re-enable DivIDE/DivMMC tracing.
-#define DIVMMC_TRACE(...) ((void)0)
 #ifndef _MSC_VER
 #include <sys/types.h>
 #endif
@@ -30,41 +27,12 @@ namespace
     // MicroDRV Divide automapper: independent retained mapcond and ROMCS state.
     static bool automapped = false;
     static bool mapcond = false;
-    // Last M1 /MREQ falling-edge transition, retained only for trace reporting.
+    // Apply delayed M1 mapping transitions after the triggering opcode fetch.
     static bool m1_state_pending = false;
     // ZEsarUX-compatible delayed automap transitions around M1 opcode fetch.
     static bool m1_map_after_fetch = false;
     static bool m1_unmap_after_fetch = false;
-    static bool m1_was_automapped = false;
-    static bool m1_is_automapped = false;
-    static unsigned map_trigger_address = 0;
-    static unsigned unmap_trigger_address = 0;
-    static unsigned automap_transition_log_count = 0;
-    // DivIDE cold-boot trace: capture the ROM's decision path before it returns to the host ROM.
-    static unsigned divide_boot_trace_count = 0;
-    static unsigned divide_boot_marker_reads = 0;
-    static bool history_dump_requested = false;
-    static unsigned char bank = 0;
-    static bool divmmc_mbr_post_inir_trace = false;
-    // Trace CPU reads of the FAT32 BPB in the LBA-128 boot-sector buffer.
-    static bool divmmc_bpb_trace_active = false;
-    static unsigned divmmc_bpb_trace_reads = 0;
-    // Trace CPU reads from the FAT32 root-directory cluster (LBA 8320).
-    static bool divmmc_rootdir_trace_active = false;
-    static unsigned divmmc_rootdir_trace_reads = 0;
-    // Trace ROM-side filesystem initialization after the FAT32 root sector is loaded.
-    static bool divmmc_fs_init_trace_active = false;
-    static unsigned divmmc_fs_init_trace_reads = 0;
-    // Trace actual DivMMC ROM fetches around filesystem-init return to caller.
-    static unsigned divmmc_fs_rom_trace_reads = 0;
-    // Trace post-ESXDOS execution at the Z80 M1 boundary, including RAM code
-    // and the first instructions after the DivMMC automap exit.
-    static bool divmmc_post_esx_m1_trace_active = false;
-    static bool divmmc_post_esx_saw_automap_exit = false;
-    static unsigned divmmc_post_esx_m1_trace_count = 0;
-    static unsigned divmmc_mbr_post_inir_reads = 0;
-    static bool divmmc_mbr_field_trace_trigger = false;
-    // Per-access bus counters were removed with verbose controller tracing.
+trace state before bank    static unsigned char bank = 0;
     // Keep DivMMC firmware and SRAM in one physical backing region.
     // ZX-Uno's ZEsarUX DiviFace reserves the first 64 KiB for firmware and
     // starts its RAM immediately afterwards. Project131 models the
@@ -381,7 +349,7 @@ namespace
         const unsigned long arg = ((unsigned long)command[1] << 24) |
             ((unsigned long)command[2] << 16) |
             ((unsigned long)command[3] << 8) | command[4];
-        DIVMMC_TRACE("[DIVMMC] SD CMD%u ARG=%08lX PC=%04X idle=%d selected=%d\n", (unsigned)cmd, arg, command_start_pc & 0xFFFF, card_idle ? 1 : 0, card_selected ? 1 : 0);
+        ;
         response_size = response_pos = 0;
         response_read_count = response_empty_read_count = 0;
         memset(response_prefix, 0, sizeof(response_prefix));
@@ -544,14 +512,8 @@ namespace
             // after a separate seek/fread.
             {
                 const unsigned long sector = card_high_capacity ? arg : (arg / 512);
-                divmmc_bpb_trace_active = (sector == 128);
-                divmmc_bpb_trace_reads = 0;
-                divmmc_rootdir_trace_active = (sector == 8320);
-                divmmc_rootdir_trace_reads = 0;
                 if (sector == 8320)
                 {
-                    divmmc_fs_init_trace_active = true;
-                    divmmc_fs_init_trace_reads = 0;
                 }
                 if (card_idle || (!card_high_capacity && (arg & 511)) || !seek_sector(sector) ||
                     fread(sector_buffer, 1, sizeof(sector_buffer), card_image) != sizeof(sector_buffer))
@@ -566,8 +528,7 @@ namespace
             queue_byte(0xFF);
             queue_byte(0x00);
             queue_data_packet(sector_buffer, sizeof(sector_buffer));
-                DIVMMC_TRACE("[DIVMMC] SD CMD17-DATA ARG=%08lX SECTOR=%lu MODE=%s PC=%04X bytes=512\n",
-                    arg, sector, card_high_capacity ? "SDHC" : "SDSC", command_start_pc & 0xFFFF);
+                ;
             }
             break;
         case 18: // CMD18: READ_MULTIPLE_BLOCK
@@ -649,15 +610,7 @@ void divmmc_reset()
     m1_state_pending = false;
     m1_map_after_fetch = false;
     m1_unmap_after_fetch = false;
-    m1_was_automapped = false;
-    m1_is_automapped = false;
-    map_trigger_address = unmap_trigger_address = 0;
-    automap_transition_log_count = 0;
-    divide_boot_trace_count = 0;
-    divide_boot_marker_reads = 0;
     bank = 0;
-    divmmc_mbr_post_inir_trace = false;
-    divmmc_mbr_post_inir_reads = 0;
     if (!divmmc_memory_initialized)
     {
         memset(divmmc_memory, 0, sizeof(divmmc_memory));
@@ -738,19 +691,13 @@ void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl)
 {
     (void)pc;
     (void)hl;
-    divmmc_mbr_post_inir_reads = 0;
-    divmmc_mbr_post_inir_trace = true;
-    DIVMMC_TRACE("[DIVMMC] MBR-POST-INIR-BEGIN PC=%04X HL=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-        pc & 0xFFFF, hl & 0xFFFF, (unsigned)bank,
-        conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
 }
 
 bool divmmc_take_mbr_field_trace_trigger()
 {
-    const bool triggered = divmmc_mbr_field_trace_trigger;
-    divmmc_mbr_field_trace_trigger = false;
-    return triggered;
+    return false;
 }
+
 
 bool divmmc_enabled()
 {
@@ -767,19 +714,12 @@ void divmmc_write_control(unsigned char value)
     if (!memory_enabled())
         return;
 
-    const bool old_conmem = conmem;
-    const bool old_mapram = mapram;
-    const unsigned char old_bank = bank;
     conmem = (value & 0x80) != 0;
     // MAPRAM is a hardware latch: software may set it, but only reset clears it.
     mapram = mapram || ((value & 0x40) != 0);
     // Original DivIDE has four 8 KiB RAM banks (BANK1:0).
     // DivMMC uses the extended six-bit bank field.
     bank = value & (divide_active ? 0x03 : 0x3F);
-    if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
-        DIVMMC_TRACE("[%s] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
-            divide_active ? "DIVIDE" : "DIVMMC",
-            value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, romcs_asserted() ? 1 : 0);
 }
 
 bool divmmc_mem_read(unsigned address, unsigned char& value)
@@ -787,182 +727,18 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
     if (!memory_enabled() || address >= 0x4000)
         return false;
 
-    // ROMOE and RAMOE are separate active-low outputs in MicroDRV.
-    // Do not infer either output from ROMCS: EPROM and MAPRAM affect them
-    // differently, especially when a write must fall through to Spectrum RAM.
     const bool rom_read = rom_output_enabled(address);
     const bool ram_read = ram_output_enabled(address);
     if (!rom_read && !ram_read)
         return false;
 
-    if (rom_read) {
+    if (rom_read)
         value = divmmc_rom()[address];
-        // Record only bytes fetched by the Z80 instruction stream. The
-        // previous ROM-READ trace also captured indirect data reads and
-        // exhausted its cap before the post-init caller/exit path.
-        // Z80 PC has already advanced by one when this memory callback runs.
-        // The ESXDOS post-splash path contains a long delay loop at
-        // 0107-010E. Logging every opcode there exhausts the trace budget
-        // before execution reaches the code following the delay. Sample
-        // that loop once per BC low-byte rollover, but keep full opcode
-        // tracing everywhere else so the exit path remains visible.
-        const bool fs_init_opcode_fetch =
-            ((address + 1) & 0xFFFF) == (cpu.pc & 0xFFFF);
-        const bool fs_init_delay_loop =
-            address >= 0x0107 && address <= 0x010E;
-        const bool fs_init_delay_sample =
-            address == 0x0107 && ((cpu.bc & 0x00FF) == 0);
-        // The first-run SRAM clear is a long LDDR loop at 0137-0138.
-        // Do not let its repeated opcodes consume the cold-boot decision trace.
-        const bool fs_init_sram_clear_loop =
-            address == 0x0137 || address == 0x0138 ||
-            address == 0x0147 || address == 0x0148;
-        const bool divide_boot_opcode =
-            divide_active && fs_init_opcode_fetch &&
-            address >= 0x0100 && address <= 0x0280 &&
-            (!fs_init_delay_loop || fs_init_delay_sample) &&
-            !fs_init_sram_clear_loop;
-        if (divide_boot_opcode && divide_boot_trace_count < 512)
-        {
-            DIVMMC_TRACE("[DIVIDE-BOOT] FETCH PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
-                address & 0xFFFF, value, cpu.a, cpu.f,
-                cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
-                cpu.ix & 0xFFFF, cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
-            ++divide_boot_trace_count;
-        }
-        if (divmmc_fs_init_trace_active && fs_init_opcode_fetch &&
-            (!fs_init_delay_loop || fs_init_delay_sample) &&
-            divmmc_fs_rom_trace_reads < 32768)
-        {
-            DIVMMC_TRACE("[DIVMMC] FS-INIT-ROM-FETCH ADDR=%04X BYTE=%02X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d AUTOMAP=%d MAPCOND=%d\n",
-                address & 0xFFFF, value, cpu.pc & 0xFFFF,
-                cpu.a, cpu.f, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-                cpu.hl & 0xFFFF, cpu.ix & 0xFFFF, cpu.iy & 0xFFFF,
-                cpu.sp & 0xFFFF, (unsigned)bank, conmem ? 1 : 0,
-                automapped ? 1 : 0, mapcond ? 1 : 0);
-            ++divmmc_fs_rom_trace_reads;
-        }
-        // Keep the ROM's original BOOT_ERR -> KBD_SPACE -> JUMP2ZX path.
-
-        // Count hot-path reads; summarize at automap exit/reset.
-        static unsigned divmmc_trap_read_samples = 0;
-        if (address >= 0x1FF8 && address <= 0x1FFF &&
-            divmmc_trap_read_samples < 96)
-        {
-            DIVMMC_TRACE("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=ROM CONMEM=%d MAPRAM=%d AUTOMAP=%d BANK=%u PC=%04X\n",
-                address & 0xFFFF, value, conmem ? 1 : 0, mapram ? 1 : 0,
-                automapped ? 1 : 0, (unsigned)bank, cpu.pc & 0xFFFF);
-            ++divmmc_trap_read_samples;
-        }
-    }
     else
     {
         const unsigned page = ram_bank(address);
         const unsigned offset = address & (DIVMMC_BANK_SIZE - 1);
         value = divmmc_ram()[page * DIVMMC_BANK_SIZE + offset];
-        if (divide_active && address == 0x2D42 && divide_boot_marker_reads < 16)
-        {
-            DIVMMC_TRACE("[DIVIDE-BOOT] MARKER-READ ADDR=2D42 VALUE=%02X PAGE=%u BANK=%u PC=%04X A=%02X F=%02X SP=%04X\n",
-                value, page, (unsigned)bank, cpu.pc & 0xFFFF,
-                cpu.a, cpu.f, cpu.sp & 0xFFFF);
-            ++divide_boot_marker_reads;
-        }
-
-        // Capture the first actual opcode/data fetch at the recurring 3D82
-        // automap target. cpu.pc has already advanced during xm(cpu.pc++).
-        if (address == 0x3D82)
-        {
-            static unsigned divmmc_3d82_fetch_count = 0;
-            if (divmmc_3d82_fetch_count < 32)
-            {
-                DIVMMC_TRACE("[DIVMMC] TARGET-3D82-FETCH n=%u VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC_AFTER=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-                    ++divmmc_3d82_fetch_count, value, page, offset,
-                    (unsigned)bank, cpu.pc & 0xFFFF, cpu.a, cpu.f,
-                    cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
-                    cpu.sp & 0xFFFF, conmem ? 1 : 0, mapram ? 1 : 0,
-                    automapped ? 1 : 0);
-            }
-        }
-
-        // Separate M1/opcode-fetch trace for the automap entry area.
-        // cpu.pc equals address during xm(cpu.pc++) opcode fetch, but not
-        // during ordinary data reads performed by the instruction.
-        static unsigned divmmc_entry_fetch_samples = 0;
-        if (address >= 0x3D80 && address <= 0x3D90 &&
-            cpu.pc == address && divmmc_entry_fetch_samples < 256)
-        {
-            DIVMMC_TRACE("[DIVMMC] ENTRY-M1-FETCH PC=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-                address & 0xFFFF, value, page, offset, (unsigned)bank,
-                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
-            ++divmmc_entry_fetch_samples;
-        }
-
-        static unsigned divmmc_trap_read_samples = 0;
-        if (address >= 0x3D00 && address <= 0x3DFF &&
-            divmmc_trap_read_samples < 96)
-        {
-            DIVMMC_TRACE("[DIVMMC] TRAP-READ ADDR=%04X VALUE=%02X SOURCE=SRAM PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
-                address & 0xFFFF, value, page, offset, (unsigned)bank,
-                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
-                cpu.pc & 0xFFFF);
-            ++divmmc_trap_read_samples;
-        }
-        static unsigned divmmc_trap_target_read_samples = 0;
-        if (address >= 0x3D80 && address <= 0x3D90 &&
-            divmmc_trap_target_read_samples < 128)
-        {
-            DIVMMC_TRACE("[DIVMMC] TRAP-TARGET-READ ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X  A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-                address & 0xFFFF, value, page, offset, (unsigned)bank,
-                cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
-                cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
-            ++divmmc_trap_target_read_samples;
-        }
-        if (divmmc_bpb_trace_active && address >= 0x2D0B && address <= 0x2D59 &&
-            divmmc_bpb_trace_reads < 96)
-        {
-            DIVMMC_TRACE("[DIVMMC] BPB-FIELD-READ ADDR=%04X OFFSET=%02X PAGE=%u VALUE=%02X BANK=%u PC=%04X\n",
-                address & 0xFFFF, (address - 0x2D00) & 0xFF, page, value,
-                (unsigned)bank, cpu.pc & 0xFFFF);
-            ++divmmc_bpb_trace_reads;
-        }
-        // The root-directory sector is mapped in SRAM page 1. Page 0
-        // contains executable code at the same CPU addresses and must not
-        // contaminate this data trace.
-        if (divmmc_rootdir_trace_active && page == 1 &&
-            address >= 0x2600 && address <= 0x27FF &&
-            divmmc_rootdir_trace_reads < 512)
-        {
-            DIVMMC_TRACE("[DIVMMC] ROOTDIR-DATA-READ ADDR=%04X OFFSET=%03X PAGE=%u VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-                address & 0xFFFF, address - 0x2600, page, value,
-                (unsigned)bank, cpu.pc & 0xFFFF, cpu.a, cpu.f,
-                cpu.bc & 0xFFFF, cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
-                cpu.sp & 0xFFFF);
-            ++divmmc_rootdir_trace_reads;
-        }
-        // Follow ROM execution through FAT32 volume setup and the first
-        // directory/path lookup. This is read-only instrumentation.
-        if (divmmc_fs_init_trace_active &&
-            cpu.pc >= 0x0E87 && cpu.pc <= 0x16FF &&
-            divmmc_fs_init_trace_reads < 1024)
-        {
-            DIVMMC_TRACE("[DIVMMC] FS-INIT-MEM-READ ADDR=%04X PAGE=%u OFFSET=%04X VALUE=%02X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
-                address & 0xFFFF, page, offset, value, (unsigned)bank,
-                cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
-                cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
-                cpu.iy & 0xFFFF, cpu.sp & 0xFFFF);
-            ++divmmc_fs_init_trace_reads;
-        }
-        if (divmmc_mbr_post_inir_trace &&
-            ((address >= 0x3FBE && address <= 0x3FCD) ||
-             address == 0x3FFE || address == 0x3FFF) &&
-            divmmc_mbr_post_inir_reads < 32)
-        {
-            DIVMMC_TRACE("[DIVMMC] MBR-FIELD-READ ADDR=%04X PAGE=%u VALUE=%02X BANK=%u MAPRAM=%d AUTOMAP=%d\n",
-                address & 0xFFFF, page, value, (unsigned)bank,
-                mapram ? 1 : 0, automapped ? 1 : 0);
-            ++divmmc_mbr_post_inir_reads;
-            divmmc_mbr_field_trace_trigger = true;
-        }
     }
     return true;
 }
@@ -980,7 +756,7 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
         if (!rom_write_enabled(address))
         {
             if (romcs_asserted())
-            return false;
+                return false;
         }
 
         divmmc_rom()[address] = value;
@@ -994,67 +770,10 @@ bool divmmc_mem_write(unsigned address, unsigned char value)
     if (!ram_write_enabled(address))
     {
         if (romcs_asserted())
-        return false;
+            return false;
     }
 
     divmmc_ram()[page * DIVMMC_BANK_SIZE + offset] = value;
-
-    // Capture every write to the actual RST10 entry bytes and the adjacent
-    // 3DF0-3DFF trampoline/stack area. Zero writes matter here too: they can
-    // distinguish an uninitialised entry from one explicitly cleared later.
-    if ((address >= 0x3D80 && address <= 0x3D90) ||
-        (address >= 0x3DF0 && address <= 0x3DFF))
-    {
-        static unsigned entry_write_trace_samples = 0;
-        if (entry_write_trace_samples < 512)
-        {
-            DIVMMC_TRACE("[DIVMMC] ENTRY-SRAM-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X SP=%04X BC=%04X DE=%04X HL=%04X CONMEM=%d MAPRAM=%d AUTOMAP=%d\n",
-                address & 0xFFFF, value, page, offset, (unsigned)bank,
-                cpu.pc & 0xFFFF, cpu.sp & 0xFFFF, cpu.bc & 0xFFFF,
-                cpu.de & 0xFFFF, cpu.hl & 0xFFFF,
-                conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0);
-            ++entry_write_trace_samples;
-        }
-    }
-
-    // Record non-zero writes to the ESXDOS SRAM entry area separately from
-    // its initial zero-fill, so we can see whether the handler is installed.
-    if (address >= 0x3D80 && address <= 0x3DFF && value != 0)
-    {
-        static unsigned entry_nonzero_write_samples = 0;
-        if (entry_nonzero_write_samples < 256)
-        {
-            DIVMMC_TRACE("[DIVMMC] ENTRY-SRAM-NONZERO-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X BC=%04X DE=%04X HL=%04X\n",
-                address & 0xFFFF, value, page, offset, (unsigned)bank,
-                cpu.pc & 0xFFFF, cpu.bc & 0xFFFF, cpu.de & 0xFFFF,
-                cpu.hl & 0xFFFF);
-            ++entry_nonzero_write_samples;
-        }
-    }
-
-    static unsigned divmmc_trap_write_samples = 0;
-    if (address >= 0x3D00 && address <= 0x3DFF &&
-        divmmc_trap_write_samples < 96)
-    {
-        DIVMMC_TRACE("[DIVMMC] TRAP-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d PC=%04X\n",
-            address & 0xFFFF, value, page, offset, (unsigned)bank,
-            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
-            cpu.pc & 0xFFFF);
-        ++divmmc_trap_write_samples;
-    }
-    static unsigned divmmc_trap_target_write_samples = 0;
-    if (address >= 0x3D80 && address <= 0x3D90 &&
-        divmmc_trap_target_write_samples < 128)
-    {
-        DIVMMC_TRACE("[DIVMMC] TRAP-TARGET-WRITE ADDR=%04X VALUE=%02X PAGE=%u OFFSET=%04X BANK=%u PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X\n",
-            address & 0xFFFF, value, page, offset, (unsigned)bank,
-            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
-            cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.sp & 0xFFFF);
-        ++divmmc_trap_target_write_samples;
-    }
-
-    // SRAM writes remain functional; only per-byte logging is suppressed.
-
     return true;
 }
 
@@ -1100,8 +819,6 @@ void divmmc_m1_pre_fetch(unsigned address)
     const bool map_3dxx = address >= 0x3D00 && address <= 0x3DFF;
     const bool unmap_exit = address >= 0x1FF8 && address <= 0x1FFF;
 
-    const bool old_automapped = automapped;
-
     // Match ZEsarUX diviface_pre_opcode_fetch()/post_opcode_fetch():
     // 3Dxx pages immediately before the opcode fetch; vector/tape entry
     // points and 1FF8-1FFF exits change mapping only after that opcode
@@ -1128,27 +845,7 @@ void divmmc_m1_pre_fetch(unsigned address)
     if (automapped && unmap_exit)
         m1_unmap_after_fetch = true;
 
-    m1_was_automapped = old_automapped;
-    m1_is_automapped = m1_map_after_fetch ? true :
-        (m1_unmap_after_fetch ? false : automapped);
     m1_state_pending = true;
-
-    if (divmmc_post_esx_m1_trace_active &&
-        divmmc_post_esx_m1_trace_count < 4096)
-    {
-        DIVMMC_TRACE("[DIVMMC] POST-ESX-M1 n=%u ADDR=%04X PC=%04X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X BANK=%u CONMEM=%d MAPRAM=%d AUTOMAP=%d MAPCOND=%d EXIT-SEEN=%d\n",
-            ++divmmc_post_esx_m1_trace_count, address & 0xFFFF,
-            cpu.pc & 0xFFFF, cpu.a, cpu.f, cpu.bc & 0xFFFF,
-            cpu.de & 0xFFFF, cpu.hl & 0xFFFF, cpu.ix & 0xFFFF,
-            cpu.iy & 0xFFFF, cpu.sp & 0xFFFF, (unsigned)bank,
-            conmem ? 1 : 0, mapram ? 1 : 0, automapped ? 1 : 0,
-            mapcond ? 1 : 0, divmmc_post_esx_saw_automap_exit ? 1 : 0);
-    }
-
-    if (map_3dxx || map_entry)
-        map_trigger_address = address;
-    if (unmap_exit)
-        unmap_trigger_address = address;
 }
 
 void divmmc_m1_post_fetch()
@@ -1166,30 +863,6 @@ void divmmc_m1_post_fetch()
         automapped = false;
         mapcond = false;
     }
-    m1_is_automapped = automapped;
-
-    if (!m1_was_automapped && m1_is_automapped)
-    {
-        if (automap_transition_log_count < 256)
-        {
-            DIVMMC_TRACE("[DIVMMC] AUTOMAP-SET ZESARUX M1 TRIGGER=%04X PC=%04X MAPRAM=%d EPROM=%d\n",
-                map_trigger_address & 0xFFFF, cpu.pc & 0xFFFF,
-                mapram ? 1 : 0, eprom_enabled ? 1 : 0);
-            ++automap_transition_log_count;
-        }
-    }
-    else if (m1_was_automapped && !m1_is_automapped)
-    {
-        if (automap_transition_log_count < 256)
-        {
-            DIVMMC_TRACE("[DIVMMC] AUTOMAP-CLEAR ZESARUX M1 EXIT=%04X PC=%04X\n",
-                unmap_trigger_address & 0xFFFF, cpu.pc & 0xFFFF);
-            ++automap_transition_log_count;
-        }
-        if (divmmc_post_esx_m1_trace_active)
-            divmmc_post_esx_saw_automap_exit = true;
-        history_dump_requested = true;
-    }
 
     m1_map_after_fetch = false;
     m1_unmap_after_fetch = false;
@@ -1203,9 +876,7 @@ void divmmc_debug_trace_state(unsigned address)
 
 bool divmmc_take_history_dump_request()
 {
-    const bool requested = history_dump_requested;
-    history_dump_requested = false;
-    return requested;
+    return false;
 }
 
 void divmmc_sd_select(unsigned char value, unsigned pc)
@@ -1233,10 +904,7 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
         reset_sd_transaction_state(sd_cards[active_card], pc);
     }
 
-    DIVMMC_TRACE("[DIVMMC] SD CS value=%02X PC=%04X CS0=%d CS1=%d VALID=%d ACTIVE=%u IMAGE_OPEN=%d sectors=%lu\n",
-        value, pc & 0xFFFF, cs0_selected ? 1 : 0, cs1_selected ? 1 : 0,
-        valid_selection ? 1 : 0, active_card,
-        card_image ? 1 : 0, card_sectors);
+    ;
 }
 
 static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
@@ -1507,26 +1175,9 @@ unsigned char divmmc_sd_read(unsigned pc)
     if (!enabled)
         return 0xFF;
 
-    const bool trace_crc_read = pc >= 0x1F0A && pc <= 0x1F10;
-    if (trace_crc_read)
-    {
-        DIVMMC_TRACE("[DIVMMC] SPI-IN-CALL PC=%04X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
-            pc & 0xFFFF,
-            (unsigned long long)comp.t_states + cpu.t,
-            (unsigned)spi_state, (unsigned)spi_tstate,
-            response_pos, response_size);
-    }
-
     unsigned char value = 0xFF;
     divmmc_spi_io_window(false, 0xFF, pc, &value);
-
-    if (trace_crc_read)
-    {
-        DIVMMC_TRACE("[DIVMMC] SPI-IN-RETURN PC=%04X VALUE=%02X T=%llu STATE=%u TSTATE=%u RESPONSE=%u/%u\n",
-            pc & 0xFFFF, value,
-            (unsigned long long)comp.t_states + cpu.t,
-            (unsigned)spi_state, (unsigned)spi_tstate,
-            response_pos, response_size);
-    }
     return value;
+}
+
 }
