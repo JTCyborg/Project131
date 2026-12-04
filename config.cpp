@@ -284,6 +284,7 @@ void load_config(const char *fname)
    static const char* ay = "AY";
    static const char* saa1099 = "SAA1099";
    static const char* hdd = "HDD";
+   static const char* divide = "DIVIDE";
    static const char* rom = "ROM";
    static const char* ngs = "NGS";
    static const char* zc = "ZC";
@@ -759,8 +760,17 @@ void load_config(const char *fname)
       conf.ide[ide_device].h = h;
       conf.ide[ide_device].s = s;
 
+      if (conf.ide_scheme == IDE_DIVIDE)
+      {
+          conf.ide[ide_device].lba = 0;
+          conf.ide[ide_device].c = 0;
+          conf.ide[ide_device].h = 0;
+          conf.ide[ide_device].s = 0;
+      }
+
       sprintf(param, "Image%d", ide_device);
-      GetPrivateProfileString(hdd, param, nil, conf.ide[ide_device].image, sizeof conf.ide[ide_device].image, ininame);
+      GetPrivateProfileString(conf.ide_scheme == IDE_DIVIDE ? divide : hdd,
+          param, nil, conf.ide[ide_device].image, sizeof conf.ide[ide_device].image, ininame);
 
       if(conf.ide[ide_device].image[0] &&
          conf.ide[ide_device].image[0] != '<')
@@ -776,12 +786,15 @@ void load_config(const char *fname)
          conf.ide[ide_device].image[0] &&
          conf.ide[ide_device].image[0] != '<')
       {
-          int file = open(conf.ide[ide_device].image, O_RDONLY | O_BINARY, S_IREAD);
-          if(file >= 0)
+          if (conf.ide_scheme != IDE_DIVIDE)
           {
-              __int64 sz = _filelengthi64(file);
-              close(file);
-              conf.ide[ide_device].lba = unsigned(sz / 512);
+              int file = open(conf.ide[ide_device].image, O_RDONLY | O_BINARY, S_IREAD);
+              if(file >= 0)
+              {
+                  __int64 sz = _filelengthi64(file);
+                  close(file);
+                  conf.ide[ide_device].lba = unsigned(sz / 512);
+              }
           }
       }
    }
