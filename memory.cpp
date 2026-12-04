@@ -302,7 +302,6 @@ void set_banks()
       // if (comp.pEFF7 & EFF7_ROCACHE) bankw[0] = TRASH_M; //Alone Coder 0.36.4
    }
 
-   // Trace actual low 16 KiB mapping changes while DivMMC is enabled.
 
 
    if ((comp.flags & CF_DOSPORTS)? conf.floatdos : conf.floatbus)
