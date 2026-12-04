@@ -108,15 +108,15 @@ Example:
 ```ini
 [HDD]
 Scheme=DIVIDE
-Image0=C:\Disks\esxdos-ide.hdf
+Image0=c:\Temp\trdos\2\NewDisk.hdf
 Image1=
 HD0RO=0
 
 [DIVIDE]
-ROM=c:\\Temp\\trdos\\131\\0\\esxdos089\\Esxide.bin
+ROM=c:\Temp\\trdos\\131\\0\\esxdos089\\Esxide.bin
 EPROM=0
 ```
 
-For the current Project131 test setup, the configured files are `c:\\Temp\\trdos\\2\\NewDisk.hdf` and `c:\\Temp\\trdos\\131\\0\\esxdos089\\Esxide.bin`. The ROM image must be exactly 8192 bytes. Build and runtime verification are
+For the current Project131 test setup, the configured files are `c:\Temp\\trdos\\2\\NewDisk.hdf` and `c:\Temp\\trdos\\131\\0\\esxdos089\\Esxide.bin`. The ROM image must be exactly 8192 bytes. Build and runtime verification are
 still required on the user's Windows build; this change does not claim that an
 esxDOS boot or ATA read/write test has already passed.
