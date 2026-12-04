@@ -820,7 +820,8 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
         // The first-run SRAM clear is a long LDDR loop at 0137-0138.
         // Do not let its repeated opcodes consume the cold-boot decision trace.
         const bool fs_init_sram_clear_loop =
-            address == 0x0137 || address == 0x0138;
+            address == 0x0137 || address == 0x0138 ||
+            address == 0x0147 || address == 0x0148;
         const bool divide_boot_opcode =
             divide_active && fs_init_opcode_fetch &&
             address >= 0x0100 && address <= 0x0280 &&
