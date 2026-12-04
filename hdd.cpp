@@ -105,6 +105,7 @@ void ATA_DEVICE::configure(IDE_CONFIG *cfg)
           *cfg->image = 0;
           return;
       }
+      memset(&filedev, 0, sizeof(filedev));
       strcpy(filedev.filename, cfg->image);
       filedev.type = cfg->cd ? ATA_FILECD : ATA_FILEHDD;
       dev = &filedev;
@@ -143,7 +144,20 @@ void ATA_DEVICE::configure(IDE_CONFIG *cfg)
    }
 
    if (errcode == NO_ERROR)
+   {
+       if (dev->type == ATA_FILEHDD)
+       {
+           lba = ata_p.sector_count;
+           if (!h || !s)
+           {
+               h = 16;
+               s = 63;
+               u64 cylinders = lba / (h * s);
+               c = unsigned(cylinders > 16383 ? 16383 : cylinders);
+           }
+       }
        return;
+   }
    errmsg("failed to open %s", cfg->image);
    err_win32(errcode);
    *cfg->image = 0;
