@@ -647,7 +647,11 @@ void divmmc_reset()
     // models (including Pentagon) as well as ATM. The memory/M1 overlay
     // handlers below are model-independent; ATM-specific diagnostics remain
     // guarded at their call sites.
-    divide_active = (conf.ide_scheme == IDE_DIVIDE);
+    // HDD Scheme selects the ATA backend; it must not force the DivIDE
+    // memory/ROM interface on. Keep legacy behavior when the key is absent,
+    // but allow [DIVIDE] Enabled=0 to select DivMMC independently.
+    divide_active = GetPrivateProfileInt("DIVIDE", "Enabled",
+        conf.ide_scheme == IDE_DIVIDE ? 1 : 0, ininame) != 0;
     enabled = !divide_active && GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     conmem = false;
     // MAPRAM is a physical latch: the DivIDE specification says RESET does
