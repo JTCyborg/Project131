@@ -88,7 +88,7 @@ static void log_divide_ata_access(const char* direction, unsigned port, unsigned
     if (log_count >= 128)
         return;
 
-    printf("[DIVIDE-ATA] %s PORT=%04X REG=%u VALUE=%02X PC=%04X DOSPORTS=%u\\n",
+    printf("[DIVIDE-ATA] %s PORT=%04X REG=%u VALUE=%02X PC=%04X DOSPORTS=%u\n",
         direction, port & 0xFFFF, (port >> 2) & 7, value,
         cpu.pc & 0xFFFF, (comp.flags & CF_DOSPORTS) ? 1 : 0);
     ++log_count;
