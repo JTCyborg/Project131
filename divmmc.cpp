@@ -32,7 +32,7 @@ namespace
     // ZEsarUX-compatible delayed automap transitions around M1 opcode fetch.
     static bool m1_map_after_fetch = false;
     static bool m1_unmap_after_fetch = false;
-trace state before bank    static unsigned char bank = 0;
+    static unsigned char bank = 0;
     // Keep DivMMC firmware and SRAM in one physical backing region.
     // ZX-Uno's ZEsarUX DiviFace reserves the first 64 KiB for firmware and
     // starts its RAM immediately afterwards. Project131 models the
@@ -903,8 +903,6 @@ void divmmc_sd_select(unsigned char value, unsigned pc)
         active_card = selected0 ? 0U : 1U;
         reset_sd_transaction_state(sd_cards[active_card], pc);
     }
-
-    ;
 }
 
 static void divmmc_sd_write_byte(unsigned char value, unsigned pc)
