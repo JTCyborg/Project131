@@ -817,10 +817,15 @@ bool divmmc_mem_read(unsigned address, unsigned char& value)
             address >= 0x0107 && address <= 0x010E;
         const bool fs_init_delay_sample =
             address == 0x0107 && ((cpu.bc & 0x00FF) == 0);
+        // The first-run SRAM clear is a long LDDR loop at 0137-0138.
+        // Do not let its repeated opcodes consume the cold-boot decision trace.
+        const bool fs_init_sram_clear_loop =
+            address == 0x0137 || address == 0x0138;
         const bool divide_boot_opcode =
             divide_active && fs_init_opcode_fetch &&
             address >= 0x0100 && address <= 0x0280 &&
-            (!fs_init_delay_loop || fs_init_delay_sample);
+            (!fs_init_delay_loop || fs_init_delay_sample) &&
+            !fs_init_sram_clear_loop;
         if (divide_boot_opcode && divide_boot_trace_count < 512)
         {
             printf("[DIVIDE-BOOT] FETCH PC=%04X OP=%02X A=%02X F=%02X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X SP=%04X\n",
