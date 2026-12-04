@@ -181,7 +181,7 @@ void ATA_PASSER::close()
 {
    if (hDevice != INVALID_HANDLE_VALUE)
    {
-       if(dev->type == ATA_NTHDD && dev->usage == ATA_OP_USE)
+       if(device_type == ATA_NTHDD)
        {
            // unlock all volumes on disk
            for(unsigned i = 0; i < _countof(Vols) && Vols[i]; i++)
@@ -197,6 +197,11 @@ void ATA_PASSER::close()
    }
    hDevice = INVALID_HANDLE_VALUE;
    dev = nullptr;
+   device_type = ATA_NONE;
+   data_offset = 0;
+   sector_count = 0;
+   sector_bytes = 512;
+   half_sector = false;
 }
 
 unsigned ATA_PASSER::identify(PHYS_DEVICE *outlist, unsigned max)
