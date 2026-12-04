@@ -22,6 +22,7 @@ DWORD ATA_PASSER::open(PHYS_DEVICE *dev)
 {
    close();
    this->dev = dev;
+   device_type = dev->type;
 
    hDevice = CreateFile(dev->filename,
                 GENERIC_READ | GENERIC_WRITE, // R/W required!
@@ -33,6 +34,55 @@ DWORD ATA_PASSER::open(PHYS_DEVICE *dev)
        ULONG Le = GetLastError();
        printf("can't open: `%s', %lu\n", dev->filename, Le);
        return Le;
+   }
+
+   data_offset = 0;
+   sector_count = 0;
+   sector_bytes = 512;
+   half_sector = false;
+
+   if (dev->type == ATA_FILEHDD)
+   {
+       LARGE_INTEGER file_size;
+       if (!GetFileSizeEx(hDevice, &file_size) || file_size.QuadPart < 0)
+       {
+           DWORD error = GetLastError();
+           close();
+           return error ? error : ERROR_BAD_FORMAT;
+       }
+       sector_count = u64(file_size.QuadPart) / 512;
+       unsigned char header[0x16] = {};
+       DWORD header_size = 0;
+       LARGE_INTEGER start = {};
+       if (SetFilePointerEx(hDevice, start, nullptr, FILE_BEGIN) &&
+           ReadFile(hDevice, header, sizeof(header), &header_size, nullptr) &&
+           header_size == sizeof(header) && !memcmp(header, "RS-IDE", 6))
+       {
+           if (header[6] != 0x1A)
+           {
+               close();
+               return ERROR_BAD_FORMAT;
+           }
+           data_offset = u64(header[9]) | (u64(header[10]) << 8);
+           half_sector = (header[8] & 1) != 0;
+           sector_bytes = half_sector ? 256 : 512;
+           if (data_offset < sizeof(header) || data_offset > u64(file_size.QuadPart) ||
+               (u64(file_size.QuadPart) - data_offset) < sector_bytes)
+           {
+               close();
+               return ERROR_BAD_FORMAT;
+           }
+           sector_count = (u64(file_size.QuadPart) - data_offset) / sector_bytes;
+           printf("[HDD-IMAGE] FORMAT=RS-IDE REV=%02X OFFSET=%I64u SECTOR_BYTES=%u SECTORS=%I64u\n",
+               header[7], data_offset, sector_bytes, sector_count);
+       }
+       else
+           printf("[HDD-IMAGE] FORMAT=RAW OFFSET=0 SECTORS=%I64u\n", sector_count);
+       if (!sector_count)
+       {
+           close();
+           return ERROR_BAD_FORMAT;
+       }
    }
 
    if(dev->type == ATA_NTHDD && dev->usage == ATA_OP_USE)
@@ -299,7 +349,7 @@ unsigned ATA_PASSER::get_hdd_count() // static
 bool ATA_PASSER::seek(u64 nsector)
 {
    LARGE_INTEGER offset;
-   offset.QuadPart = ((__int64)nsector) << 9;
+   offset.QuadPart = (__int64)data_offset + ((__int64)nsector * sector_bytes);
    DWORD code = SetFilePointer(hDevice, LONG(offset.LowPart), &offset.HighPart, FILE_BEGIN);
    return (code != INVALID_SET_FILE_POINTER || GetLastError() == NO_ERROR);
 }
@@ -307,16 +357,29 @@ bool ATA_PASSER::seek(u64 nsector)
 bool ATA_PASSER::read_sector(unsigned char *dst)
 {
    DWORD sz = 0;
-   if (!ReadFile(hDevice, dst, 512, &sz, nullptr))
-       return false;
-   if (sz < 512)
-       memset(dst+sz, 0, 512-sz); // on EOF, or truncated file, read 00
+   if (half_sector)
+   {
+       unsigned char compact[256] = {};
+       if (!ReadFile(hDevice, compact, sizeof(compact), &sz, nullptr)) return false;
+       if (sz < sizeof(compact)) memset(compact + sz, 0, sizeof(compact) - sz);
+       memset(dst, 0, 512);
+       for (unsigned n = 0; n < sizeof(compact); n++) dst[n * 2] = compact[n];
+       return true;
+   }
+   if (!ReadFile(hDevice, dst, 512, &sz, nullptr)) return false;
+   if (sz < 512) memset(dst+sz, 0, 512-sz);
    return true;
 }
 
 bool ATA_PASSER::write_sector(unsigned char *src)
 {
    DWORD sz = 0;
+   if (half_sector)
+   {
+       unsigned char compact[256];
+       for (unsigned n = 0; n < sizeof(compact); n++) compact[n] = src[n * 2];
+       return WriteFile(hDevice, compact, sizeof(compact), &sz, nullptr) && sz == sizeof(compact);
+   }
    return (WriteFile(hDevice, src, 512, &sz, nullptr) && sz == 512);
 }
 
