@@ -5,20 +5,6 @@
 #include "../divmmc.h"
 #include <stdio.h>
 
-static void divmmc_trace_ed_out(Z80 *cpu, unsigned port, unsigned char value)
-{
-   if ((port & 0xFF) == 0xE3 || (port & 0xFF) == 0xE7 || (port & 0xFF) == 0xEB)
-   {
-      static unsigned trace_count = 0;
-      if (trace_count < 128) {
-         printf("[DIVMMC] Z80-OUT-ED CPU=%p INSN_PC=%04X PC_AFTER=%04X PORT=%04X VALUE=%02X A=%02X BC=%04X\n",
-             (void*)cpu, (cpu->pc - 2) & 0xFFFF, cpu->pc & 0xFFFF,
-             port & 0xFFFF, value, cpu->a, cpu->bc);
-         ++trace_count;
-      }
-   }
-   cpu->out(port, value);
-}
 
 /* ED opcodes */
 
@@ -32,7 +18,7 @@ static Z80OPCODE ope_40(Z80 *cpu) { // in b,(c)
 static Z80OPCODE ope_41(Z80 *cpu) { // out (c),b | M:3 T:12 (4, 4, 4)
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->b);
+   cpu->out(cpu->bc, cpu->b);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -97,7 +83,7 @@ static Z80OPCODE ope_48(Z80 *cpu) { // in c,(c)
 static Z80OPCODE ope_49(Z80 *cpu) { // out (c),c | M:3 T:12 (4, 4, 4)
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->c);
+   cpu->out(cpu->bc, cpu->c);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -154,7 +140,7 @@ static Z80OPCODE ope_50(Z80 *cpu) { // in d,(c)
 static Z80OPCODE ope_51(Z80 *cpu) { // out (c),d | M:3 T:12 (4, 4, 4)
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->d);
+   cpu->out(cpu->bc, cpu->d);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -210,7 +196,7 @@ static Z80OPCODE ope_58(Z80 *cpu) { // in e,(c)
 static Z80OPCODE ope_59(Z80 *cpu) { // out (c),e | M:3 T:12 (4, 4, 4)
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->e);
+   cpu->out(cpu->bc, cpu->e);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -265,7 +251,7 @@ static Z80OPCODE ope_60(Z80 *cpu) { // in h,(c)
 static Z80OPCODE ope_61(Z80 *cpu) { // out (c),h | M:3 T:12 (4, 4, 4)
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->h);
+   cpu->out(cpu->bc, cpu->h);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -308,7 +294,7 @@ static Z80OPCODE ope_68(Z80 *cpu) { // in l,(c)
 static Z80OPCODE ope_69(Z80 *cpu) { // out (c),l | M:3 T:12 (4, 4, 4)
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->l);
+   cpu->out(cpu->bc, cpu->l);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -348,7 +334,7 @@ static Z80OPCODE ope_70(Z80 *cpu) { // in (c)
 static Z80OPCODE ope_71(Z80 *cpu) { // out (c),0
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, 0);
+   cpu->out(cpu->bc, 0);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -398,7 +384,7 @@ static Z80OPCODE ope_78(Z80 *cpu) { // in a,(c)
 static Z80OPCODE ope_79(Z80 *cpu) { // out (c),a | M:3 T:12 (4, 4, 4)
    cpu->t += 4;
    cpu->memptr = cpu->bc+1;
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->a);
+   cpu->out(cpu->bc, cpu->a);
 }
 //#endif
 //#ifdef Z80_COMMON
@@ -465,7 +451,7 @@ static Z80OPCODE ope_A3(Z80 *cpu) { // outi | M:4 T:16 (4, 5, 3, 4)
    cpu->t += 8;
    cpu->b--;
    u8 tmp = cpu->MemIf->rm(cpu->hl++);
-   divmmc_trace_ed_out(cpu, cpu->bc, tmp);
+   cpu->out(cpu->bc, tmp);
 
    u8 ftmp = tmp + cpu->l;
    cpu->f = log_f[cpu->b] & ~PV;
@@ -509,7 +495,7 @@ static Z80OPCODE ope_AB(Z80 *cpu) { // outd | M:4 T:16 (4, 5, 3, 4)
    cpu->b--;
 
    u8 tmp = cpu->MemIf->rm(cpu->hl--);
-   divmmc_trace_ed_out(cpu, cpu->bc, tmp);
+   cpu->out(cpu->bc, tmp);
 
    u8 ftmp = tmp + cpu->l;
    cpu->f = log_f[cpu->b] & ~PV;
@@ -581,7 +567,7 @@ static Z80OPCODE ope_B2(Z80 *cpu) { // inir | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | B
 static Z80OPCODE ope_B3(Z80 *cpu) { // otir | B!=0 M:5 T:21 (4, 5, 3, 4, 5) | B==0 M:4 T:16 (4, 5, 3, 4)
     cpu->t += 8;
     dec8(cpu, cpu->b);
-    divmmc_trace_ed_out(cpu, cpu->bc, cpu->MemIf->rm(cpu->hl++));
+    cpu->out(cpu->bc, cpu->MemIf->rm(cpu->hl++));
     if(cpu->b)
     {
         cpu->f |= PV;
@@ -641,7 +627,7 @@ static Z80OPCODE ope_BA(Z80 *cpu) { // indr | BC!=0 M:5 T:21 (4, 5, 3, 4, 5) | B
 static Z80OPCODE ope_BB(Z80 *cpu) { // otdr | B!=0 M:5 T:21 (4, 5, 3, 4, 5) | B==0 M:4 T:16 (4, 5, 3, 4)
    cpu->t += 8;
    dec8(cpu, cpu->b);
-   divmmc_trace_ed_out(cpu, cpu->bc, cpu->MemIf->rm(cpu->hl--));
+   cpu->out(cpu->bc, cpu->MemIf->rm(cpu->hl--));
    if(cpu->b)
    {
        cpu->f |= PV;
