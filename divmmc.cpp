@@ -646,7 +646,7 @@ void divmmc_reset()
     enabled = !divide_active && GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     conmem = false;
     mapram = false;
-    eprom_enabled = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
+    eprom_enabled = GetPrivateProfileInt(divide_active ? "DIVIDE" : "DIVMMC", "EPROM", 0, ininame) != 0;
     automapped = false;
     mapcond = false;
     m1_state_pending = false;
@@ -775,7 +775,8 @@ void divmmc_write_control(unsigned char value)
     // DivMMC uses the extended six-bit bank field.
     bank = value & (divide_active ? 0x03 : 0x3F);
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
-        printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
+        printf("[%s] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
+            divide_active ? "DIVIDE" : "DIVMMC",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, romcs_asserted() ? 1 : 0);
 }
 
