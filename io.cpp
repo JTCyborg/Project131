@@ -121,6 +121,7 @@ void out(unsigned port, unsigned char val)
        divmmc_sd_write(val, cpu.pc); return;
    }
    u8 p1 = (port & 0xFF);
+   brk_port_out = port; brk_port_val = val;
    if (conf.ide_scheme == IDE_DIVIDE && (port & 0xA3) == 0xA3)
    {
        log_divide_ata_access("OUT", port, val);
@@ -145,7 +146,6 @@ void out(unsigned port, unsigned char val)
        port >>= 2;
        goto write_hdd;
    }
-   brk_port_out = port; brk_port_val = val;
 
    // Â íà÷àëå äåøèôðàöèÿ ïîðòîâ ïî ïîëíûì 8áèò
 
