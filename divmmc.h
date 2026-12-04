@@ -1,6 +1,6 @@
 #pragma once
 
-// DivMMC memory/control and VHDL-timed SD/MMC SPI interface.
+// DivMMC/DivIDE memory mapper and DivMMC SD/MMC SPI interface.
 void divmmc_reset();
 void divmmc_debug_mbr_post_inir_begin(unsigned pc, unsigned hl);
 bool divmmc_take_mbr_field_trace_trigger();
