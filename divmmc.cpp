@@ -18,8 +18,8 @@ namespace
     static const unsigned DIVMMC_ROM_SIZE = 0x2000;
 
     static bool enabled = false; // DivMMC SD interface
-    static bool divide_enabled = false; // classic DivIDE ATA interface
-    static bool memory_enabled() { return enabled || divide_enabled; }
+    static bool divide_active = false; // classic DivIDE ATA interface
+    static bool memory_enabled() { return enabled || divide_active; }
     static bool conmem = false;
     static bool mapram = false;
     static bool eprom_enabled = false; // MicroDRV EPROM jumper input
@@ -642,8 +642,8 @@ void divmmc_reset()
     // models (including Pentagon) as well as ATM. The memory/M1 overlay
     // handlers below are model-independent; ATM-specific diagnostics remain
     // guarded at their call sites.
-    divide_enabled = (conf.ide_scheme == IDE_DIVIDE);
-    enabled = !divide_enabled && GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
+    divide_active = (conf.ide_scheme == IDE_DIVIDE);
+    enabled = !divide_active && GetPrivateProfileInt("DIVMMC", "Enabled", 0, ininame) != 0;
     conmem = false;
     mapram = false;
     eprom_enabled = GetPrivateProfileInt("DIVMMC", "EPROM", 0, ininame) != 0;
@@ -664,7 +664,7 @@ void divmmc_reset()
     divmmc_mbr_post_inir_reads = 0;
     memset(divmmc_memory, 0, sizeof(divmmc_memory));
     char rom_path[MAX_PATH] = "";
-    const bool rom_loaded = divide_enabled
+    const bool rom_loaded = divide_active
         ? load_rom("DIVIDE", "x32\\esxdos-0.9.0-divide.bin", rom_path, sizeof(rom_path))
         : load_rom("DIVMMC", "esxdos.rom", rom_path, sizeof(rom_path));
 
@@ -720,7 +720,7 @@ void divmmc_reset()
     spi_last_time = 0;
     spi_time_initialized = false;
     printf("[STORAGE-IF] RESET model=%d DIVMMC=%d DIVIDE=%d EPROM=%d ROM=%s rom_loaded=%d CS0_Image=%s open=%d sectors=%lu type=%s CS1_Image=%s open=%d sectors=%lu type=%s\n",
-        (int)conf.mem_model, enabled ? 1 : 0, divide_enabled ? 1 : 0, eprom_enabled ? 1 : 0,
+        (int)conf.mem_model, enabled ? 1 : 0, divide_active ? 1 : 0, eprom_enabled ? 1 : 0,
         rom_path, rom_loaded ? 1 : 0,
         image_path0, sd_cards[0].image ? 1 : 0, sd_cards[0].sectors,
         sd_cards[0].high_capacity ? "SDHC" : "SDSC",
@@ -757,7 +757,7 @@ bool divmmc_enabled()
 
 bool divide_enabled()
 {
-    return divide_enabled;
+    return divide_active;
 }
 
 void divmmc_write_control(unsigned char value)
@@ -773,7 +773,7 @@ void divmmc_write_control(unsigned char value)
     mapram = mapram || ((value & 0x40) != 0);
     // Original DivIDE has four 8 KiB RAM banks (BANK1:0).
     // DivMMC uses the extended six-bit bank field.
-    bank = value & (divide_enabled ? 0x03 : 0x3F);
+    bank = value & (divide_active ? 0x03 : 0x3F);
     if (old_conmem != conmem || old_mapram != mapram || old_bank != bank)
         printf("[DIVMMC] CONTROL value=%02X CONMEM=%d MAPRAM=%d BANK=%u mapped=%d\n",
             value, conmem ? 1 : 0, mapram ? 1 : 0, (unsigned)bank, romcs_asserted() ? 1 : 0);
