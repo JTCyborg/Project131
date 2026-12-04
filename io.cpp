@@ -122,7 +122,7 @@ void out(unsigned port, unsigned char val)
    }
    u8 p1 = (port & 0xFF);
    brk_port_out = port; brk_port_val = val;
-   if (conf.ide_scheme == IDE_DIVIDE && (port & 0xE3) == 0xA3)
+   if (divide_enabled() && (port & 0xE3) == 0xA3)
    {
        log_divide_ata_access("OUT", port, val);
        // DivIDE is an external ATA interface; decode it regardless of
@@ -822,7 +822,7 @@ __inline unsigned char in1(unsigned port)
    unsigned divide_ata_port = 0;
    bool divide_ata_access = false;
    // DivIDE ATA decode is independent of CF_DOSPORTS.
-   if (conf.ide_scheme == IDE_DIVIDE && (port & 0xE3) == 0xA3)
+   if (divide_enabled() && (port & 0xE3) == 0xA3)
    {
        divide_ata_access = true;
        divide_ata_port = port;
