@@ -122,7 +122,29 @@ void out(unsigned port, unsigned char val)
    }
    u8 p1 = (port & 0xFF);
    if (conf.ide_scheme == IDE_DIVIDE && (port & 0xA3) == 0xA3)
+   {
        log_divide_ata_access("OUT", port, val);
+       // DivIDE is an external ATA interface; decode it regardless of
+       // the Spectrum DOS-port mode (CF_DOSPORTS).
+       if ((port & 0xFF) == 0xA3)
+       {
+           comp.ide_hi_byte_w ^= 1;
+           if (comp.ide_hi_byte_w)
+           {
+               comp.ide_write = val;
+               return;
+           }
+           u8 tmp = comp.ide_write;
+           comp.ide_write = val;
+           val = tmp;
+       }
+       else
+       {
+           comp.ide_hi_byte_w = 0;
+       }
+       port >>= 2;
+       goto write_hdd;
+   }
    brk_port_out = port; brk_port_val = val;
 
    // Â íà÷àëå äåøèôðàöèÿ ïîðòîâ ïî ïîëíûì 8áèò
@@ -471,30 +493,7 @@ void out(unsigned port, unsigned char val)
            ay[0].write(temp.sndblock ? 0 : cpu.t, val);
            return;
        }
-
-         if(((port & 0xA3) == 0xA3) && (conf.ide_scheme == IDE_DIVIDE))
-         {
-             if((port & 0xFF) == 0xA3)
-             {
-                 comp.ide_hi_byte_w ^= 1;
-                 if(comp.ide_hi_byte_w)
-                 {
-                     comp.ide_write = val;
-                     return;
-                 }
-                 u8 tmp = comp.ide_write;
-                 comp.ide_write = val;
-                 val = tmp;
-             }
-             else
-             {
-                 comp.ide_hi_byte_w = 0;
-             }
-             port >>= 2;
-             goto write_hdd;
-         }
-
-         if ((unsigned char)port == 0x1F && conf.sound.ay_scheme == AY_SCHEME_POS)
+if ((unsigned char)port == 0x1F && conf.sound.ay_scheme == AY_SCHEME_POS)
          {
              comp.active_ay = val & 1;
              return;
@@ -822,6 +821,27 @@ __inline unsigned char in1(unsigned port)
    u8 p1 = (port & 0xFF);
    unsigned divide_ata_port = 0;
    bool divide_ata_access = false;
+   // DivIDE ATA decode is independent of CF_DOSPORTS.
+   if (conf.ide_scheme == IDE_DIVIDE && (port & 0xA3) == 0xA3)
+   {
+       divide_ata_access = true;
+       divide_ata_port = port;
+       if ((port & 0xFF) == 0xA3)
+       {
+           comp.ide_hi_byte_r ^= 1;
+           if (!comp.ide_hi_byte_r)
+           {
+               log_divide_ata_access("IN ", divide_ata_port, comp.ide_read);
+               return comp.ide_read;
+           }
+       }
+       else
+       {
+           comp.ide_hi_byte_r = 0;
+       }
+       port >>= 2;
+       goto read_hdd;
+   }
 
 /*
    if((port & 0xFF) == 0xF0)
@@ -1059,29 +1079,7 @@ __inline unsigned char in1(unsigned port)
    }
    else // íå dos
    {
-       if(((port & 0xA3) == 0xA3) && (conf.ide_scheme == IDE_DIVIDE))
-       {
-           divide_ata_access = true;
-           divide_ata_port = port;
-           if((port & 0xFF) == 0xA3)
-           {
-               comp.ide_hi_byte_r ^= 1;
-               if(!comp.ide_hi_byte_r)
-               {
-                   log_divide_ata_access("IN ", divide_ata_port, comp.ide_read);
-                   return comp.ide_read;
-               }
-           }
-           else
-           {
-               comp.ide_hi_byte_r = 0;
-           }
-           port >>= 2;
-           goto read_hdd;
-       }
-
-
-       if (!(port & 6) && (conf.ide_scheme == IDE_NEMO || conf.ide_scheme == IDE_NEMO_A8))
+if (!(port & 6) && (conf.ide_scheme == IDE_NEMO || conf.ide_scheme == IDE_NEMO_A8))
        {
           unsigned hi_byte = (conf.ide_scheme == IDE_NEMO)? (port & 1) : (port & 0x100);
           if(hi_byte)
